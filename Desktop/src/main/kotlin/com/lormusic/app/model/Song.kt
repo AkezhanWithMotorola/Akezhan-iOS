@@ -65,7 +65,10 @@ data class LyricLine(
     val content: String = "",
     val isTranslation: Boolean = false,
     val isInstrumental: Boolean = false,
+    val timedSpans: List<LyricSpan> = emptyList(),
 )
+
+data class LyricSpan(val start: Int, val end: Int, val timeMs: Long, val endTimeMs: Long? = null)
 
 data class Playlist(
     val id: String,

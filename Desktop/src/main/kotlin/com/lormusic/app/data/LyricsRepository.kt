@@ -156,6 +156,9 @@ object LyricsRepository {
         val mainArtist = cleanArtist.ifBlank { rawArtist }
         val plainFallbacks = mutableListOf<List<LyricLine>>()
 
+        val better = queryBetterLyrics(mainTitle, mainArtist, song.album, durationSec)
+        if (better.isNotEmpty()) return@coroutineScope better
+
         if (videoId != null) {
             val simp = querySimpMusicByVideoId(videoId)
             if (simp.isNotEmpty()) {
@@ -182,7 +185,6 @@ object LyricsRepository {
 
         val parallelSyncedResults =
             listOf(
-                    async { queryBetterLyrics(mainTitle, mainArtist, song.album, durationSec) },
                     async { queryLyricsPlus(mainTitle, mainArtist, song.album, durationSec) },
                     async { queryPaxSenix(mainTitle, mainArtist, song.album, durationSec) },
                     async { queryNetEase(mainTitle, mainArtist, durationSec) },
@@ -377,7 +379,7 @@ object LyricsRepository {
                 runCatching {
                         val sb =
                             StringBuilder(
-                                "https://lyrics-api.boidu.dev$endpoint?s=${URLEncoder.encode(title, "UTF-8")}&a=${URLEncoder.encode(artist, "UTF-8")}"
+                                "https://api.betterlyrics.org$endpoint?s=${URLEncoder.encode(title, "UTF-8")}&a=${URLEncoder.encode(artist, "UTF-8")}"
                             )
                         if (durationSec > 0) sb.append("&d=$durationSec")
                         if (
@@ -929,32 +931,34 @@ object LyricsRepository {
     }
 
     fun parseTtmlToLines(ttml: String): List<LyricLine> {
-        val pRegex =
-            Regex(
-                """<p\b([^>]*)>(.*?)</p>""",
-                setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
-            )
+        val pRegex = Regex("""<p\b([^>]*)>(.*?)</p>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
         val beginRegex = Regex("""begin\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        val endRegex = Regex("""end\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
         val out = mutableListOf<LyricLine>()
         for (match in pRegex.findAll(ttml)) {
             val attrs = match.groupValues[1]
             val inner = match.groupValues[2]
             val beginStr = beginRegex.find(attrs)?.groupValues?.get(1) ?: continue
             val timeMs = parseTtmlTimeMs(beginStr) ?: continue
-            val cleanedInner =
-                inner
-                    .replace(
-                        Regex(
-                            """<span[^>]*ttm:role\s*=\s*["']x-translation["'][^>]*>.*?</span>""",
-                            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
-                        ),
-                        "",
-                    )
-                    .replace(Regex("""<[^>]+>"""), "")
-            val text = decodeHtmlEntities(cleanedInner).replace(Regex("""\s+"""), " ").trim()
-            if (text.isNotBlank()) {
-                out.add(LyricLine(timeStampMs = timeMs, content = text))
+            val cleaned = inner.replace(
+                Regex("""<span[^>]*ttm:role\s*=\s*["']x-(?:translation|bg)["'][^>]*>.*?</span>""", RegexOption.DOT_MATCHES_ALL), ""
+            )
+            val tags = Regex("""<span\b([^>]*)>([^<]*)</span>|<[^>]+>|([^<]+)""", RegexOption.DOT_MATCHES_ALL)
+            val text = StringBuilder()
+            val spans = mutableListOf<com.lormusic.app.model.LyricSpan>()
+            tags.findAll(cleaned).forEach { part ->
+                val timed = part.groups[1] != null
+                val fragment = decodeHtmlEntities(part.groupValues[if (timed) 2 else 3])
+                val start = text.length
+                text.append(fragment)
+                val cue = beginRegex.find(part.groupValues[1])?.groupValues?.get(1)?.let(::parseTtmlTimeMs)
+                if (cue != null && text.length > start) {
+                    val endTime = endRegex.find(part.groupValues[1])?.groupValues?.get(1)?.let(::parseTtmlTimeMs)
+                    spans.add(com.lormusic.app.model.LyricSpan(start, text.length, cue, endTime))
+                }
             }
+            if (text.isNotBlank()) out.add(LyricLine(timeStampMs = timeMs, content = text.toString(), timedSpans = spans))
+
         }
         return out.sortedBy { it.timeStampMs }
     }

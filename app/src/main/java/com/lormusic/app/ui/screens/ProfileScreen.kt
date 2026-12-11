@@ -1,5 +1,8 @@
 package com.lormusic.app.ui.screens
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.lormusic.app.ui.components.LocalDialogBottomInset
 import com.lormusic.app.ui.components.LocalDialogTopInset
 
@@ -21,7 +24,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.input.pointer.pointerInput
+import io.github.ntvien.liquidglass.liquidGlass as systemGlass
+import com.kyant.backdrop.backdrops.layerBackdrop as systemLayerBackdrop
 import androidx.compose.ui.draw.drawBehind
+import com.lormusic.app.beta190Text
+import com.lormusic.app.ui.components.blurredCover
+import com.lormusic.app.ui.components.classicSlider
+import com.lormusic.app.ui.components.savePlayerBetaOption
 import androidx.compose.foundation.background
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -92,7 +101,9 @@ enum class SettingsCategory {
 }
 
 @Composable
-fun ProfileScreen(
+internal fun ProfileScreen(
+    openLiquidGlass: Boolean = false,
+    onLiquidGlassOpened: () -> Unit = {},
     totalSongsCount: Int,
     localSongsCount: Int,
     favoritesCount: Int,
@@ -172,6 +183,9 @@ fun ProfileScreen(
     onImportBackup: (String) -> Boolean = { false },
     onCheckForUpdates: () -> Unit = {},
     onCategoryOpenChange: (Boolean) -> Unit = {},
+    restoreSystemCategory: Boolean = false,
+    onSystemCategoryRestored: () -> Unit = {},
+    onOpenSystemDocument: (com.lormusic.app.ui.components.SystemDocument) -> Unit,
     onBackToLibrary: () -> Unit = {}
 ) {
     val strings = LocalStrings.current
@@ -195,7 +209,22 @@ fun ProfileScreen(
     val isLiquidGlassSupported = Build.VERSION.SDK_INT >= 33
     var showBackupDialog by remember { mutableStateOf(false) }
     var showBetaTesterPassword by remember { mutableStateOf(false) }
-    var activeCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
+    var activeCategory by rememberSaveable {
+        mutableStateOf(if (restoreSystemCategory) SettingsCategory.SYSTEM else null)
+    }
+    LaunchedEffect(restoreSystemCategory) {
+        if (restoreSystemCategory) {
+            activeCategory = SettingsCategory.SYSTEM
+            onSystemCategoryRestored()
+        }
+    }
+    LaunchedEffect(openLiquidGlass) {
+        if (openLiquidGlass) {
+            activeCategory = SettingsCategory.LIQUID_GLASS
+            onLiquidGlassOpened()
+        }
+    }
+
     var showNavigationPreview by rememberSaveable { mutableStateOf(prefs.getShowNavigationPreview()) }
     LaunchedEffect(activeCategory) {
         onCategoryOpenChange(activeCategory != null)
@@ -207,9 +236,8 @@ fun ProfileScreen(
     LaunchedEffect(activeCategory) {
         scrollState.scrollTo(0)
     }
-    BackHandler(enabled = activeCategory != null) {
-        activeCategory = null
-    }
+    var backPreview by remember { mutableFloatStateOf(0f) }
+    BackHandler(enabled = activeCategory != null, previewOverride = { backPreview = it }) { activeCategory = null }
 
     val systemLabels = com.lormusic.app.ui.components.systemLabels(strings)
     val glow = when (selectedAppIcon) {
@@ -217,25 +245,43 @@ fun ProfileScreen(
         AppIconOption.PULSE -> Color(0xFF415DFF)
         AppIconOption.MINIMAL -> Color(0xFF71B9F6)
         AppIconOption.OLD -> Color(0xFF8B62DE)
+        AppIconOption.WINTER -> Color(0xFF729FED)
+        AppIconOption.VICE_CITY -> Color(0xFFCD478F)
+        AppIconOption.MINT -> Color(0xFF58C88C)
     }
-    Box(modifier = Modifier.fillMaxSize()) {
+    val screenWidthPx = with(headerDensity) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx() }
+    val previewOffset = Modifier.graphicsLayer {
+        translationX = minOf(screenWidthPx * .22f, 86.dp.toPx()) * backPreview
+    }
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val systemBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
+        val systemHaze = remember { HazeState() }
+        val systemBackdrops = remember(systemBackdrop) {
+            val source = com.lormusic.app.ui.components.NtBackdropAdapter(systemBackdrop)
+            io.github.ntvien.liquidglass.GlassBackdrops(source, source, samplesContent = true)
+        }
+        if (activeCategory == SettingsCategory.SYSTEM) {
+            Box(Modifier.matchParentSize().then(previewOffset)
+                .background(MaterialTheme.colorScheme.background)
+                .then(if (useLiquidGlass && !pureMaterialYou && com.lormusic.app.ui.components.isLiquidGlassSupported())
+                    Modifier.systemLayerBackdrop(systemBackdrop) else Modifier)
+                .then(if (enableBlur && !pureMaterialYou) Modifier.hazeSource(systemHaze) else Modifier)
+                .drawBehind {
+                    drawRect(androidx.compose.ui.graphics.Brush.radialGradient(
+                        colors = listOf(glow.copy(alpha = .58f), glow.copy(alpha = .21f), Color.Transparent),
+                        center = androidx.compose.ui.geometry.Offset(size.width * .52f, size.height * .25f),
+                        radius = maxOf(1f, size.width * 1.05f, size.height * .72f)
+                    ))
+                })
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(if (activeCategory == SettingsCategory.SYSTEM) Color.Transparent else MaterialTheme.colorScheme.background)
                 .then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier)
                 .then(if ((showLanguageDialog || showSleepDialog || showThemeDialog || showAccentColorDialog || showSpeedDialog || showEqualizerSheet || easterEggStage > 0) && enableBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(24.dp) else Modifier)
                 .appBackdropSource()
-                .drawBehind {
-                    if (activeCategory == SettingsCategory.SYSTEM) {
-                        val radius = maxOf(size.width * 1.05f, size.height * .72f)
-                        drawRect(androidx.compose.ui.graphics.Brush.radialGradient(
-                            colors = listOf(glow.copy(alpha = .58f), glow.copy(alpha = .21f), Color.Transparent),
-                            center = androidx.compose.ui.geometry.Offset(size.width * .52f, size.height * .25f),
-                            radius = radius
-                        ))
-                    }
-                }
+
         ) {
             Column(
                 modifier = Modifier
@@ -384,15 +430,10 @@ fun ProfileScreen(
                             SettingsDivider()
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                                headlineContent = { Text(strings.dynamicCoverGradientTitle) },
-                                supportingContent = { Text(strings.dynamicCoverGradientDesc) },
-                                leadingContent = { Icon(Icons.Filled.Gradient, contentDescription = null) },
-                                trailingContent = {
-                                    Switch(
-                                        checked = useAlbumArtGradient,
-                                        onCheckedChange = onToggleAlbumArtGradient
-                                    )
-                                }
+                                headlineContent = { Text(beta190Text("Использовать размытую обложку как фон", "Use blurred artwork as background", "Використовувати розмиту обкладинку як фон", "Unscharfes Cover als Hintergrund verwenden", "Użyj rozmytej okładki jako tła"), fontWeight = FontWeight.SemiBold) },
+                                supportingContent = { Text(beta190Text("Использовать размытую обложку текущего трека в качестве фона.", "Use blurred artwork from the current track as the background.", "Використовувати розмиту обкладинку поточного треку як фон.", "Das verschwommene Cover des aktuellen Titels als Hintergrund verwenden.", "Użyj rozmytej okładki bieżącego utworu jako tła.")) },
+                                leadingContent = { Icon(Icons.Filled.Image, null) },
+                                trailingContent = { Switch(blurredCover, { savePlayerBetaOption(context, "blurred_cover", it) }, enabled = Build.VERSION.SDK_INT >= 31) }
                             )
                             SettingsDivider()
                             ListItem(
@@ -493,6 +534,36 @@ fun ProfileScreen(
 
                 @Composable
                 fun NavigationContent() {
+                    val predictiveBack = remember { com.lormusic.app.ui.components.predictiveBackPreference(context) }
+                    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Column {
+                            ListItem(
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        headlineContent = { Text("Predictive Back") },
+                        supportingContent = { Text(beta190Text("Предпросмотр перехода во время жеста «Назад»", "Preview the transition during the back gesture", "Попередній перегляд переходу під час жесту «Назад»", "Vorschau des Übergangs bei der Zurück-Geste", "Podgląd przejścia podczas gestu Wstecz")) },
+                        leadingContent = { Icon(Icons.Filled.ChevronLeft, null) },
+                        trailingContent = {
+                            Switch(predictiveBack.value, { enabled ->
+                                predictiveBack.value = enabled
+                                com.lormusic.app.ui.components.backPreferences(context).edit().putBoolean("enabled", enabled).apply()
+                            }, enabled = Build.VERSION.SDK_INT >= 34)
+                        }
+                    )
+                            SettingsDivider()
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text(strings.betaAutoHideNavBarTitle) },
+                                supportingContent = { Text(strings.betaAutoHideNavBarDesc) },
+                                leadingContent = { Icon(Icons.Filled.VisibilityOff, contentDescription = null) },
+                                trailingContent = {
+                                    Switch(
+                                        checked = betaAutoHideNavBar,
+                                        onCheckedChange = onToggleBetaAutoHideNavBar
+                                    )
+                                }
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween) {
@@ -695,6 +766,19 @@ fun ProfileScreen(
                         color = MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
                         Column {
+                            val mixPrefs = remember { com.lormusic.app.service.autoMixPreferences(context) }
+                            var mixEnabled by remember { mutableStateOf(mixPrefs.getBoolean("enabled", false)) }
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text("AutoMix") },
+                                supportingContent = { Text(beta190Text("Плавное наложение треков", "Smooth track overlap", "Плавне накладання треків", "Sanftes Überblenden", "Płynne przejścia między utworami")) },
+                                leadingContent = { Icon(Icons.Filled.GraphicEq, null) },
+                                trailingContent = { Switch(mixEnabled, {
+                                    mixEnabled = it
+                                    mixPrefs.edit().putBoolean("enabled", it).apply()
+                                }) }
+                            )
+                            SettingsDivider()
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                 headlineContent = { Text(strings.betaDynamicPlaybackContextTitle) },
@@ -744,16 +828,41 @@ fun ProfileScreen(
                             SettingsDivider()
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                                headlineContent = { Text(strings.squigglySliderTitle) },
-                                supportingContent = { Text(strings.squigglySliderDesc) },
-                                leadingContent = { Icon(Icons.Filled.Waves, contentDescription = null) },
-                                trailingContent = {
-                                    Switch(
-                                        checked = useSquigglySlider,
-                                        onCheckedChange = onToggleSquigglySlider
-                                    )
-                                }
+                                headlineContent = { Text(beta190Text("Стиль ползунка трека", "Track slider style", "Стиль повзунка треку", "Stil des Wiedergabereglers", "Styl suwaka utworu")) },
+                                supportingContent = { Text(beta190Text("Выберите оформление дорожки воспроизведения", "Choose a playback slider style", "Виберіть оформлення доріжки відтворення", "Wähle einen Stil für den Wiedergaberegler", "Wybierz styl suwaka odtwarzania")) },
+                                leadingContent = { Icon(Icons.Filled.Waves, null) }
                             )
+                            val sliderStyles = listOf("Material 3 Expressive",
+                                beta190Text("Волнистый", "Wavy", "Хвилястий", "Wellig", "Falisty"),
+                                beta190Text("Классический", "Classic", "Класичний", "Klassisch", "Klasyczny"))
+                            val selectedStyle = if (classicSlider) 2 else if (useSquigglySlider) 1 else 0
+                            sliderStyles.forEachIndexed { index, label ->
+                                val styling = MaterialTheme.colorScheme
+                                Surface(
+                                    onClick = {
+                                        savePlayerBetaOption(context, "classic_slider", index == 2)
+                                        onToggleSquigglySlider(index == 1)
+                                    },
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
+                                    shape = RoundedCornerShape(18.dp),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        if (index == selectedStyle) 2.dp else 1.dp,
+                                        if (index == selectedStyle) styling.primary else styling.outlineVariant
+                                    ),
+                                    color = styling.surfaceContainerLow
+                                ) {
+                                    Row(Modifier.padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(label, fontWeight = FontWeight.SemiBold)
+                                            if (index == 0) Slider(.47f, {}, enabled = false)
+                                            else com.lormusic.app.ui.components.SquigglySlider(
+                                                .47f, 0f..1f, index == 1, {}, {}, enabled = false, classic = index == 2
+                                            )
+                                        }
+                                        RadioButton(selected = index == selectedStyle, onClick = null, modifier = Modifier.padding(start = 12.dp))
+                                    }
+                                }
+                            }
                             SettingsDivider()
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -839,28 +948,12 @@ fun ProfileScreen(
 
                 @Composable
                 fun BetaContent() {
-                    val predictiveBack = remember { com.lormusic.app.ui.components.predictiveBackPreference(context) }
-
-
                     Spacer(Modifier.height(8.dp))
                     Surface(
                         shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
                         Column {
-                            ListItem(
-                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                        headlineContent = { Text("Predictive Back") },
-                        supportingContent = { Text("Предпросмотр перехода во время жеста «Назад»") },
-                        leadingContent = { Icon(Icons.Filled.ChevronLeft, null) },
-                        trailingContent = {
-                            Switch(predictiveBack.value, { enabled ->
-                                predictiveBack.value = enabled
-                                com.lormusic.app.ui.components.backPreferences(context).edit().putBoolean("enabled", enabled).apply()
-                            }, enabled = Build.VERSION.SDK_INT >= 34)
-                        }
-                    )
-                            SettingsDivider()
                             if (betaTesterJokesUnlocked) {
                                 ListItem(
                                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -893,19 +986,6 @@ fun ProfileScreen(
 
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                                headlineContent = { BetaHeadline(strings.betaAutoHideNavBarTitle) },
-                                supportingContent = { Text(strings.betaAutoHideNavBarDesc) },
-                                leadingContent = { Icon(Icons.Filled.VisibilityOff, contentDescription = null) },
-                                trailingContent = {
-                                    Switch(
-                                        checked = betaAutoHideNavBar,
-                                        onCheckedChange = onToggleBetaAutoHideNavBar
-                                    )
-                                }
-                            )
-                            SettingsDivider()
-                            ListItem(
-                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                 headlineContent = { BetaHeadline(strings.betaHideDividersTitle) },
                                 supportingContent = { Text(strings.betaHideDividersDesc) },
                                 leadingContent = { Icon(Icons.Filled.LineWeight, contentDescription = null) },
@@ -923,7 +1003,6 @@ fun ProfileScreen(
                 @Composable
                 fun SystemContent() {
                     var confirmGithub by rememberSaveable { mutableStateOf(false) }
-                    var document by rememberSaveable { mutableStateOf<com.lormusic.app.ui.components.SystemDocument?>(null) }
                     val repository = com.lormusic.app.ui.components.LOR_MUSIC_REPOSITORY
                     val scheme = MaterialTheme.colorScheme
                     val tint = androidx.compose.ui.graphics.lerp(scheme.primary, glow, .55f)
@@ -943,7 +1022,6 @@ fun ProfileScreen(
                             }
                         }) { Text(systemLabels.open) } }
                     )
-                    document?.let { com.lormusic.app.ui.components.SystemDocumentDialog(it) { document = null } }
 
                     @Composable
                     fun Entry(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, detail: String? = null, githubMark: Boolean = false, action: () -> Unit) {
@@ -960,6 +1038,18 @@ fun ProfileScreen(
                         )
                     }
 
+                    val systemShape = RoundedCornerShape(24.dp)
+                    val glassCards = useLiquidGlass && !pureMaterialYou && com.lormusic.app.ui.components.isLiquidGlassSupported()
+                    @Composable
+                    fun cardChrome(): Modifier = when {
+                        glassCards -> Modifier.systemGlass(
+                            style = com.lormusic.app.ui.components.headerGlassStyle(enableBlur).copy(surface = card.copy(alpha = .22f), fallbackSurface = card.copy(alpha = .38f)),
+                            shape = systemShape,
+                            interaction = io.github.ntvien.liquidglass.rememberGlassInteraction(stretchCards = true)
+                        )
+                        enableBlur && !pureMaterialYou -> Modifier.liquidGlassBubble(systemShape, systemHaze, true, false)
+                        else -> Modifier
+                    }
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Column(
                             Modifier.fillMaxWidth().padding(vertical = 32.dp),
@@ -980,45 +1070,30 @@ fun ProfileScreen(
                                 }
                             })
                         }
-                        Surface(shape = RoundedCornerShape(24.dp), color = card) {
+                        Surface(modifier = cardChrome(), shape = systemShape, color = if (glassCards || enableBlur && !pureMaterialYou) Color.Transparent else card) {
                             Entry(strings.checkForUpdatesTitle, Icons.Filled.Sync, action = onCheckForUpdates)
                         }
-                        Surface(shape = RoundedCornerShape(24.dp), color = card) {
+                        Surface(modifier = cardChrome(), shape = systemShape, color = if (glassCards || enableBlur && !pureMaterialYou) Color.Transparent else card) {
                             Column {
                                 Entry(strings.languageTitle, Icons.Filled.Language, appLanguage.getLabel(strings)) { showLanguageDialog = true }
                                 SettingsDivider()
                                 Entry(strings.backupTitle, Icons.Filled.Backup, strings.backupDesc) { showBackupDialog = true }
                             }
                         }
-                        Surface(shape = RoundedCornerShape(24.dp), color = card) {
+                        Surface(modifier = cardChrome(), shape = systemShape, color = if (glassCards || enableBlur && !pureMaterialYou) Color.Transparent else card) {
                             Column {
                                 Entry("GitHub", Icons.Filled.Code, systemLabels.source, githubMark = true) { confirmGithub = true }
                                 SettingsDivider()
-                                Entry(systemLabels.license, Icons.Filled.Balance, "GNU General Public License v3.0") { document = com.lormusic.app.ui.components.SystemDocument.LICENSE }
+                                Entry(systemLabels.license, Icons.Filled.Balance, "GNU General Public License v3.0") { onOpenSystemDocument(com.lormusic.app.ui.components.SystemDocument.LICENSE) }
                                 SettingsDivider()
-                                Entry(systemLabels.history, Icons.Filled.Description, systemLabels.whatsNew) { document = com.lormusic.app.ui.components.SystemDocument.CHANGELOG }
+                                Entry(systemLabels.history, Icons.Filled.Description, systemLabels.whatsNew) { onOpenSystemDocument(com.lormusic.app.ui.components.SystemDocument.CHANGELOG) }
                             }
                         }
                     }
                 }
 
-                run {
-                    AnimatedContent(
-                        targetState = activeCategory,
-                        transitionSpec = {
-                            if (targetState != null && initialState == null) {
-                                (slideInHorizontally(animationSpec = tween(280)) { width -> (width * 0.25f).toInt() } + fadeIn(animationSpec = tween(240)))
-                                    .togetherWith(slideOutHorizontally(animationSpec = tween(240)) { width -> -(width * 0.2f).toInt() } + fadeOut(animationSpec = tween(180)))
-                            } else if (targetState == null && initialState != null) {
-                                (slideInHorizontally(animationSpec = tween(280)) { width -> -(width * 0.2f).toInt() } + fadeIn(animationSpec = tween(240)))
-                                    .togetherWith(slideOutHorizontally(animationSpec = tween(240)) { width -> (width * 0.25f).toInt() } + fadeOut(animationSpec = tween(180)))
-                            } else {
-                                (fadeIn(animationSpec = tween(220))).togetherWith(fadeOut(animationSpec = tween(180)))
-                            }
-                        },
-                        label = "settingsCategoryAnimation"
-                    ) { category ->
-                        if (category == null) {
+                @Composable
+                fun SettingsCategories() {
                             Column {
                                 Surface(
                                     shape = RoundedCornerShape(24.dp),
@@ -1145,8 +1220,8 @@ fun ProfileScreen(
                                         SettingsDivider()
                                         ListItem(
                                             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                                            headlineContent = { Text("Достижения", fontWeight = FontWeight.SemiBold) },
-                                            supportingContent = { Text("Награды и статистика прослушивания") },
+                                            headlineContent = { Text(beta190Text("Достижения", "Achievements", "Досягнення", "Erfolge", "Osiągnięcia"), fontWeight = FontWeight.SemiBold) },
+                                            supportingContent = { Text(beta190Text("Награды и статистика прослушивания", "Awards and listening statistics", "Нагороди й статистика прослуховування", "Erfolge und Hörstatistik", "Nagrody i statystyki słuchania")) },
                                             leadingContent = {
                                                 CategoryIconBadge(Icons.Filled.EmojiEvents, primary, androidx.compose.ui.graphics.lerp(primary, secondary, .35f))
                                             },
@@ -1186,6 +1261,38 @@ fun ProfileScreen(
                                     }
                                 }
                             }
+                }
+
+                Box(Modifier.fillMaxWidth()) {
+                    if (backPreview > 0f) {
+                        Box(Modifier.fillMaxWidth().clearAndSetSemantics {}.drawWithContent {
+                            val reveal = minOf(screenWidthPx * .22f, 86.dp.toPx()) * backPreview
+                            clipRect(right = (reveal - 20.dp.toPx()).coerceIn(0f, size.width)) { this@drawWithContent.drawContent() }
+                        }) { SettingsCategories() }
+                    }
+                    AnimatedContent(
+                        modifier = Modifier.then(previewOffset).background(
+                            if (backPreview > 0f && activeCategory != SettingsCategory.SYSTEM)
+                                MaterialTheme.colorScheme.background else Color.Transparent
+                        ),
+                        targetState = activeCategory,
+                        transitionSpec = {
+                            if (targetState == SettingsCategory.SYSTEM || initialState == SettingsCategory.SYSTEM) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else if (targetState != null && initialState == null) {
+                                (slideInHorizontally(animationSpec = tween(280)) { width -> (width * 0.25f).toInt() } + fadeIn(animationSpec = tween(240)))
+                                    .togetherWith(slideOutHorizontally(animationSpec = tween(240)) { width -> -(width * 0.2f).toInt() } + fadeOut(animationSpec = tween(180)))
+                            } else if (targetState == null && initialState != null) {
+                                (slideInHorizontally(animationSpec = tween(280)) { width -> -(width * 0.2f).toInt() } + fadeIn(animationSpec = tween(240)))
+                                    .togetherWith(slideOutHorizontally(animationSpec = tween(240)) { width -> (width * 0.25f).toInt() } + fadeOut(animationSpec = tween(180)))
+                            } else {
+                                (fadeIn(animationSpec = tween(220))).togetherWith(fadeOut(animationSpec = tween(180)))
+                            }
+                        },
+                        label = "settingsCategoryAnimation"
+                    ) { category ->
+                        if (category == null) {
+                            SettingsCategories()
                         } else {
                             Column {
                                 when (category) {
@@ -1194,13 +1301,16 @@ fun ProfileScreen(
                                     SettingsCategory.MATERIAL_YOU -> MaterialYouContent()
                                     SettingsCategory.NAVIGATION -> NavigationContent()
                                     SettingsCategory.PLAYBACK -> PlaybackContent()
-                                    SettingsCategory.ACHIEVEMENTS -> com.lormusic.app.AchievementSettings(awards)
+                                    SettingsCategory.ACHIEVEMENTS -> com.lormusic.app.AchievementSettings(awards, appLanguage.contentLanguageCode)
                                     SettingsCategory.BETA -> BetaContent()
-                                    SettingsCategory.SYSTEM -> SystemContent()
+                                    SettingsCategory.SYSTEM -> CompositionLocalProvider(
+                                        io.github.ntvien.liquidglass.LocalGlassBackdrops provides systemBackdrops
+                                    ) { SystemContent() }
                                 }
                             }
                         }
                     }
+
                 }
 
                 Spacer(Modifier.height(210.dp))
@@ -1209,6 +1319,7 @@ fun ProfileScreen(
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .then(previewOffset)
                 .fillMaxWidth()
                 .clipToBounds()
                 .onSizeChanged { size -> profileHeaderHeight = with(headerDensity) { size.height.toDp() } }
@@ -1219,26 +1330,41 @@ fun ProfileScreen(
                 SettingsCategory.MATERIAL_YOU -> strings.betaText("materialDesign")
                 SettingsCategory.NAVIGATION -> strings.settingsCategoryNavigation
                 SettingsCategory.PLAYBACK -> strings.settingsCategoryPlayback
-                SettingsCategory.ACHIEVEMENTS -> "Достижения"
+                SettingsCategory.ACHIEVEMENTS -> beta190Text("Достижения", "Achievements", "Досягнення", "Erfolge", "Osiągnięcia")
                 SettingsCategory.BETA -> strings.settingsCategoryBeta
                 SettingsCategory.SYSTEM -> strings.settingsCategorySystem
                 null -> strings.navSettings
             } else strings.navSettings
+            val categoryIcon = when (activeCategory) {
+                SettingsCategory.APPEARANCE -> Icons.Filled.Palette
+                SettingsCategory.LIQUID_GLASS -> Icons.Filled.Layers
+                SettingsCategory.MATERIAL_YOU -> Icons.Filled.ColorLens
+                SettingsCategory.NAVIGATION -> Icons.Filled.Navigation
+                SettingsCategory.PLAYBACK -> Icons.Filled.MusicNote
+                SettingsCategory.ACHIEVEMENTS -> Icons.Filled.EmojiEvents
+                SettingsCategory.BETA -> Icons.Filled.Science
+                SettingsCategory.SYSTEM -> Icons.Filled.Sync
+                null -> Icons.Filled.MoreVert
+            }
             val plainHeader = activeCategory == SettingsCategory.SYSTEM
-            if (expressiveHeader && !plainHeader) {
+            if (expressiveHeader && activeCategory == null) {
                 com.lormusic.app.ui.components.ExpressiveScreenHeader(
                     title = title,
                     onBack = { if (activeCategory != null) activeCategory = null else onBackToLibrary() },
                     onAction = { showBackupDialog = true }
                 )
             } else {
+                val headerBackdrop = if (plainHeader) systemBackdrops else io.github.ntvien.liquidglass.LocalGlassBackdrops.current
+                CompositionLocalProvider(io.github.ntvien.liquidglass.LocalGlassBackdrops provides headerBackdrop) {
                 com.lormusic.app.ui.components.LegacyScreenHeader(
                     title = title,
                     onBack = { if (activeCategory != null) activeCategory = null else onBackToLibrary() },
                     onAction = { showBackupDialog = true },
-                    hazeState = hazeState, enableBlur = enableBlur && !plainHeader,
-                    useLiquidGlass = useLiquidGlass && !plainHeader, plainHeader = plainHeader
+                    hazeState = if (plainHeader) systemHaze else hazeState, enableBlur = enableBlur,
+                    useLiquidGlass = useLiquidGlass, plainHeader = plainHeader, actionIcon = categoryIcon,
+                    buttonTint = if (plainHeader) glow else null
                 )
+                }
             }
         }
     }

@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -38,20 +39,27 @@ fun ServiceScreenShell(
     onBack: () -> Unit,
     onAccount: () -> Unit,
     showHeader: Boolean = true,
+    enableBlur: Boolean = false,
+    hazeState: dev.chrisbanes.haze.HazeState? = null,
     content: @Composable () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize()) {
-        if (enabled && showHeader)
+    val background = MaterialTheme.colorScheme.background
+    val managed = enabled && showHeader
+    Box(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalManagedServiceHeader provides managed, LocalExpressiveServiceStyle provides enabled) {
+            Box(Modifier.fillMaxSize().then(if (managed) Modifier.padding(top = 88.dp).statusBarsPadding() else Modifier)) { content() }
+        }
+        if (enableBlur && hazeState != null && !LocalPureMaterialYou.current && showHeader) {
+            val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            Box(Modifier.fillMaxWidth().height(statusTop + if (managed) 112.dp else 18.dp)
+                .topBackdropBlur(hazeState, background).then(if (managed) Modifier else Modifier
+                    .graphicsLayer { alpha = .85f }))
+        }
+        if (managed) {
             ServiceExpressiveHeader(
-                name,
-                tab,
-                avatar,
-                onBack,
-                onAccount,
-                Modifier.statusBarsPadding(),
+                name, tab, avatar, onBack, onAccount, Modifier.statusBarsPadding(),
+                translucent = enableBlur && hazeState != null && !LocalPureMaterialYou.current,
             )
-        CompositionLocalProvider(LocalManagedServiceHeader provides (enabled && showHeader), LocalExpressiveServiceStyle provides enabled) {
-            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
         }
     }
 }
@@ -64,10 +72,11 @@ fun ServiceExpressiveHeader(
     onBack: () -> Unit,
     onAccount: () -> Unit,
     modifier: Modifier = Modifier,
+    translucent: Boolean = false,
 ) {
     val c = MaterialTheme.colorScheme
     val strings = LocalStrings.current
-    Box(modifier.fillMaxWidth().height(88.dp).background(c.background)) {
+    Box(modifier.fillMaxWidth().height(88.dp).then(if (translucent) Modifier else Modifier.background(c.background))) {
         Canvas(Modifier.matchParentSize()) {
             val top =
                 Path().apply {
@@ -97,8 +106,8 @@ fun ServiceExpressiveHeader(
                     )
                     close()
                 }
-            drawPath(top, c.surfaceContainerHigh.copy(alpha = .78f))
-            drawPath(bottom, c.surfaceContainerHigh.copy(alpha = .6f))
+            drawPath(top, c.surfaceContainerHigh.copy(alpha = if (translucent) .18f else .78f))
+            drawPath(bottom, c.surfaceContainerHigh.copy(alpha = if (translucent) .14f else .6f))
         }
         Row(
             Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp),

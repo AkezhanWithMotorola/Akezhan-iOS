@@ -914,20 +914,6 @@ object YouTubeMusicRepository {
             json.optJSONObject("videoDetails")?.optString("lengthSeconds", "0")?.toLongOrNull()
                 ?: 0L
 
-        val formats = streamingData.optJSONArray("formats")
-        if (formats != null) {
-            for (i in 0 until formats.length()) {
-                val fmt = formats.getJSONObject(i)
-                val url = fmt.optString("url", "")
-                if (url.isNotBlank()) {
-                    val durMs =
-                        fmt.optString("approxDurationMs", "0").toLongOrNull()?.takeIf { it > 0L }
-                            ?: (videoLengthSec * 1000L)
-                    return url to durMs
-                }
-            }
-        }
-
         val adaptive = streamingData.optJSONArray("adaptiveFormats")
         if (adaptive != null) {
             var bestMp4: Pair<String, Long>? = null
@@ -958,6 +944,20 @@ object YouTubeMusicRepository {
             if (bestMp4 != null) return bestMp4
             if (bestWebm != null) return bestWebm
         }
+        val formats = streamingData.optJSONArray("formats")
+        if (formats != null) {
+            for (i in 0 until formats.length()) {
+                val fmt = formats.getJSONObject(i)
+                val url = fmt.optString("url", "")
+                if (url.isNotBlank()) {
+                    val durMs =
+                        fmt.optString("approxDurationMs", "0").toLongOrNull()?.takeIf { it > 0L }
+                            ?: (videoLengthSec * 1000L)
+                    return url to durMs
+                }
+            }
+        }
+
         return null
     }
 

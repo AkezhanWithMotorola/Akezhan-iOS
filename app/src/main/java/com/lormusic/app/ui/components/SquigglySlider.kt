@@ -37,7 +37,8 @@ fun SquigglySlider(
     enabled: Boolean = true,
     activeColor: Color = MaterialTheme.colorScheme.primary,
     inactiveColor: Color = activeColor.copy(alpha = 0.28f),
-    thumbColor: Color = activeColor
+    thumbColor: Color = activeColor,
+    classic: Boolean = false
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
@@ -51,7 +52,7 @@ fun SquigglySlider(
 
     var isDragging by remember { mutableStateOf(false) }
 
-    val shouldAnimateWave = isPlaying && !isDragging
+    val shouldAnimateWave = !classic && isPlaying && !isDragging
     val heightFraction by animateFloatAsState(
         targetValue = if (shouldAnimateWave) 1f else 0f,
         animationSpec = tween(
@@ -209,7 +210,9 @@ fun SquigglySlider(
         val curThumbH = thumbHeightPx * thumbScale
         val thumbX = horizontalPad + totalProgressPx - curThumbW / 2f
         val thumbY = centerY - curThumbH / 2f
-        drawRoundRect(
+        if (classic) drawCircle(thumbColor, radius = 5.dp.toPx() * thumbScale,
+            center = Offset(horizontalPad + totalProgressPx, centerY))
+        else drawRoundRect(
             color = thumbColor,
             topLeft = Offset(thumbX, thumbY),
             size = Size(curThumbW, curThumbH),

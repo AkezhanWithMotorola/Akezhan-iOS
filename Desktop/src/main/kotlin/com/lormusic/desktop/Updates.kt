@@ -13,7 +13,7 @@ import java.time.Duration
 import kotlinx.coroutines.*
 import org.json.*
 
-const val DESKTOP_VERSION = "1.8.3"
+const val DESKTOP_VERSION = "1.9.0"
 fun currentAppImage():String? = System.getenv("LORMUSIC_APPIMAGE")?.takeIf{it.isNotBlank() && it == System.getenv("APPIMAGE")}
 
 data class DesktopRelease(

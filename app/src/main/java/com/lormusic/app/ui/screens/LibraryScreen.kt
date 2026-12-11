@@ -1,5 +1,6 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.ui.components.topBackdropBlur
 import com.lormusic.app.ui.components.LocalBottomControlsHeight
 import com.lormusic.app.ui.components.BetaTesterJoke
 import com.lormusic.app.ui.components.BetaTesterJokeDialog
@@ -104,6 +105,7 @@ fun LibraryScreen(
     showBackupNotice: Boolean = false,
     onDismissBackupNotice: () -> Unit = {},
     onExportBackup: () -> Unit = {},
+    onOpenLorraine: () -> Unit = {},
     onOpenTagFix: () -> Unit,
     onOpenYtMusic: () -> Unit = {},
     onOpenSoundCloud: () -> Unit = {},
@@ -120,6 +122,10 @@ fun LibraryScreen(
     var converter by rememberSaveable { mutableStateOf(false) }
     if (converter) com.lormusic.app.ConverterDialog { converter = false }
     var activeJoke by remember { mutableStateOf<BetaTesterJoke?>(null) }
+    var showMathNotes by rememberSaveable { mutableStateOf(false) }
+    val converterTitle = com.lormusic.app.beta190Text("Видео в аудио", "Video to audio", "Відео в аудіо", "Video zu Audio", "Wideo na audio")
+    val mathTitle = com.lormusic.app.mathNotesTitle()
+    if (betaTesterJokes && showMathNotes) com.lormusic.app.MathNotes { showMathNotes = false }
     if (betaTesterJokes) {
         activeJoke?.let { BetaTesterJokeDialog(it, onDismiss = { activeJoke = null }) }
     }
@@ -369,21 +375,7 @@ fun LibraryScreen(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .hazeEffect(state = hazeState) {
-                            blurEnabled = true
-                            backgroundColor = topScrimColor
-                            blurRadius = 45.dp
-                            tints = listOf(HazeTint(topScrimColor.copy(alpha = 0.65f)))
-                        }
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    topScrimColor.copy(alpha = 0.75f),
-                                    topScrimColor.copy(alpha = 0.35f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
+                        .topBackdropBlur(hazeState, topScrimColor)
                 )
             } else {
                 Box(
@@ -471,9 +463,20 @@ fun LibraryScreen(
                                 },
                                 enabled = !isScanningLocal
                             )
-                            DropdownMenuItem(text = { Text("Видео в аудио") }, onClick = { showMoreMenu = false; converter = true })
+                            DropdownMenuItem(
+                                text = { Text("TagFix") },
+                                leadingIcon = { Icon(Icons.Filled.AutoFixHigh, contentDescription = null) },
+                                onClick = { showMoreMenu = false; onOpenTagFix() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(converterTitle) },
+                                leadingIcon = { Icon(Icons.Filled.MusicNote, contentDescription = null) },
+                                onClick = { showMoreMenu = false; converter = true }
+                            )
                             if (betaTesterJokes) {
                                 HorizontalDivider()
+                                DropdownMenuItem(text = { Text(mathTitle) }, onClick = { showMoreMenu = false; showMathNotes = true })
+
                                 BetaTesterJoke.entries.forEach { joke ->
                                     DropdownMenuItem(
                                         text = { Text(joke.label) },
@@ -492,7 +495,7 @@ fun LibraryScreen(
 
                 @Composable
                 fun MoreButtonBubble() {
-                    if(useLiquidGlass && !com.lormusic.app.ui.components.LocalPureMaterialYou.current && com.lormusic.app.ui.components.isLiquidGlassSupported()) {
+                    if (useLiquidGlass && !com.lormusic.app.ui.components.LocalPureMaterialYou.current && com.lormusic.app.ui.components.isLiquidGlassSupported()) {
                         LiquidMenuButton(
                             items = buildList {
                                 add(LiquidMenuItem(strings.playAll, Icons.Filled.PlayArrow, enabled = filteredSongs.isNotEmpty()) {
@@ -511,9 +514,12 @@ fun LibraryScreen(
                                 add(LiquidMenuItem(strings.rescan, Icons.Filled.Refresh, enabled = !isScanningLocal) {
                                     onRequestPermissionAndScan()
                                 })
-                                add(LiquidMenuItem("Видео в аудио", Icons.Filled.MusicNote) { converter = true })
+                                add(LiquidMenuItem("TagFix", Icons.Filled.AutoFixHigh) { onOpenTagFix() })
+                                add(LiquidMenuItem(converterTitle, Icons.Filled.MusicNote) { converter = true })
                                 if (betaTesterJokes) {
                                     add(LiquidMenuDivider)
+                                    add(LiquidMenuItem(mathTitle, Icons.Filled.Calculate) { showMathNotes = true })
+
                                     BetaTesterJoke.entries.forEach { joke ->
                                         add(LiquidMenuItem(joke.label, iconContent = { BetaTesterJokeIcon(joke, it) }) {
                                             if (joke == BetaTesterJoke.DOORS) awards.award(28)
@@ -524,17 +530,22 @@ fun LibraryScreen(
                             },
                             contentDescription = strings.actions,
                             style = headerGlassStyle(enableBlur),
-                            modifier = Modifier.size(44.dp),
+                            modifier = Modifier.size(44.dp, 38.dp),
+                            drawTriggerGlass = false,
                         ) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = null)
+                            Icon(
+                                Icons.Filled.MoreVert,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                         return
                     }
 
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
-                            .then(bubbleModifier(CircleShape))
+                            .size(44.dp, 38.dp)
                             .clip(CircleShape)
                             .clickable {
                                 view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
@@ -557,7 +568,7 @@ fun LibraryScreen(
                     if(useLiquidGlass && !com.lormusic.app.ui.components.LocalPureMaterialYou.current && com.lormusic.app.ui.components.isLiquidGlassSupported()) {
                         LiquidMenuButton(
                             items=SortOption.entries.map { option -> LiquidMenuItem(option.getDisplayName(strings),if(option==selectedSort)Icons.Filled.Check else null){onSelectSort(option)} },
-                            contentDescription = strings.sorting, style = headerGlassStyle(enableBlur), modifier = Modifier.size(if (expressiveHeader) 52.dp else 44.dp)
+                            contentDescription = strings.sorting, style = headerGlassStyle(enableBlur), modifier = Modifier.size(48.dp)
                         ){Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Icon(Icons.AutoMirrored.Filled.Sort,null)}}
                         return
                     }
@@ -565,7 +576,7 @@ fun LibraryScreen(
                     val sortShape = RoundedCornerShape(topStart = 26.dp, topEnd = 16.dp, bottomEnd = 26.dp, bottomStart = 16.dp)
                     Box(
                         modifier = Modifier
-                            .size(if (expressiveHeader) 52.dp else 44.dp)
+                            .size(48.dp)
                             .then(if (expressiveHeader) Modifier.background(chrome.primaryContainer, sortShape) else bubbleModifier(CircleShape))
                             .clip(if (expressiveHeader) sortShape else CircleShape)
                             .clickable {
@@ -610,67 +621,43 @@ fun LibraryScreen(
                     }
                 }
 
-                if (expressiveHeader) {
+                @Composable
+                fun ServiceButtons() {
+                    val shape = RoundedCornerShape(22.dp)
                     Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        MoreButtonBubble()
-                        ExpressiveSearchTitle(
-                            title = strings.navLibrary,
-                            active = betaExpandingSearch && isSearchVisible,
-                            query = searchQuery,
-                            onQuery = { searchQuery = it },
-                            onClose = { closeSearch() },
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (showTopSearchBar) {
-                            IconButton(onClick = { if (isTopSearchExpanded) closeSearch() else isTopSearchExpanded = true }) {
-                                Icon(if (isTopSearchExpanded) Icons.Filled.Close else Icons.Filled.Search, strings.searchTitle)
-                            }
-                        }
-                        SortButtonBubble()
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        Modifier.height(36.dp).then(bubbleModifier(shape)).clip(shape),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (showTopSearchBar) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .then(bubbleModifier(CircleShape))
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                        isTopSearchExpanded = !isTopSearchExpanded
-                                        if (!isTopSearchExpanded) searchQuery = ""
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (isTopSearchExpanded) Icons.Filled.Close else Icons.Filled.Search,
-                                    contentDescription = strings.searchTitle,
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        } else {
-                            MoreButtonBubble()
+                        Box(Modifier.size(44.dp, 36.dp).clickable(onClick = onOpenYtMusic), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.PlayCircle, "YouTube Music", Modifier.size(23.dp))
                         }
+                        VerticalDivider(Modifier.height(18.dp))
+                        Box(Modifier.size(44.dp, 36.dp).clickable(onClick = onOpenSoundCloud), contentAlignment = Alignment.Center) {
+                            Icon(androidx.compose.ui.res.painterResource(com.lormusic.app.R.drawable.ic_soundcloud), "SoundCloud", Modifier.size(24.dp))
+                        }
+                    }
+                }
 
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val stackShape = RoundedCornerShape(22.dp)
+                    Column(Modifier.width(44.dp).then(bubbleModifier(stackShape)).clip(stackShape),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        MoreButtonBubble()
+                        Box(Modifier.size(44.dp, 38.dp).clickable(onClick = onOpenLorraine), contentAlignment = Alignment.Center) {
+                            Icon(androidx.compose.ui.res.painterResource(com.lormusic.app.R.drawable.ic_lorraine), "Lorraine", Modifier.size(22.dp))
+                        }
+                    }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         val searchShape = RoundedCornerShape(22.dp)
                         BoxWithConstraints(
                             Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .padding(horizontal = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             val bubbleWidth by animateDpAsState(
-                                if (betaExpandingSearch && isSearchVisible) maxWidth else 108.dp.coerceAtMost(maxWidth),
+                                if (betaExpandingSearch && isSearchVisible) maxWidth else 136.dp.coerceAtMost(maxWidth),
                                 animationSpec = tween(260),
                                 label = "searchBubbleWidth"
                             )
@@ -680,7 +667,7 @@ fun LibraryScreen(
                                         if (betaExpandingSearch) Modifier.width(bubbleWidth)
                                         else Modifier.wrapContentWidth()
                                     )
-                                    .height(44.dp)
+                                    .height(38.dp)
                                     .clip(searchShape)
                                     .then(bubbleModifier(searchShape))
                                     .clickable(enabled = showTopSearchBar && betaExpandingSearch && !isSearchVisible) {
@@ -764,126 +751,9 @@ fun LibraryScreen(
                             }
                         }
 
-                        if (showTopSearchBar) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                MoreButtonBubble()
-                                SortButtonBubble()
-                            }
-                        } else {
-                            SortButtonBubble()
-                        }
+                        if (!isSearchVisible) ServiceButtons()
                     }
-                }
-
-                Spacer(Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                onOpenYtMusic()
-                            }
-                            .then(bubbleModifier(RoundedCornerShape(20.dp)))
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Filled.PlayArrow,
-                                        contentDescription = "YouTube Music",
-                                        tint = Color(0xFF111111),
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "YouTube Music",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                onOpenTagFix()
-                            }
-                            .then(bubbleModifier(RoundedCornerShape(20.dp)))
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.AutoFixHigh,
-                                contentDescription = "TagFix",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "TagFix",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                onOpenSoundCloud()
-                            }
-                            .then(bubbleModifier(RoundedCornerShape(20.dp)))
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                painter = androidx.compose.ui.res.painterResource(com.lormusic.app.R.drawable.ic_soundcloud),
-                                contentDescription = "SoundCloud",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = "SoundCloud",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
+                    SortButtonBubble()
                 }
 
                 AnimatedVisibility(visible = isSearchVisible && !betaExpandingSearch) {

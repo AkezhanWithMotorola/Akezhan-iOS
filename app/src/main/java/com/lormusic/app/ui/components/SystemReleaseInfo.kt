@@ -1,11 +1,23 @@
 package com.lormusic.app.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.lormusic.app.model.AppIconOption
+import com.lormusic.app.model.LyricLine
+import com.lormusic.app.data.LyricsRepository
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -22,7 +34,7 @@ internal const val LOR_MUSIC_REPOSITORY = "https://github.com/lorvance/lormusic"
 internal enum class SystemDocument { LICENSE, CHANGELOG }
 
 @Composable
-internal fun SystemDocumentDialog(document: SystemDocument, close: () -> Unit) {
+internal fun SystemDocumentScreen(document: SystemDocument, icon: AppIconOption, language: String, close: () -> Unit) {
     val context = LocalContext.current
     val labels = systemLabels(com.lormusic.app.model.LocalStrings.current)
     var message by remember(document, labels) { mutableStateOf(labels.loading) }
@@ -31,8 +43,15 @@ internal fun SystemDocumentDialog(document: SystemDocument, close: () -> Unit) {
             withContext(Dispatchers.IO) {
                 when (document) {
                     SystemDocument.LICENSE -> context.assets.open("gpl-3.0.txt").bufferedReader().use { it.readText().removePrefix("\uFEFF") }
-                    SystemDocument.CHANGELOG -> findReleaseNotes(BuildConfig.VERSION_NAME)
-                        ?.ifBlank { labels.noNotes } ?: labels.missing.format(BuildConfig.VERSION_NAME)
+                    SystemDocument.CHANGELOG -> findReleaseNotes(BuildConfig.VERSION_NAME)?.takeIf { it.isNotBlank() }?.let { original ->
+                        if (language == "en") original else {
+                            val lines = original.lines()
+                            val translated = LyricsRepository.translateLyricLines(lines.mapIndexedNotNull { index, line ->
+                                if (line.isBlank()) null else LyricLine(index.toLong(), line)
+                            }, language).filter { it.isTranslation }.associateBy { it.timeStampMs.toInt() }
+                            lines.mapIndexed { index, line -> translated[index]?.content ?: line }.joinToString("\n")
+                        }
+                    } ?: labels.missing.format(BuildConfig.VERSION_NAME)
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -41,23 +60,61 @@ internal fun SystemDocumentDialog(document: SystemDocument, close: () -> Unit) {
             if (document == SystemDocument.CHANGELOG) labels.historyError else labels.licenseError
         }
     }
-    val paragraphs = remember(message) { message.split(Regex("\\r?\\n[ \\t]*\\r?\\n")) }
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(if (document == SystemDocument.LICENSE) "GNU GPL v3.0" else "${labels.history} · ${BuildConfig.VERSION_NAME}") },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(paragraphs) { paragraph ->
-                    Text(paragraph, fontFamily = if (document == SystemDocument.LICENSE) FontFamily.Monospace else FontFamily.Default)
+    val changelog = document == SystemDocument.CHANGELOG
+    val background = MaterialTheme.colorScheme.background
+    val glow = when (icon) {
+        AppIconOption.REGULAR -> Color(0xFF5489F2)
+        AppIconOption.PULSE -> Color(0xFF415DFF)
+        AppIconOption.MINIMAL -> Color(0xFF71B9F6)
+        AppIconOption.OLD -> Color(0xFF8B62DE)
+        AppIconOption.WINTER -> Color(0xFF729FED)
+        AppIconOption.VICE_CITY -> Color(0xFFCD478F)
+        AppIconOption.MINT -> Color(0xFF58C88C)
+    }
+    val progress = remember(document) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(document) { progress.animateTo(1f, androidx.compose.animation.core.tween(240)) }
+        Surface(Modifier.fillMaxSize().graphicsLayer {
+            alpha = progress.value
+            translationX = (1f - progress.value) * 20.dp.toPx()
+        }, color = background) {
+            Column(Modifier.fillMaxSize().then(if (changelog) Modifier.background(
+                Brush.verticalGradient(listOf(glow.copy(alpha = .32f), Color.Transparent))
+            ) else Modifier).safeDrawingPadding().padding(horizontal = 22.dp)) {
+                IconButton(close, Modifier.liquidGlassBubble(androidx.compose.foundation.shape.CircleShape)) {
+                    IosBackChevron()
+                }
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(vertical = 16.dp)) {
+                    if (changelog) item {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            AppIconVectorPreview(icon, size = 66.dp)
+                            Column { Text("LorMusic", style = MaterialTheme.typography.headlineMedium); Text(BuildConfig.VERSION_NAME) }
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Text(labels.history, style = MaterialTheme.typography.headlineMedium)
+                        Text(labels.whatsNew, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else item { Text("GNU GPL v3.0", style = MaterialTheme.typography.headlineMedium) }
+                    items(if (changelog) message.lines().filter { it.isNotBlank() } else message.split("\n\n")) { line ->
+                        if (!changelog) Text(line, fontFamily = FontFamily.Monospace)
+                        else {
+                            val heading = line.startsWith("#")
+                            val text = line.trimStart('#').trimStart().replace(Regex("^[-*] "), "• ")
+                            Text(buildAnnotatedString {
+                                text.split("**").forEachIndexed { i, span ->
+                                    if (i % 2 == 1) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(span) }
+                                    else append(span)
+                                }
+                            }, style = if (heading) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge)
+                        }
+                    }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = close) { Text(labels.close) } }
-    )
+        }
 }
 
 private fun findReleaseNotes(version: String): String? {
-    fun normalized(value: String) = value.trim().removePrefix("LorMusic ").removePrefix("v").trim()
+    fun normalized(value: String) = value.trim().lowercase().removePrefix("lormusic")
+        .trim().removePrefix("v").replace(Regex("[ _-]+"), "-")
     var page = 1
     while (true) {
         val connection = (URL("https://api.github.com/repos/lorvance/lormusic/releases?per_page=100&page=$page")
@@ -72,8 +129,8 @@ private fun findReleaseNotes(version: String): String? {
             val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
             for (index in 0 until releases.length()) {
                 val release = releases.getJSONObject(index)
-                if (release.optBoolean("draft") || release.optBoolean("prerelease")) continue
-                if (normalized(release.optString("tag_name")) == version || normalized(release.optString("name")) == version) {
+                if (release.optBoolean("draft")) continue
+                if (normalized(release.optString("tag_name")) == normalized(version) || normalized(release.optString("name")) == normalized(version)) {
                     return release.optString("body", "").takeUnless { it == "null" }.orEmpty()
                 }
             }

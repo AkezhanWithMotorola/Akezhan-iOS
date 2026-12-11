@@ -173,15 +173,15 @@ object Release182Checks {
    {"draft":true,"assets":[{"name":"LorMusic-8.0.0-Linux-amd64.deb"}]},
    {"prerelease":true,"assets":[{"name":"LorMusic-7.0.0-Linux-amd64.deb"}]},
    {"body":"Desktop fixes","assets":[
-    {"name":"LorMusic-1.8.4-Linux-amd64.deb","size":123,"browser_download_url":"https://github.com/lorvance/LorMusic/releases/download/v1.8.4/LorMusic-1.8.4-Linux-amd64.deb"},
-    {"name":"LorMusic-1.8.4-Windows-x64-Setup.exe","size":456,"browser_download_url":"https://github.com/lorvance/LorMusic/releases/download/v1.8.4/LorMusic-1.8.4-Windows-x64-Setup.exe"}]}]"""
+    {"name":"LorMusic-1.9.1-Linux-amd64.deb","size":123,"browser_download_url":"https://github.com/lorvance/LorMusic/releases/download/v1.9.1/LorMusic-1.9.1-Linux-amd64.deb"},
+    {"name":"LorMusic-1.9.1-Windows-x64-Setup.exe","size":456,"browser_download_url":"https://github.com/lorvance/LorMusic/releases/download/v1.9.1/LorMusic-1.9.1-Windows-x64-Setup.exe"}]}]"""
         check(
             DesktopUpdates.select(fixture, false, appImage = false)?.name?.endsWith(".deb") == true
         )
         check(
             DesktopUpdates.select(fixture, true, appImage = false)?.name?.endsWith(".exe") == true
         )
-        check(DesktopUpdates.select(fixture, false, "1.8.5", appImage = false) == null)
+        check(DesktopUpdates.select(fixture, false, "1.9.2", appImage = false) == null)
         check(
             DesktopUpdates.select(
                 fixture.replace("https://github.com/lorvance/LorMusic/", "https://example.com/"),
@@ -190,8 +190,8 @@ object Release182Checks {
         )
         val appFixture =
             fixture.replace(
-                "LorMusic-1.8.4-Linux-amd64.deb",
-                "LorMusic-1.8.4-Linux-x86_64.AppImage",
+                "LorMusic-1.9.1-Linux-amd64.deb",
+                "LorMusic-1.9.1-Linux-x86_64.AppImage",
             )
         check(
             DesktopUpdates.select(appFixture, false, appImage = true)

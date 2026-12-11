@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
@@ -10,6 +12,7 @@
         android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -123,6 +126,48 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_old"
             android:roundIcon="@mipmap/ic_launcher_old"
+            android:label="LorMusic"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityAliasWinter"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_preview_winter"
+            android:roundIcon="@drawable/icon_preview_winter"
+            android:label="LorMusic"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityAliasViceCity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_preview_vice_city"
+            android:roundIcon="@drawable/icon_preview_vice_city"
+            android:label="LorMusic"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityAliasMint"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_preview_mint"
+            android:roundIcon="@drawable/icon_preview_mint"
             android:label="LorMusic"
             android:targetActivity=".MainActivity">
             <intent-filter>

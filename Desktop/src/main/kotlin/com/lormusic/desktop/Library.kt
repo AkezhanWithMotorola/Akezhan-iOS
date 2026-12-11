@@ -53,6 +53,7 @@ data class SavedState(
     var earnedAwards: MutableSet<String> = mutableSetOf(),
     var autoUpdates: Boolean = true,
     var lastUpdateCheck: Long = 0,
+    var sliderStyle: String = "EXPRESSIVE",
     var playerGradient: Boolean = true,
     var dynamicColors: Boolean = true,
     var language: String = "ru",

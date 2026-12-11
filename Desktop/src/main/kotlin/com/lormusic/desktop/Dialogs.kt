@@ -41,7 +41,7 @@ fun Settings(
 ) {
     val c = MaterialTheme.colorScheme
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 144.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         SettingsGroup("Оформление") {
@@ -101,6 +101,34 @@ fun Settings(
             }
         }
         SettingsGroup("Воспроизведение") {
+            Text(t("Стиль ползунка трека"), style = MaterialTheme.typography.titleMedium)
+            DesktopSeekStyle.entries.forEach { style ->
+                key(style) {
+                    val selected = DesktopSeekStyle.from(a.state.sliderStyle) == style
+                    var preview by remember { mutableFloatStateOf(.46f) }
+                    val select = {
+                        a.state.sliderStyle = style.name
+                        a.changed()
+                    }
+                    Surface(
+                        onClick = select,
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (selected) c.primary.copy(alpha = .09f) else c.surface,
+                        border = BorderStroke(if (selected) 2.dp else 1.dp,
+                            if (selected) c.primary else c.outline.copy(alpha = .45f)),
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                                Text(t(style.title), style = MaterialTheme.typography.titleSmall)
+                                ThinSlider(preview, { preview = it }, 0f..1f,
+                                    Modifier.fillMaxWidth().height(34.dp), style = style)
+                            }
+                            RadioButton(selected, onClick = select)
+                        }
+                    }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(t("Скорость"), modifier = Modifier.weight(1f))
                 listOf(.75f, 1f, 1.25f, 1.5f, 2f).forEach { v ->

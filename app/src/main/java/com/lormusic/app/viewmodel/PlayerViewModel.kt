@@ -1294,6 +1294,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun createPlaylist(name: String, initialSongs: List<Song> = emptyList(), isUnified: Boolean = false) {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return
+        val ytTracks = initialSongs.filter { it.isRemoteYt || it.id.startsWith("yt_") }
+        val scTracks = initialSongs.filter { it.isRemoteSc || it.id.startsWith("sc_") }
+        if (ytTracks.isNotEmpty()) {
+            savedYtSongs.value = (ytTracks + savedYtSongs.value).distinctBy { it.id }
+            prefs.saveYtSongs(savedYtSongs.value)
+        }
+        if (scTracks.isNotEmpty()) {
+            savedScSongs.value = (scTracks + savedScSongs.value).distinctBy { it.id }
+            prefs.saveScSongs(savedScSongs.value)
+        }
         val newPlaylist = Playlist(
             id = if (isUnified) "pl_uni_${System.currentTimeMillis()}" else "pl_${System.currentTimeMillis()}",
             name = cleanName,

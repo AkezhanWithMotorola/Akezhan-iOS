@@ -1,5 +1,10 @@
 package com.lormusic.app.ui.components
 
+import io.github.ntvien.liquidglass.liquidGlass as systemLiquidGlass
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -40,29 +45,21 @@ val LocalMaterialArrows = staticCompositionLocalOf { false }
 fun LegacyScreenHeader(title: String, onBack: () -> Unit, onAction: () -> Unit,
     hazeState: HazeState?, enableBlur: Boolean, useLiquidGlass: Boolean,
     actionIcon: ImageVector = Icons.Filled.MoreVert, actionLabel: String = LocalStrings.current.actions,
-    applyStatusInsets: Boolean = true, plainHeader: Boolean = false) {
+    applyStatusInsets: Boolean = true, plainHeader: Boolean = false, buttonTint: Color? = null) {
     val topScrimColor = MaterialTheme.colorScheme.background
     val pureMy = LocalPureMaterialYou.current
+    @Composable
+    fun buttonSurface(): Modifier = if (buttonTint != null && useLiquidGlass && !pureMy && isLiquidGlassSupported()) {
+        Modifier.systemHeaderGlass(enableBlur, buttonTint)
+    } else {
+        Modifier.liquidGlassBubble(CircleShape, hazeState, enableBlur, useLiquidGlass)
+    }
     Box(Modifier.fillMaxWidth()) {
         if (!plainHeader && enableBlur && !pureMy && hazeState != null) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .hazeEffect(state = hazeState) {
-                        blurEnabled = true
-                        backgroundColor = topScrimColor
-                        blurRadius = 42.dp
-                        tints = listOf(HazeTint(topScrimColor.copy(alpha = 0.65f)))
-                    }
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                topScrimColor.copy(alpha = 0.80f),
-                                topScrimColor.copy(alpha = 0.42f),
-                                Color.Transparent
-                            )
-                        )
-                    )
+                    .topBackdropBlur(hazeState, topScrimColor)
             )
         } else if (!plainHeader) {
             Box(
@@ -90,8 +87,8 @@ fun LegacyScreenHeader(title: String, onBack: () -> Unit, onAction: () -> Unit,
         ) {
             Box(
                 Modifier
-                    .size(44.dp)
-                    .liquidGlassBubble(CircleShape, hazeState, enableBlur, useLiquidGlass)
+                    .size(40.dp)
+                    .then(buttonSurface())
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center
             ) {
@@ -109,7 +106,7 @@ fun LegacyScreenHeader(title: String, onBack: () -> Unit, onAction: () -> Unit,
                     )
                 } else Box(
                     Modifier
-                        .height(44.dp)
+                        .height(40.dp)
                         .widthIn(max = 260.dp)
                         .animateContentSize(animationSpec = tween(220))
                         .clip(RoundedCornerShape(22.dp))
@@ -137,8 +134,8 @@ fun LegacyScreenHeader(title: String, onBack: () -> Unit, onAction: () -> Unit,
             }
             Box(
                 Modifier
-                    .size(44.dp)
-                    .liquidGlassBubble(CircleShape, hazeState, enableBlur, useLiquidGlass)
+                    .size(40.dp)
+                    .then(buttonSurface())
                     .clickable(onClick = onAction),
                 contentAlignment = Alignment.Center
             ) {
@@ -148,12 +145,40 @@ fun LegacyScreenHeader(title: String, onBack: () -> Unit, onAction: () -> Unit,
     }
 }
 
+@Composable
+private fun Modifier.systemHeaderGlass(enableBlur: Boolean, tint: Color): Modifier =
+    systemLiquidGlass(
+        style = headerGlassStyle(enableBlur).copy(
+            surface = tint.copy(alpha = .11f),
+            fallbackSurface = tint.copy(alpha = .24f),
+            highlightAlpha = .85f,
+            highlightWidth = 1.dp,
+        ),
+        shape = CircleShape,
+        interaction = io.github.ntvien.liquidglass.rememberGlassInteraction(),
+    )
+
 /** Compact iOS-style prompt: neutral sheet, separated equal-width text actions. */
 @Composable
 fun IosPromptDialog(title: String, confirmLabel: String, cancelLabel: String,
     onConfirm: () -> Unit, onDismiss: () -> Unit, confirmEnabled: Boolean = true,
     content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
+        val dialogView = androidx.compose.ui.platform.LocalView.current
+        val blurRadiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { 28.dp.roundToPx() }
+        DisposableEffect(dialogView, blurRadiusPx) {
+            val window = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            if (android.os.Build.VERSION.SDK_INT >= 31 && window != null) {
+                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND or android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                window.setDimAmount(.23f)
+                window.attributes = window.attributes.apply { blurBehindRadius = blurRadiusPx }
+            }
+            onDispose {
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                }
+            }
+        }
         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth()) {
             Column {

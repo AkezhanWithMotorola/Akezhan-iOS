@@ -23,7 +23,7 @@ compose.desktop {
   nativeDistributions {
    targetFormats(TargetFormat.Deb)
    packageName = "lormusic"
-   packageVersion = "1.8.3"
+   packageVersion = "1.9.0"
    description = "LorMusic — Material 3 Expressive music player"
    vendor = "LorMusic"
    modules("java.sql", "java.net.http", "jdk.unsupported", "java.naming", "java.management", "jdk.charsets", "jdk.zipfs", "java.prefs", "java.security.jgss", "java.rmi")

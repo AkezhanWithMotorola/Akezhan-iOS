@@ -73,8 +73,8 @@ for lib in bundled+['/usr/bin/vlc']:
 for package in packages:
  copyright=pathlib.Path('/usr/share/doc')/package/'copyright'
  if copyright.is_file():out=appdir/'usr/share/doc/lormusic/bundled-licenses'/f'{package}.txt';out.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(copyright,out)
-write('usr/share/doc/lormusic/AppImage-provenance.json',json.dumps({'version':'1.8.3','bundled_packages':sorted(packages),'bundled_libraries':bundled,'build_distribution':pathlib.Path('/etc/os-release').read_text(),'host_requirements':'x86_64 Linux with a glibc ABI compatible with the build distribution and desktop X11/Wayland libraries; Java and VLC are bundled.'},indent=2))
-args_output=a.output.resolve();args_output.mkdir(parents=True,exist_ok=True);out=args_output/'LorMusic-1.8.3-Linux-x86_64.AppImage'
+write('usr/share/doc/lormusic/AppImage-provenance.json',json.dumps({'version':'1.9.0','bundled_packages':sorted(packages),'bundled_libraries':bundled,'build_distribution':pathlib.Path('/etc/os-release').read_text(),'host_requirements':'x86_64 Linux with a glibc ABI compatible with the build distribution and desktop X11/Wayland libraries; Java and VLC are bundled.'},indent=2))
+args_output=a.output.resolve();args_output.mkdir(parents=True,exist_ok=True);out=args_output/'LorMusic-1.9.0-Linux-x86_64.AppImage'
 env=os.environ.copy();env['ARCH']='x86_64'
 subprocess.run([str(a.tool.resolve())]+(['--runtime-file',str(a.runtime.resolve())] if a.runtime else [])+['--no-appstream','--mksquashfs-opt','-processors','--mksquashfs-opt','2',str(appdir),str(out)],env=env,check=True)
 out.chmod(0o755);assert out.read_bytes()[8:11]==b'AI\x02';print(out)

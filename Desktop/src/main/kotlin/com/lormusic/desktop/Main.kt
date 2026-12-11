@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
@@ -299,11 +300,13 @@ fun LorMusic(a: Actions, snackbar: SnackbarHostState) {
                 }
             BoxWithConstraints(Modifier.fillMaxSize().background(scheme.background)) {
                 val compactPanel = maxWidth < 1100.dp
+                val backdrop = rememberDesktopBackdrop()
                 Column(Modifier.fillMaxSize()) {
-                    Row(Modifier.weight(1f)) {
+                    Row(backdrop.capture(Modifier.weight(1f))) {
                         Column(
                             Modifier.width(if (compactPanel) 232.dp else 244.dp)
                                 .fillMaxHeight()
+                                .padding(bottom = 128.dp)
                                 .padding(14.dp, 18.dp)
                                 .background(
                                     Brush.verticalGradient(
@@ -342,6 +345,7 @@ fun LorMusic(a: Actions, snackbar: SnackbarHostState) {
                                     "Мне нравится" to Icons.Rounded.FavoriteBorder,
                                     "Избранное" to Icons.Rounded.AutoAwesome,
                                     "Загрузки" to Icons.Rounded.Download,
+                                    "Lorraine" to LorraineLogo,
                                 )
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                                 nav.forEach { (name, icon) ->
@@ -372,7 +376,7 @@ fun LorMusic(a: Actions, snackbar: SnackbarHostState) {
                                 ),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Row(
+                            if (page != "Lorraine") Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.widthIn(max = 1400.dp).fillMaxWidth(),
                             ) {
@@ -485,6 +489,7 @@ fun LorMusic(a: Actions, snackbar: SnackbarHostState) {
                                 )
                             } else Spacer(Modifier.height(20.dp))
                             when {
+                                page == "Lorraine" -> DesktopLorraine()
                                 page == "Настройки" ->
                                     Settings(
                                         a,
@@ -683,14 +688,16 @@ fun LorMusic(a: Actions, snackbar: SnackbarHostState) {
                             SidePanel(a, panel, { panel = "" }, { showSong(it) })
                         }
                     }
-                    PlayerBar(
-                        a,
-                        panel,
-                        { panel = if (panel == it) "" else it },
-                        { dialog = "Эквалайзер" },
-                        { fullPlayer = true },
-                    )
                 }
+                PlayerBar(
+                    a,
+                    panel,
+                    { panel = if (panel == it) "" else it },
+                    { dialog = "Эквалайзер" },
+                    { fullPlayer = true },
+                    Modifier.align(Alignment.BottomCenter),
+                    backdrop,
+                )
                 if (compactPanel && panel.isNotBlank()) {
                     Surface(
                         modifier =
@@ -962,7 +969,7 @@ fun NavItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> 
 }
 
 @Composable
-fun Art(song: Song?, size: Dp = 48.dp) {
+fun Art(song: Song?, size: Dp = 48.dp, radius: Dp = size * .20f, elevation: Dp = 0.dp) {
     var bitmap by remember(song?.albumArtUri) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(song?.albumArtUri) {
         bitmap =
@@ -983,9 +990,11 @@ fun Art(song: Song?, size: Dp = 48.dp) {
             }
     }
     val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(radius)
     Box(
         Modifier.size(size)
-            .clip(RoundedCornerShape(size * .26f))
+            .shadow(elevation, shape, clip = false)
+            .clip(shape)
             .background(
                 Brush.linearGradient(listOf(c.primary.copy(alpha = .3f), c.surfaceVariant))
             ),
@@ -1045,7 +1054,7 @@ fun TrackList(
 ) {
     val ls = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(state = ls, contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(state = ls, contentPadding = PaddingValues(bottom = 144.dp)) {
             itemsIndexed(songs, key = { i, s -> "${s.id}_$i" }) { i, s ->
                 TrackRow(
                     s,
@@ -1251,10 +1260,42 @@ fun SidePanel(
                 )
             else {
                 val list = rememberLazyListState()
-                val active = lyrics.indexOfLast { it.timeStampMs <= p.position }
+                val reportedPosition = p.position
+                var visualPosition by remember(reportedPosition) { mutableLongStateOf(reportedPosition) }
+                LaunchedEffect(reportedPosition, p.playing, p.speed) {
+                    visualPosition = reportedPosition
+                    if (p.playing) {
+                        val start = withFrameNanos { it }
+                        do {
+                            val elapsed = withFrameNanos { (it - start) / 1_000_000L }
+                            visualPosition = reportedPosition + (elapsed.coerceAtMost(350L) * p.speed).toLong()
+                        } while (elapsed < 350L)
+                    }
+                }
+                val synced = lyrics.any { it.timeStampMs > 0 || it.timedSpans.isNotEmpty() }
+                val active = if (synced) lyrics.indexOfLast { it.timeStampMs <= visualPosition } else -1
+                val current = lyrics.getOrNull(active)
+                val lastWordEnd = current?.timedSpans?.lastOrNull()?.endTimeMs
+                val nextStart = lyrics.getOrNull(active + 1)?.timeStampMs
+                val gap = synced && (
+                    active < 0 || current?.isInstrumental == true ||
+                        (lastWordEnd != null && nextStart != null &&
+                            nextStart - lastWordEnd >= 1600L && visualPosition >= lastWordEnd)
+                    )
                 LaunchedEffect(active) {
-                    if (active >= 0 && lyrics.any { it.timeStampMs > 0 })
-                        list.animateScrollToItem((active - 2).coerceAtLeast(0))
+                    if (active >= 0) list.animateScrollToItem((active - 1).coerceAtLeast(0))
+                }
+                if (gap) {
+                    Canvas(Modifier.fillMaxWidth().height(28.dp)) {
+                        val phase = visualPosition / 260.0
+                        repeat(3) { i ->
+                            val pulse = ((kotlin.math.sin(phase - i * 1.15) + 1) / 2).toFloat()
+                            drawCircle(c.primary.copy(alpha = .35f + .65f * pulse),
+                                radius = (3.dp + 2.dp * pulse).toPx(),
+                                center = androidx.compose.ui.geometry.Offset(
+                                    center.x + (i - 1) * 19.dp.toPx(), center.y))
+                        }
+                    }
                 }
                 LazyColumn(
                     state = list,
@@ -1262,18 +1303,28 @@ fun SidePanel(
                     contentPadding = PaddingValues(vertical = 32.dp),
                 ) {
                     itemsIndexed(lyrics) { i, line ->
-                        Text(
-                            line.content,
-                            fontSize = if (i == active) 23.sp else 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color =
-                                if (i == active) c.primary
-                                else c.onSurfaceVariant.copy(alpha = .7f),
-                            modifier =
-                                Modifier.clickable {
-                                    if (line.timeStampMs > 0) p.seek(line.timeStampMs)
-                                },
-                        )
+                        val selected = i == active && !gap
+                        val dim = c.onSurfaceVariant.copy(alpha = if (synced) .55f else 1f)
+                        val content = androidx.compose.ui.text.buildAnnotatedString {
+                            append(line.content)
+                            if (selected) {
+                                if (line.timedSpans.isEmpty()) {
+                                    addStyle(androidx.compose.ui.text.SpanStyle(color = c.onSurface), 0, length)
+                                } else line.timedSpans.forEachIndexed { index, span ->
+                                    val end = span.endTimeMs
+                                        ?: line.timedSpans.getOrNull(index + 1)?.timeMs
+                                        ?: span.timeMs + 280L
+                                    val fade = ((visualPosition - span.timeMs) / (end - span.timeMs)
+                                        .coerceIn(80L, 500L).toFloat()).coerceIn(0f, 1f)
+                                    val ink = androidx.compose.ui.graphics.lerp(dim, c.onSurface, fade)
+                                    if (span.start >= 0 && span.end in span.start..length)
+                                        addStyle(androidx.compose.ui.text.SpanStyle(color = ink), span.start, span.end)
+                                }
+                            }
+                        }
+                        Text(content, fontSize = if (selected) 25.sp else 21.sp,
+                            fontWeight = FontWeight.Bold, color = dim,
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = synced) { p.seek(line.timeStampMs) })
                     }
                 }
             }

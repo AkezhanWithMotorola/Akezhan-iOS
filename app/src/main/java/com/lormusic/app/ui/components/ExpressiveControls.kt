@@ -251,6 +251,14 @@ fun AppIconVectorPreview(
         contentAlignment = Alignment.Center
     ) {
         when (option) {
+            AppIconOption.WINTER, AppIconOption.VICE_CITY, AppIconOption.MINT -> {
+                val resource = when (option) {
+                    AppIconOption.WINTER -> R.drawable.icon_preview_winter
+                    AppIconOption.VICE_CITY -> R.drawable.icon_preview_vice_city
+                    else -> R.drawable.icon_preview_mint
+                }
+                Image(painterResource(resource), option.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
             AppIconOption.PULSE -> {
                 Image(painter=painterResource(R.drawable.icon_preview_pulse),contentDescription=option.label,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
             }

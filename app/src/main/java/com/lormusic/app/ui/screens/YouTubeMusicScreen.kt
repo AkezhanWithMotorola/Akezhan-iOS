@@ -1,5 +1,6 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.ui.components.topBackdropBlur
 import com.lormusic.app.ui.components.LocalDialogBottomInset
 
 import com.lormusic.app.ui.components.FullWindowDialog
@@ -167,7 +168,7 @@ fun YouTubeMusicScreen(
                 }
             )
     ) {
-        ServiceScreenShell(expressiveHeader || LocalPureMaterialYou.current, "YouTube Music", activeTab.getDisplayName(strings), googleAccount?.avatarUrl, { if(activeTab!=YtMusicTab.HOME)onSelectTab(YtMusicTab.HOME)else onSwitchToLocal() }, { if(googleAccount==null)showWebLoginDialog=true else showAccountMenuDialog=true }, showHeader = activeTab == YtMusicTab.HOME) {
+        ServiceScreenShell(expressiveHeader || LocalPureMaterialYou.current, "YouTube Music", activeTab.getDisplayName(strings), googleAccount?.avatarUrl, { if(activeTab!=YtMusicTab.HOME)onSelectTab(YtMusicTab.HOME)else onSwitchToLocal() }, { if(googleAccount==null)showWebLoginDialog=true else showAccountMenuDialog=true }, showHeader = activeTab == YtMusicTab.HOME, enableBlur = enableBlur, hazeState = hazeState) {
         if (googleAccount == null) {
             YtSignInRequiredGate(
                 isSyncing = isLoadingFeed,
@@ -1462,21 +1463,7 @@ private fun YtHomeTab(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .hazeEffect(state = hazeState) {
-                            blurEnabled = true
-                            backgroundColor = topScrimColor
-                            blurRadius = 36.dp
-                            tints = listOf(HazeTint(topScrimColor.copy(alpha = 0.65f)))
-                        }
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    topScrimColor.copy(alpha = 0.85f),
-                                    topScrimColor.copy(alpha = 0.50f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
+                        .topBackdropBlur(hazeState, topScrimColor)
                 )
             } else {
                 Box(
@@ -2104,21 +2091,7 @@ private fun YtLibrariesTab(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .hazeEffect(state = hazeState) {
-                            blurEnabled = true
-                            backgroundColor = topScrimColor
-                            blurRadius = 36.dp
-                            tints = listOf(HazeTint(topScrimColor.copy(alpha = 0.65f)))
-                        }
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    topScrimColor.copy(alpha = 0.85f),
-                                    topScrimColor.copy(alpha = 0.50f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
+                        .topBackdropBlur(hazeState, topScrimColor)
                 )
             } else {
                 Box(

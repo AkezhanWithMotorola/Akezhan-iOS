@@ -11,7 +11,7 @@ def write(name,content,mode=0o644):
  p=stage/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(content);p.chmod(mode)
 size=sum(p.stat().st_size for p in (stage/'opt').rglob('*') if p.is_file())//1024
 write('DEBIAN/control',f'''Package: lormusic-desktop
-Version: 1.8.3
+Version: 1.9.0
 Architecture: amd64
 Maintainer: LorMusic maintainers <noreply@localhost>
 Installed-Size: {size}
@@ -63,7 +63,7 @@ write('usr/share/metainfo/com.lormusic.desktop.metainfo.xml','''<?xml version="1
  <launchable type="desktop-id">com.lormusic.desktop.desktop</launchable>
  <url type="homepage">https://github.com/Lorvance/LorMusic</url>
  <provides><binary>lormusic</binary></provides>
- <releases><release version="1.8.3" date="2026-11-26"/></releases>
+ <releases><release version="1.9.0" date="2026-11-26"/></releases>
  <content_rating type="oars-1.1"/>
 </component>
 ''')
@@ -80,6 +80,6 @@ exit 0
 ''',0o755)
 write('DEBIAN/postrm',(stage/'DEBIAN/postinst').read_text(),0o755)
 args.output=args.output.resolve();args.output.mkdir(parents=True,exist_ok=True)
-package=args.output/'LorMusic-1.8.3-Linux-amd64.deb'
+package=args.output/'LorMusic-1.9.0-Linux-amd64.deb'
 subprocess.run(['dpkg-deb','--root-owner-group','--build',str(stage),str(package)],check=True)
 print(package)

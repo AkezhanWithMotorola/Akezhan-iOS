@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collect
 
 internal val LocalBackPreview = compositionLocalOf<(Float) -> Unit> { {} }
@@ -37,7 +38,5 @@ internal fun backPreferences(context: android.content.Context) =
 
 internal fun Modifier.backPreviewTransform(progress: () -> Float): Modifier = graphicsLayer {
     val amount = progress()
-    scaleX = 1f - amount * .06f
-    scaleY = scaleX
-    alpha = 1f - amount * .14f
+    translationX = minOf(size.width * .16f, 56.dp.toPx()) * amount
 }

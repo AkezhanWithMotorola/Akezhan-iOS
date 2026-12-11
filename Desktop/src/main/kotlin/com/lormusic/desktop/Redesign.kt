@@ -2,6 +2,8 @@
 
 package com.lormusic.desktop
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -12,6 +14,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
@@ -20,23 +25,91 @@ import androidx.compose.ui.unit.*
 import com.lormusic.app.model.*
 import com.lormusic.app.model.RepeatMode
 
+enum class DesktopSeekStyle(val title: String) {
+    EXPRESSIVE("Material 3 Expressive"),
+    WAVY("Волнистый"),
+    CLASSIC("Классический");
+
+    companion object {
+        fun from(name: String?) = entries.firstOrNull { it.name == name } ?: EXPRESSIVE
+    }
+}
+
 @Composable
 fun ThinSlider(
     value: Float,
     change: (Float) -> Unit,
     range: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier,
+    style: DesktopSeekStyle = DesktopSeekStyle.EXPRESSIVE,
+    animateWave: Boolean = false,
     finish: () -> Unit = {},
 ) {
     val c = MaterialTheme.colorScheme
+    var wavePhase by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(style, animateWave) {
+        if (style == DesktopSeekStyle.WAVY && animateWave) {
+            val start = withFrameNanos { it }
+            val initial = wavePhase
+            while (true) withFrameNanos { frame ->
+                wavePhase = (initial + (frame - start) / 1_050_000_000f) % 1f
+            }
+        }
+    }
     Slider(
         value,
         change,
         onValueChangeFinished = finish,
         valueRange = range,
         modifier = modifier,
-        thumb = { Box(Modifier.size(12.dp).background(c.primary, CircleShape)) },
-        track = { state -> SliderDefaults.Track(state, modifier = Modifier.height(4.dp)) },
+        thumb = {
+            val thumb = when (style) {
+                DesktopSeekStyle.EXPRESSIVE -> Modifier.size(4.dp, 20.dp)
+                DesktopSeekStyle.WAVY -> Modifier.size(4.dp, 16.dp)
+                DesktopSeekStyle.CLASSIC -> Modifier.size(12.dp)
+            }
+            Box(thumb.background(c.primary, CircleShape))
+        },
+        track = { state ->
+            Canvas(Modifier.fillMaxWidth().height(12.dp)) {
+                val span = range.endInclusive - range.start
+                val fraction = if (span > 0f) ((state.value - range.start) / span).coerceIn(0f, 1f) else 0f
+                val center = size.width * fraction
+                if (style != DesktopSeekStyle.EXPRESSIVE) {
+                    val mid = size.height / 2
+                    val stroke = 3.dp.toPx()
+                    drawLine(c.primary.copy(alpha = .25f), Offset(0f, mid), Offset(size.width, mid), stroke, StrokeCap.Round)
+                    if (style == DesktopSeekStyle.CLASSIC) {
+                        drawLine(c.primary, Offset(0f, mid), Offset(center, mid), stroke, StrokeCap.Round)
+                    } else {
+                        val wave = Path().apply {
+                            moveTo(0f, mid)
+                            val wavelength = 24.dp.toPx()
+                            val amplitude = 3.dp.toPx()
+                            val samples = (center / 2.dp.toPx()).toInt().coerceAtLeast(1)
+                            for (i in 1..samples) {
+                                val x = center * i / samples
+                                val envelope = minOf(x, center - x).div(8.dp.toPx()).coerceIn(0f, 1f)
+                                val y = kotlin.math.sin((x / wavelength - wavePhase) * 2 * Math.PI).toFloat() * envelope
+                                lineTo(x, mid + amplitude * y)
+                            }
+                        }
+                        drawPath(wave, c.primary, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = StrokeCap.Round))
+                    }
+                    return@Canvas
+                }
+                val gap = 5.dp.toPx()
+                val left = (center - gap).coerceAtLeast(0f)
+                val right = (center + gap).coerceAtMost(size.width)
+                val radius = CornerRadius(size.height / 2)
+                drawRoundRect(c.primary, size = Size(left, size.height), cornerRadius = radius)
+                drawRoundRect(c.primary.copy(alpha = .24f), topLeft = Offset(right, 0f),
+                    size = Size(size.width - right, size.height), cornerRadius = radius)
+                if (size.width - right > 8.dp.toPx()) {
+                    drawCircle(c.primary.copy(alpha = .7f), 1.5.dp.toPx(), Offset(size.width - 4.dp.toPx(), size.height / 2))
+                }
+            }
+        },
     )
 }
 
@@ -59,6 +132,8 @@ fun SeekControl(a: Actions, modifier: Modifier = Modifier) {
             { seek = it },
             0f..p.duration.toFloat().coerceAtLeast(1f),
             Modifier.weight(1f).height(28.dp),
+            style = DesktopSeekStyle.from(a.state.sliderStyle),
+            animateWave = p.playing,
         ) {
             seek?.let { p.seek(it.toLong()) }
             seek = null
@@ -123,27 +198,31 @@ fun Transport(a: Actions, large: Boolean = false) {
 }
 
 @Composable
-fun PlayerBar(
+internal fun PlayerBar(
     a: Actions,
     panel: String,
     showPanel: (String) -> Unit,
     eq: () -> Unit,
     expand: () -> Unit = {},
+    modifier: Modifier = Modifier,
+    backdrop: DesktopBackdrop,
 ) {
     val p = a.player
     val c = MaterialTheme.colorScheme
     Box(
-        Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 14.dp),
+        modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
             Modifier.widthIn(max = 1280.dp).fillMaxWidth().height(108.dp),
             shape = RoundedCornerShape(28.dp),
-            color = c.surfaceVariant,
+            color = Color.Transparent,
             border = BorderStroke(1.dp, c.outline.copy(alpha = .22f)),
             shadowElevation = 12.dp,
         ) {
-            BoxWithConstraints(
+            Box {
+                backdrop.Draw(this, c.surfaceVariant.copy(alpha = .38f))
+                BoxWithConstraints(
                 Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
                 val narrow = maxWidth < 1000.dp
@@ -230,6 +309,7 @@ fun PlayerBar(
         }
     }
 }
+}
 
 @Composable
 fun Home(
@@ -245,7 +325,7 @@ fun Home(
             Modifier.widthIn(max = 1400.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp),
+                .padding(bottom = 144.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             BoxWithConstraints(
@@ -441,13 +521,15 @@ fun FullscreenPlayer(a: Actions, close: () -> Unit, menu: (Song) -> Unit) {
         }
     ) {
         val small = maxWidth < 1000.dp
-        val artSize =
+        val panelWidth = (maxWidth * .38f).coerceAtMost(520.dp)
+        val targetArtSize =
             minOf(
                     if (side.isNotEmpty()) maxWidth * .32f else maxWidth * .38f,
                     (if (maxHeight < 700.dp) maxHeight * .32f else maxHeight * .48f),
                     460.dp,
                 )
                 .coerceAtLeast(180.dp)
+        val artSize by animateDpAsState(targetArtSize, tween(280), label = "player artwork")
         ArtworkAtmosphere(p.song, a.state.playerGradient) { dominant = it }
         MaterialTheme(
             colorScheme = c.copy(primary = if (a.state.dynamicColors) dominant else c.primary)
@@ -456,36 +538,36 @@ fun FullscreenPlayer(a: Actions, close: () -> Unit, menu: (Song) -> Unit) {
                 Modifier.fillMaxSize()
                     .padding(horizontal = if (small) 24.dp else 40.dp, vertical = 24.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalIconButton(close) {
-                        Icon(Icons.Rounded.KeyboardArrowDown, "Свернуть плеер")
+                Box(Modifier.fillMaxWidth().height(52.dp)) {
+                    FilledTonalIconButton(close, Modifier.align(Alignment.CenterStart)) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, t("Свернуть плеер"))
                     }
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(t("Сейчас играет"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            p.song?.album?.takeIf { it.isNotBlank() } ?: t("Ваша музыка"),
-                            fontSize = 12.sp,
-                            color = c.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    Column(Modifier.align(Alignment.Center).fillMaxWidth(.35f),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(t("Сейчас играет"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        p.song?.album?.takeIf { it.isNotBlank() }?.let { album ->
+                            Text(album, fontSize = 12.sp, color = c.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+                        FilterChip(
+                            side == "Текст",
+                            { side = if (side == "Текст") "" else "Текст" },
+                            label = { Text(t("Текст")) },
+                            leadingIcon = { Icon(Icons.Rounded.Lyrics, null, Modifier.size(18.dp)) },
                         )
-                    }
-                    FilterChip(
-                        side == "Текст",
-                        { side = if (side == "Текст") "" else "Текст" },
-                        label = { Text(t("Текст")) },
-                        leadingIcon = { Icon(Icons.Rounded.Lyrics, null, Modifier.size(18.dp)) },
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    FilterChip(
-                        side == "Очередь",
-                        { side = if (side == "Очередь") "" else "Очередь" },
-                        label = { Text(t("Очередь")) },
-                        leadingIcon = { Icon(Icons.Rounded.QueueMusic, null, Modifier.size(18.dp)) },
-                    )
-                    IconButton({ p.song?.let(menu) }, enabled = p.song != null) {
-                        Icon(Icons.Rounded.MoreVert, "Действия с треком")
+                        Spacer(Modifier.width(10.dp))
+                        FilterChip(
+                            side == "Очередь",
+                            { side = if (side == "Очередь") "" else "Очередь" },
+                            label = { Text(t("Очередь")) },
+                            leadingIcon = { Icon(Icons.Rounded.QueueMusic, null, Modifier.size(18.dp)) },
+                        )
+                        IconButton({ p.song?.let(menu) }, enabled = p.song != null) {
+                            Icon(Icons.Rounded.MoreVert, "Действия с треком")
+                        }
                     }
                 }
                 Row(
@@ -497,13 +579,7 @@ fun FullscreenPlayer(a: Actions, close: () -> Unit, menu: (Song) -> Unit) {
                         Modifier.weight(1f).verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(32.dp),
-                            shadowElevation = 24.dp,
-                            color = c.surfaceVariant,
-                        ) {
-                            Art(p.song, artSize)
-                        }
+                        Art(p.song, artSize, radius = 24.dp, elevation = 18.dp)
                         Row(
                             Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(top = 24.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -545,14 +621,22 @@ fun FullscreenPlayer(a: Actions, close: () -> Unit, menu: (Song) -> Unit) {
                         )
                         Transport(a, true)
                     }
-                    if (side.isNotEmpty() && !small)
+                    AnimatedVisibility(
+                        visible = side.isNotEmpty() && !small,
+                        enter = expandHorizontally(expandFrom = Alignment.End, animationSpec = tween(280)) + fadeIn(tween(220)),
+                        exit = shrinkHorizontally(shrinkTowards = Alignment.End, animationSpec = tween(280)) + fadeOut(tween(180)),
+                    ) {
                         Surface(
-                            Modifier.weight(1f).fillMaxHeight().padding(vertical = 20.dp),
+                            Modifier.width(panelWidth).fillMaxHeight().padding(vertical = 20.dp),
                             shape = RoundedCornerShape(28.dp),
                             color = c.surfaceVariant.copy(alpha = .35f),
                         ) {
-                            SidePanel(a, side, { side = "" }, menu, Modifier.fillMaxSize())
+                            AnimatedContent(side, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(130)) },
+                                label = "player panel") { tab ->
+                                if (tab.isNotEmpty()) SidePanel(a, tab, { side = "" }, menu, Modifier.fillMaxSize())
+                            }
                         }
+                    }
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -577,17 +661,24 @@ fun FullscreenPlayer(a: Actions, close: () -> Unit, menu: (Song) -> Unit) {
                     )
                 }
             }
-            if (side.isNotEmpty() && small)
+            AnimatedVisibility(
+                visible = side.isNotEmpty() && small,
+                modifier = Modifier.align(Alignment.CenterEnd),
+                enter = slideInHorizontally(tween(280)) { it } + fadeIn(tween(220)),
+                exit = slideOutHorizontally(tween(250)) { it } + fadeOut(tween(180)),
+            ) {
                 Surface(
-                    Modifier.align(Alignment.CenterEnd)
-                        .width(360.dp)
+                    Modifier.width(360.dp)
                         .fillMaxHeight()
                         .padding(16.dp),
                     shape = RoundedCornerShape(24.dp),
                     shadowElevation = 16.dp,
                 ) {
-                    SidePanel(a, side, { side = "" }, menu, Modifier.fillMaxSize())
+                    AnimatedContent(side, label = "compact player panel") { tab ->
+                        if (tab.isNotEmpty()) SidePanel(a, tab, { side = "" }, menu, Modifier.fillMaxSize())
+                    }
                 }
+            }
         }
     }
 }

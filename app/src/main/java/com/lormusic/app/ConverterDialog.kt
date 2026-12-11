@@ -45,23 +45,13 @@ fun ConverterDialog(close: () -> Unit) {
     val context = LocalContext.current
     val job: ConversionJob = viewModel()
     var source by rememberSaveable { mutableStateOf<Uri?>(null) }
-    val fields = listOf("INAM" to "Название", "IART" to "Исполнитель", "IPRD" to "Альбом", "IGNR" to "Жанр", "ICRD" to "Год", "ITRK" to "Номер трека", "ICMT" to "Комментарий", "ICOP" to "Авторские права", "AART" to "Исполнитель альбома", "COMP" to "Композитор", "LYRI" to "Текст песни")
+    val fields = listOf("INAM" to beta190Text("Название", "Title", "Назва", "Titel", "Tytuł"), "IART" to beta190Text("Исполнитель", "Artist", "Виконавець", "Interpret", "Wykonawca"), "IPRD" to beta190Text("Альбом", "Album", "Альбом", "Album", "Album"), "IGNR" to beta190Text("Жанр", "Genre", "Жанр", "Genre", "Gatunek"), "ICRD" to beta190Text("Год", "Year", "Рік", "Jahr", "Rok"), "ITRK" to beta190Text("Номер трека", "Track number", "Номер треку", "Titelnummer", "Numer utworu"), "ICMT" to beta190Text("Комментарий", "Comment", "Коментар", "Kommentar", "Komentarz"), "ICOP" to beta190Text("Авторские права", "Copyright", "Авторські права", "Urheberrecht", "Prawa autorskie"), "AART" to beta190Text("Исполнитель альбома", "Album artist", "Виконавець альбому", "Albuminterpret", "Wykonawca albumu"), "COMP" to beta190Text("Композитор", "Composer", "Композитор", "Komponist", "Kompozytor"), "LYRI" to beta190Text("Текст песни", "Lyrics", "Текст пісні", "Liedtext", "Tekst utworu"))
     var values by rememberSaveable { mutableStateOf(Array(fields.size) { "" }) }
     val busy = job.busy
     val status = job.status
     var cover by rememberSaveable { mutableStateOf<Uri?>(null) }
     val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) cover = it }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            source = uri
-            cover = null
-            values = Array(fields.size) { "" }
-            job.status = ""
-            runCatching { context.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
-                if (it.moveToFirst()) values = Array(fields.size) { index -> if (index == 0) it.getString(0).substringBeforeLast('.') else "" }
-            } }
-        }
-    }
+    var showVideoPicker by rememberSaveable { mutableStateOf(false) }
     var format by rememberSaveable { mutableStateOf(AudioExport.WAV) }
     var bitrate by rememberSaveable { mutableIntStateOf(160) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(format.mime)) { dest ->
@@ -76,23 +66,23 @@ fun ConverterDialog(close: () -> Unit) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(16.dp)) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text("Видео в аудио", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                    TextButton(close, enabled = !busy) { Text("Закрыть") }
+                    Text(beta190Text("Видео в аудио", "Video to audio", "Відео в аудіо", "Video zu Audio", "Wideo na audio"), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                    TextButton(close, enabled = !busy) { Text(beta190Text("Закрыть", "Close", "Закрити", "Schließen", "Zamknij")) }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = { pick.launch(arrayOf("video/*")) }, enabled = !busy) {
-                        Text(if (source == null) "Выбрать видео" else "Заменить видео")
+                    OutlinedButton(onClick = { showVideoPicker = true }, enabled = !busy) {
+                        Text(if (source == null) beta190Text("Выбрать видео", "Choose video", "Вибрати відео", "Video auswählen", "Wybierz wideo") else beta190Text("Заменить видео", "Replace video", "Замінити відео", "Video ersetzen", "Zmień wideo"))
                     }
                     source?.let { uri ->
                         VideoConversionPreview(uri, busy)
-                        Text("Формат аудио", style = MaterialTheme.typography.titleMedium)
+                        Text(beta190Text("Формат аудио", "Audio format", "Формат аудіо", "Audioformat", "Format audio"), style = MaterialTheme.typography.titleMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(format == AudioExport.WAV, { format = AudioExport.WAV }, { Text("WAV · PCM") }, enabled = !busy)
                             FilterChip(format == AudioExport.AAC, { format = AudioExport.AAC }, { Text("M4A · AAC") }, enabled = !busy)
                         }
                         if (format == AudioExport.AAC) {
-                            Text("Битрейт")
+                            Text(beta190Text("Битрейт", "Bitrate", "Бітрейт", "Bitrate", "Szybkość transmisji"))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(96, 160, 256).forEach { rate ->
                                     FilterChip(bitrate == rate, { bitrate = rate }, { Text("$rate кбит/с") }, enabled = !busy)
@@ -100,9 +90,9 @@ fun ConverterDialog(close: () -> Unit) {
                             }
                         }
                         run {
-                            Text("Теги", style = MaterialTheme.typography.titleMedium)
+                            Text(beta190Text("Теги", "Tags", "Теги", "Tags", "Tagi"), style = MaterialTheme.typography.titleMedium)
                             TextButton({ pickCover.launch(arrayOf("image/*")) }, enabled = !busy) {
-                                Text(if (cover == null) "Добавить обложку" else "Заменить обложку")
+                                Text(if (cover == null) beta190Text("Добавить обложку", "Add artwork", "Додати обкладинку", "Cover hinzufügen", "Dodaj okładkę") else beta190Text("Заменить обложку", "Replace artwork", "Замінити обкладинку", "Cover ersetzen", "Zmień okładkę"))
                             }
                             fields.forEachIndexed { i, field ->
                                 OutlinedTextField(values[i], { text -> values = values.copyOf().also { it[i] = text } },
@@ -112,10 +102,17 @@ fun ConverterDialog(close: () -> Unit) {
                     }
                     if (status.isNotEmpty()) Text(status)
                 }
+                if (showVideoPicker) VideoPicker({ showVideoPicker = false }) { uri, name ->
+                    source = uri
+                    cover = null
+                    values = Array(fields.size) { index -> if (index == 0) name.substringBeforeLast('.') else "" }
+                    job.status = ""
+                    showVideoPicker = false
+                }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Button({ save.launch(values[0].ifBlank { "Audio" } + "." + format.extension) },
                     modifier = Modifier.fillMaxWidth(), enabled = source != null && !busy) {
-                    Text("Сохранить .${format.extension}")
+                    Text(beta190Text("Сохранить", "Save", "Зберегти", "Speichern", "Zapisz") + " .${format.extension}")
                 }
             }
         }
@@ -123,7 +120,7 @@ fun ConverterDialog(close: () -> Unit) {
 }
 
 @Composable
-private fun VideoConversionPreview(uri: Uri, busy: Boolean) {
+internal fun VideoConversionPreview(uri: Uri, busy: Boolean, modifier: Modifier = Modifier.fillMaxWidth().height(200.dp)) {
     val context = LocalContext.current
     key(uri) {
         val video = remember { android.widget.VideoView(context) }
@@ -142,10 +139,10 @@ private fun VideoConversionPreview(uri: Uri, busy: Boolean) {
         }
         LaunchedEffect(busy) { if (busy) video.pause() }
         androidx.compose.ui.viewinterop.AndroidView(factory = { video },
-            modifier = Modifier.fillMaxWidth().height(200.dp))
+            modifier = modifier)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton({ video.start() }, enabled = !busy) { Text("Воспроизвести") }
-            TextButton({ video.pause() }, enabled = !busy) { Text("Пауза") }
+            TextButton({ video.start() }, enabled = !busy) { Text(beta190Text("Воспроизвести", "Play", "Відтворити", "Abspielen", "Odtwórz")) }
+            TextButton({ video.pause() }, enabled = !busy) { Text(beta190Text("Пауза", "Pause", "Пауза", "Pause", "Wstrzymaj")) }
         }
     }
 }

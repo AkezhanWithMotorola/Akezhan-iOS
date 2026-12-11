@@ -638,14 +638,11 @@ object YouTubeMusicRepository {
 
     fun resolveStreamUriForExoPlayer(uri: Uri): Uri {
         val raw = uri.toString()
-        if (raw.startsWith("yt://")) {
-            val videoId = raw.removePrefix("yt://").trim()
-            val resolved = fetchDirectInnertubeAudioStream(videoId)
-            if (resolved != null && resolved.first.isNotBlank()) {
-                return Uri.parse(resolved.first)
-            }
-        }
-        return uri
+        if (!raw.startsWith("yt://")) return uri
+        val videoId = raw.removePrefix("yt://").trim()
+        val resolved = fetchDirectInnertubeAudioStream(videoId)
+            ?: throw java.io.IOException("YouTube Music did not return a playable audio stream")
+        return Uri.parse(resolved.first)
     }
 
     fun resolveSongStream(song: Song): Song? {
@@ -827,6 +824,29 @@ object YouTubeMusicRepository {
             ?.optString("lengthSeconds", "0")
             ?.toLongOrNull() ?: 0L
 
+        val adaptive = streamingData.optJSONArray("adaptiveFormats")
+        if (adaptive != null) {
+            var bestMp4: Pair<String, Long>? = null
+            var bestWebm: Pair<String, Long>? = null
+
+            for (i in 0 until adaptive.length()) {
+                val fmt = adaptive.getJSONObject(i)
+                val mime = fmt.optString("mimeType", "")
+                val url = fmt.optString("url", "")
+                if (url.isNotBlank() && mime.startsWith("audio/")) {
+                    val durMs = fmt.optString("approxDurationMs", "0").toLongOrNull()
+                        ?.takeIf { it > 0L }
+                        ?: (videoLengthSec * 1000L)
+                    if (mime.startsWith("audio/mp4") && bestMp4 == null) {
+                        bestMp4 = url to durMs
+                    } else if (bestWebm == null) {
+                        bestWebm = url to durMs
+                    }
+                }
+            }
+            if (bestMp4 != null) return bestMp4
+            if (bestWebm != null) return bestWebm
+        }
         val formats = streamingData.optJSONArray("formats")
         if (formats != null) {
             for (i in 0 until formats.length()) {
@@ -841,35 +861,6 @@ object YouTubeMusicRepository {
             }
         }
 
-        val adaptive = streamingData.optJSONArray("adaptiveFormats")
-        if (adaptive != null) {
-            var bestMp4: Pair<String, Long>? = null
-            var bestWebm: Pair<String, Long>? = null
-
-            for (i in 0 until adaptive.length()) {
-                val fmt = adaptive.getJSONObject(i)
-                val mime = fmt.optString("mimeType", "")
-                val url = fmt.optString("url", "")
-                val contentLen = fmt.optString("contentLength", "").toLongOrNull()
-                if (url.isNotBlank() && mime.startsWith("audio/")) {
-                    val durMs = fmt.optString("approxDurationMs", "0").toLongOrNull()
-                        ?.takeIf { it > 0L }
-                        ?: (videoLengthSec * 1000L)
-                    val rangedUrl = if (contentLen != null && contentLen > 0L && !url.contains("range=")) {
-                        "$url&range=0-${contentLen - 1}"
-                    } else {
-                        url
-                    }
-                    if (mime.startsWith("audio/mp4") && bestMp4 == null) {
-                        bestMp4 = rangedUrl to durMs
-                    } else if (bestWebm == null) {
-                        bestWebm = rangedUrl to durMs
-                    }
-                }
-            }
-            if (bestMp4 != null) return bestMp4
-            if (bestWebm != null) return bestWebm
-        }
         return null
     }
 

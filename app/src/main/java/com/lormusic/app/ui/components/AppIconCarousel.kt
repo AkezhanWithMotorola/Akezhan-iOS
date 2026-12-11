@@ -21,7 +21,7 @@ import kotlin.math.abs
 
 @Composable
 internal fun AppIconCarousel(strings: AppStrings, selected: AppIconOption, apply: (AppIconOption) -> Unit) {
-    val icons = listOf(AppIconOption.PULSE, AppIconOption.REGULAR, AppIconOption.OLD, AppIconOption.MINIMAL)
+    val icons = listOf(AppIconOption.PULSE, AppIconOption.REGULAR, AppIconOption.OLD, AppIconOption.MINIMAL, AppIconOption.WINTER, AppIconOption.VICE_CITY, AppIconOption.MINT)
     val pager = rememberPagerState(initialPage = icons.indexOf(selected).coerceAtLeast(0)) { icons.size }
     val preview = icons[pager.currentPage]
     val colors = MaterialTheme.colorScheme

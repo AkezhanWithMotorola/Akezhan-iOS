@@ -150,6 +150,7 @@ public fun LiquidMenuButton(
     shape: Shape = GlassDefaults.PillShape,
     menuWidth: Dp = 250.dp,
     textStyle: TextStyle = TextStyle(fontSize = 16.sp, lineHeight = 21.sp),
+    drawTriggerGlass: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -164,7 +165,7 @@ public fun LiquidMenuButton(
     Box(
         modifier
             .onGloballyPositioned { state.anchorInWindow = it.boundsInWindow() }
-            .liquidGlass(style, shape, interaction)
+            .then(if (drawTriggerGlass) Modifier.liquidGlass(style, shape, interaction) else Modifier)
             .combinedClickable(
                 interactionSource = null,
                 indication = null,

@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.net.URI
 import java.io.FileInputStream
 
 plugins {
@@ -14,8 +15,13 @@ android {
         applicationId = "com.lorvance.lormusic"
         minSdk = 26
         targetSdk = 35
-        versionCode = 96
-        versionName = "1.8.3"
+        val lorraineEndpoint = providers.gradleProperty("lorraineEndpoint").orNull.orEmpty()
+        require(lorraineEndpoint.isEmpty() || URI(lorraineEndpoint).let {
+            it.scheme == "https" && it.host != null && it.userInfo == null && it.query == null && it.fragment == null
+        }) { "lorraineEndpoint must be an HTTPS URL without credentials or query parameters" }
+        buildConfigField("String", "LORRAINE_ENDPOINT", "\"$lorraineEndpoint\"")
+        versionCode = 109
+        versionName = "1.9.0"
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")

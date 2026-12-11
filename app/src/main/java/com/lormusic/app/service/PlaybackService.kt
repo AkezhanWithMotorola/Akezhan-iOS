@@ -24,11 +24,13 @@ import com.lormusic.app.data.YouTubeMusicRepository
 class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
+    private var autoMix: AutoMixEngine? = null
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
         val player = SharedPlayerHolder.getOrCreate(this)
+        autoMix = AutoMixEngine(this, player)
         val activityIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -66,6 +68,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        autoMix?.close()
+        autoMix = null
         mediaSession?.let {
             removeSession(it)
             it.release()
@@ -82,7 +86,12 @@ object SharedPlayerHolder {
     @OptIn(UnstableApi::class)
     fun getOrCreate(context: Context): ExoPlayer {
         return exoPlayer ?: synchronized(this) {
-            exoPlayer ?: run {
+            exoPlayer ?: newPlayer(context, true).also { exoPlayer = it }
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    internal fun newPlayer(context: Context, audioFocus: Boolean): ExoPlayer {
                 val appContext = context.applicationContext
                 val httpFactory = DefaultHttpDataSource.Factory()
                     .setUserAgent(YouTubeMusicRepository.ANDROID_USER_AGENT)
@@ -104,20 +113,17 @@ object SharedPlayerHolder {
                     }
                 }
 
-                ExoPlayer.Builder(appContext)
+                return ExoPlayer.Builder(appContext)
                     .setMediaSourceFactory(DefaultMediaSourceFactory(resolvingDataSourceFactory))
                     .setAudioAttributes(
                         AudioAttributes.Builder()
                             .setUsage(C.USAGE_MEDIA)
                             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                             .build(),
-                         true
+                        audioFocus
                     )
                     .setHandleAudioBecomingNoisy(true)
                     .setWakeMode(C.WAKE_MODE_NETWORK)
                     .build()
-                    .also { exoPlayer = it }
-            }
-        }
     }
 }

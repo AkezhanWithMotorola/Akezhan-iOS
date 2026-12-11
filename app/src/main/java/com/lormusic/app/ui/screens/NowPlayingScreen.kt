@@ -171,7 +171,6 @@ fun NowPlayingScreen(
     }
 
     val artworkColors = rememberAlbumArtGradient(song, useAlbumArtGradient || useDynamicPlayerColors, accentColor)
-    val gradientColors = if(useAlbumArtGradient) artworkColors else listOf(MaterialTheme.colorScheme.background,MaterialTheme.colorScheme.background)
     val cachedDominant = remember(song.id, song.albumArtUri, artworkColors) {
         coverAccentCache.get(song.id) ?: artworkColors.firstOrNull()?.copy(alpha = 1.0f) ?: accentColor
     }
@@ -206,17 +205,14 @@ fun NowPlayingScreen(
                 .then(if (useLiquidGlass && isLiquidGlassSupported()) {
                     Modifier.playerLayerBackdrop(playerChromeBackdrop)
                 } else Modifier.hazeSource(playerChromeHaze))
-                .background(Brush.verticalGradient(gradientColors))
+                .background(MaterialTheme.colorScheme.background)
         ) {
-            Box(
-                Modifier.fillMaxWidth().height(420.dp).align(Alignment.TopCenter)
-                    .blur(90.dp)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(accentColor.copy(alpha = if (showLyrics) .14f else .24f), Color.Transparent)
-                        )
-                    )
-            )
+            if (blurredCover && android.os.Build.VERSION.SDK_INT >= 31) {
+                SongArtwork(song.coverColorSeed, Modifier.matchParentSize().blur(70.dp), song.albumArtUri,
+                    song.uri, cornerRadius = 0.dp, showCenterIcon = false)
+                Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.background.copy(alpha = .48f)))
+            }
+
         }
 
         AnimatedContent(
@@ -234,7 +230,7 @@ fun NowPlayingScreen(
                     isPlaying = isPlaying,
                     positionMs = positionMs,
                     durationMs = effectiveDuration,
-                    lyrics = lyrics,
+                    sourceLyrics = lyrics,
                     isLoading = isLoadingLyrics,
                     accentColor = accentColor,
                     enableBlur = enableBlur,
@@ -523,7 +519,10 @@ fun NowPlayingScreen(
 
                     Spacer(Modifier.height(4.dp))
 
-                    if (useSquigglySlider) {
+                    if (com.lormusic.app.service.autoMixActive) {
+                        Text("AutoMix", style = MaterialTheme.typography.labelSmall, color = effectiveAccentColor)
+                    }
+                    if (useSquigglySlider || classicSlider) {
                         SquigglySlider(
                             value = currentSliderValue,
                             valueRange = 0f..effectiveDuration.toFloat(),
@@ -531,6 +530,7 @@ fun NowPlayingScreen(
                             activeColor = effectiveAccentColor,
                             inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f),
                             thumbColor = effectiveAccentColor,
+                            classic = classicSlider,
                             onValueChange = {
                                 isDraggingSlider = true
                                 sliderDragValue = it
@@ -1239,7 +1239,7 @@ private fun FullScreenLyricsLayout(
     isPlaying: Boolean,
     positionMs: Long,
     durationMs: Long,
-    lyrics: List<LyricLine>,
+    sourceLyrics: List<LyricLine>,
     isLoading: Boolean,
     accentColor: Color,
     enableBlur: Boolean = true,
@@ -1252,6 +1252,33 @@ private fun FullScreenLyricsLayout(
     onTranslate: (() -> Unit)? = null,
     onBackToCover: () -> Unit
 ) {
+    val lyrics = remember(sourceLyrics, durationMs) {
+        if (sourceLyrics.none { it.timeStampMs > 0L }) return@remember sourceLyrics
+        buildList {
+            sourceLyrics.forEachIndexed { index, line ->
+                add(line)
+                if (!line.isInstrumental && !line.isTranslation) {
+                    val next = ((index + 1) until sourceLyrics.size)
+                        .firstOrNull { !sourceLyrics[it].isTranslation }?.let(sourceLyrics::get)
+                    val boundary = next?.timeStampMs ?: durationMs
+                    val finalCue = line.timedSpans.lastOrNull()
+                    // LRC timestamps only mark the start of a line. Estimate its sung
+                    // duration conservatively so ordinary spacing does not add dots.
+                    val end = finalCue?.endTimeMs?.takeIf { it > line.timeStampMs }
+                        ?: finalCue?.let { it.timeMs + 600L }
+                        ?: next?.let {
+                            val words = line.content.split(Regex("\\s+")).count(String::isNotBlank)
+                            line.timeStampMs + (words * 420L + 700L).coerceIn(2400L, 8500L)
+                        }
+                    val minimumGap = if (finalCue == null) 3200L else 1600L
+                    if (end != null && next?.isInstrumental != true && boundary - end >= minimumGap &&
+                        (next != null || finalCue != null)) {
+                        add(LyricLine(timeStampMs = end, isInstrumental = true))
+                    }
+                }
+            }
+        }.sortedBy { it.timeStampMs }
+    }
     var displayMode by remember { mutableStateOf(LyricsDisplayMode.SYNCED) }
     val strings = LocalStrings.current
     val context = LocalContext.current
@@ -1273,10 +1300,20 @@ private fun FullScreenLyricsLayout(
         lyrics.any { it.timeStampMs > 0L }
     }
 
+    var karaokePosition by remember(positionMs) { mutableLongStateOf(positionMs) }
+    LaunchedEffect(positionMs, isPlaying) {
+        if (isPlaying && hasSyncedTimestamps) {
+            val start = withFrameNanos { it }
+            while (true) {
+                val elapsed = withFrameNanos { (it - start) / 1_000_000 }
+                karaokePosition = positionMs + elapsed.coerceAtMost(100L)
+            }
+        }
+    }
     val activeIndex = remember(lyrics, positionMs, hasSyncedTimestamps) {
         if (lyrics.isEmpty() || !hasSyncedTimestamps) -1
         else {
-            lyrics.indexOfLast { !it.isTranslation && it.timeStampMs <= positionMs + 150L }
+            lyrics.indexOfLast { !it.isTranslation && it.timeStampMs <= positionMs }
         }
     }
 
@@ -1530,7 +1567,36 @@ private fun FullScreenLyricsLayout(
                                     )
                                 } else {
                                     Text(
-                                        text = line.content,
+                                        text = androidx.compose.ui.text.buildAnnotatedString {
+                                            append(line.content)
+                                            if (isActive && !line.isTranslation && length > 0) {
+                                                val nextLineTime = visibleLines.drop(index + 1).firstOrNull {
+                                                    !it.isTranslation && it.timeStampMs > line.timeStampMs
+                                                }?.timeStampMs ?: (line.timeStampMs + 3500L)
+                                                val timings = line.timedSpans.ifEmpty {
+                                                    Regex("\\S+").findAll(line.content).map { word ->
+                                                        com.lormusic.app.model.LyricSpan(word.range.first, word.range.last + 1,
+                                                            line.timeStampMs + (nextLineTime - line.timeStampMs) * word.range.first / length)
+                                                    }.toList()
+                                                }
+                                                addStyle(androidx.compose.ui.text.SpanStyle(color = textColor.copy(alpha = .45f)), 0, length)
+                                                timings.forEachIndexed { spanIndex, span ->
+                                                    if (span.start < span.end && span.end <= length) {
+                                                        val nextTime = span.endTimeMs ?: timings.getOrNull(spanIndex + 1)?.timeMs ?: nextLineTime
+                                                        val spanLength = (nextTime - span.timeMs).coerceAtLeast(1L)
+                                                        val progress = ((karaokePosition - span.timeMs) / spanLength.toFloat()).coerceIn(0f, 1f)
+                                                        val width = span.end - span.start
+                                                        val lit = (width * progress).toInt()
+                                                        if (lit > 0) addStyle(androidx.compose.ui.text.SpanStyle(color = textColor), span.start, span.start + lit)
+                                                        if (lit < width) {
+                                                            val fade = (.45f + .55f * (width * progress - lit))
+                                                            addStyle(androidx.compose.ui.text.SpanStyle(color = textColor.copy(alpha = fade)),
+                                                                span.start + lit, span.start + lit + 1)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
                                         fontSize = if (line.isTranslation) 18.sp else 25.sp,
                                         lineHeight = if (line.isTranslation) 24.sp else 33.sp,
                                         fontWeight = FontWeight.ExtraBold,

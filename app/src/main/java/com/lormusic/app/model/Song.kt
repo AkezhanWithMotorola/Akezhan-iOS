@@ -64,8 +64,11 @@ data class LyricLine(
     val timeStampMs: Long = 0L,
     val content: String = "",
     val isTranslation: Boolean = false,
-    val isInstrumental: Boolean = false
+    val isInstrumental: Boolean = false,
+    val timedSpans: List<LyricSpan> = emptyList()
 )
+
+data class LyricSpan(val start: Int, val end: Int, val timeMs: Long, val endTimeMs: Long? = null)
 
 const val HIDDEN_TRACKS_PLAYLIST_ID = "sys_hidden_tracks"
 
@@ -149,7 +152,10 @@ enum class AppIconOption(val label: String, val subtitle: String, val aliasClass
     PULSE("LorMusic Pulse", "Минималистичная иконка с буквой L и символом воспроизведения в голубых оттенках", "com.lormusic.app.MainActivityAliasPulse"),
     MINIMAL("Минимализм", "Голубой цветок с двойной нотой", "com.lormusic.app.MainActivityAliasMinimal"),
     REGULAR("Стандартная", "Объёмный цветок с эквалайзером", "com.lormusic.app.MainActivityAliasRegular"),
-    OLD("Классическая", "Классическая старая иконка", "com.lormusic.app.MainActivityAliasOld");
+    OLD("Классическая", "Классическая старая иконка", "com.lormusic.app.MainActivityAliasOld"),
+    WINTER("Зимняя", "Зимняя иконка LorMusic", "com.lormusic.app.MainActivityAliasWinter"),
+    VICE_CITY("Vice City", "Vice City", "com.lormusic.app.MainActivityAliasViceCity"),
+    MINT("Mint", "Mint", "com.lormusic.app.MainActivityAliasMint");
 
     fun getDisplayName(strings: AppStrings): String {
         return when (this) {
@@ -157,6 +163,14 @@ enum class AppIconOption(val label: String, val subtitle: String, val aliasClass
             MINIMAL -> strings.iconStyleMinimal
             REGULAR -> strings.iconStyleDefault
             OLD -> strings.iconStyleClassic
+            WINTER -> when (strings) {
+                StringsEn -> "Winter"
+                StringsUk -> "Зимова"
+                StringsDe -> "Winter"
+                StringsPl -> "Zimowa"
+                else -> label
+            }
+            VICE_CITY, MINT -> label
         }
     }
 
@@ -183,6 +197,7 @@ enum class AppIconOption(val label: String, val subtitle: String, val aliasClass
                 StringsPl -> "Kwiat 3D z korektorem"
                 else -> subtitle
             }
+            WINTER, VICE_CITY, MINT -> getDisplayName(strings)
             OLD -> when (strings) {
                 StringsEn -> "Classic original icon"
                 StringsUk -> "Класична стара іконка"

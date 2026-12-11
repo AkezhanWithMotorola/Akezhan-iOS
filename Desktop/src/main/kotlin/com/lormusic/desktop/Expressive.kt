@@ -76,7 +76,7 @@ fun PreferenceSwitch(label: String, value: Boolean, change: (Boolean) -> Unit) {
 }
 
 @Composable
-fun ArtworkAtmosphere(song: Song?, enabled: Boolean, onColor: (Color) -> Unit) {
+fun ArtworkAtmosphere(song: Song?, enabled: Boolean, strength: Float = .16f, onColor: (Color) -> Unit) {
     val fallback = MaterialTheme.colorScheme.primary
     val art by
         produceState<Pair<ImageBitmap, Color>?>(null, song?.albumArtUri) {
@@ -124,7 +124,7 @@ fun ArtworkAtmosphere(song: Song?, enabled: Boolean, onColor: (Color) -> Unit) {
             null,
             Modifier.fillMaxSize()
                 .then(Modifier.blur(90.dp))
-                .then(Modifier.graphicsLayer(alpha = .16f)),
+                .then(Modifier.graphicsLayer(alpha = strength)),
             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
         )
 }

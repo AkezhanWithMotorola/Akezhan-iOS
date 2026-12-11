@@ -56,6 +56,7 @@ public class GlassInteraction internal constructor(
     private val scope: CoroutineScope,
     dampingRatio: Float,
     stiffness: Float,
+    private val stretchCards: Boolean,
 ) {
     private val pressSpec = spring(dampingRatio, stiffness, 0.001f)
     private val press = Animatable(0f, 0.001f)
@@ -88,8 +89,8 @@ half4 main(float2 coord) {
     internal fun stretchLayer(shape: Shape): (GraphicsLayerScope.() -> Unit)? {
         if (shape !is RoundedCornerShape) return null
         return stretch@{
-            if (!size.isSpecified ||
-                !isCircularGlassBounds(
+            if (!size.isSpecified || size.minDimension <= 1f ||
+                !stretchCards && !isCircularGlassBounds(
                     size.width, size.height,
                     shape.topStart.toPx(size, this), shape.topEnd.toPx(size, this),
                     shape.bottomEnd.toPx(size, this), shape.bottomStart.toPx(size, this),
@@ -155,10 +156,11 @@ half4 main(float2 coord) {
 public fun rememberGlassInteraction(
     dampingRatio: Float = 0.5f,
     stiffness: Float = 300f,
+    stretchCards: Boolean = false,
 ): GlassInteraction {
     val scope = rememberCoroutineScope()
-    return remember(scope, dampingRatio, stiffness) {
-        GlassInteraction(scope, dampingRatio, stiffness)
+    return remember(scope, dampingRatio, stiffness, stretchCards) {
+        GlassInteraction(scope, dampingRatio, stiffness, stretchCards)
     }
 }
 

@@ -1,5 +1,6 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.ui.components.topBackdropBlur
 import com.lormusic.app.ui.components.ServiceScreenShell
 import com.lormusic.app.ui.components.LocalPureMaterialYou
 import com.lormusic.app.ui.components.LocalManagedServiceHeader
@@ -127,7 +128,7 @@ fun SoundCloudScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        ServiceScreenShell(expressiveHeader || LocalPureMaterialYou.current, "SoundCloud", activeTab.getDisplayName(strings), profile?.avatarUrl, { if(activeTab!=ScTab.HOME)onSelectTab(ScTab.HOME)else onSwitchToLocal() }, { if(profile==null)showWebLoginDialog=true else showAccountMenuDialog=true }, showHeader = activeTab == ScTab.HOME) {
+        ServiceScreenShell(expressiveHeader || LocalPureMaterialYou.current, "SoundCloud", activeTab.getDisplayName(strings), profile?.avatarUrl, { if(activeTab!=ScTab.HOME)onSelectTab(ScTab.HOME)else onSwitchToLocal() }, { if(profile==null)showWebLoginDialog=true else showAccountMenuDialog=true }, showHeader = activeTab == ScTab.HOME, enableBlur = enableBlur, hazeState = hazeState) {
         run {
             Column(
                 modifier = Modifier
@@ -135,10 +136,12 @@ fun SoundCloudScreen(
                     .serviceStatusBarsPadding()
             ) {
                 if(activeTab == ScTab.HOME && !LocalManagedServiceHeader.current) {
+                val headerColor = MaterialTheme.colorScheme.background
                 if (betaSeparateHeaderBubbles) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(if (enableBlur && hazeState != null) Modifier.topBackdropBlur(hazeState, headerColor) else Modifier)
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         Box(
