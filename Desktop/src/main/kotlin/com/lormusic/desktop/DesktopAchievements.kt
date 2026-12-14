@@ -8,16 +8,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-internal enum class DesktopAward(val label: String, val goal: Int) {
-    FIRST("Первый звук", 1),
-    TRACKS_100("Меломан", 100),
-    TRACKS_1000("Музыкальный архивариус", 1000),
-    ARTISTS("Музыкальный путешественник", 50),
-    LIBRARY("Музыкальный склад", 1000),
-    LIKES_10("Коллекционер", 10),
-    LIKES_100("Архивариус", 100),
-    PLAYLIST("Мой первый плейлист", 1),
-    PLAYLISTS("Куратор", 5);
+internal enum class DesktopAward(val label: String, val goal: Int, val description: String) {
+    FIRST("Первый звук", 1, "Прослушать первый трек"),
+    TRACKS_100("Меломан", 100, "Прослушать 100 разных треков"),
+    TRACKS_1000("Музыкальный архивариус", 1000, "Прослушать 1000 разных треков"),
+    ARTISTS("Музыкальный путешественник", 50, "Послушать 50 разных исполнителей"),
+    LIBRARY("Музыкальный склад", 1000, "Добавить 1000 треков в медиатеку"),
+    LIKES_10("Коллекционер", 10, "Отметить 10 треков как понравившиеся"),
+    LIKES_100("Архивариус", 100, "Отметить 100 треков как понравившиеся"),
+    PLAYLIST("Мой первый плейлист", 1, "Создать первый плейлист"),
+    PLAYLISTS("Куратор", 5, "Создать 5 плейлистов");
 
     fun progress(state: SavedState) = when (this) {
         FIRST, TRACKS_100, TRACKS_1000 -> state.heardTracks.size
@@ -63,6 +63,7 @@ internal fun DesktopAchievementSettings(actions: Actions) {
             DesktopAward.entries.forEach { award ->
                 ListItem(
                     headlineContent = { Text(t(award.label)) },
+                    supportingContent = { Text(t(award.description)) },
                     leadingContent = { Icon(Icons.Rounded.EmojiEvents, null) },
                     trailingContent = { Text("${award.progress(state).coerceAtMost(award.goal)} / ${award.goal}") },
                     colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)

@@ -9,7 +9,7 @@ Var MakeShortcut
 Var SetupRun
 Name "LorMusic"
 !ifndef OUTPUTFILE
-!define OUTPUTFILE "LorMusic-1.9.0-Windows-x64-Setup.exe"
+!define OUTPUTFILE "LorMusic-1.9.0.1-Windows-x64-Setup.exe"
 !endif
 OutFile "${OUTPUTFILE}"
 InstallDir "$LOCALAPPDATA\Programs\LorMusic"
@@ -90,10 +90,10 @@ LangString BadFolder ${LANG_GERMAN} "Wähle einen eigenen Ordner für LorMusic."
 LangString BadFolder ${LANG_UKRAINIAN} "Виберіть окрему папку для LorMusic."
 LangString BadFolder ${LANG_POLISH} "Wybierz osobny folder dla LorMusic."
 
-VIProductVersion "1.9.0.0"
+VIProductVersion "1.9.0.1"
 VIAddVersionKey "ProductName" "LorMusic"
 VIAddVersionKey "FileDescription" "LorMusic Installer"
-VIAddVersionKey "FileVersion" "1.9.0"
+VIAddVersionKey "FileVersion" "1.9.0.1"
 VIAddVersionKey "LegalCopyright" "LorMusic contributors · GPL-3.0"
 Section "LorMusic" Main
  SetOutPath "$INSTDIR"
@@ -138,7 +138,7 @@ Section "LorMusic" Main
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LorMusicDesktop" "DisplayName" "LorMusic"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LorMusicDesktop" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LorMusicDesktop" "DisplayIcon" "$INSTDIR\LorMusic.exe"
- WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LorMusicDesktop" "DisplayVersion" "1.9.0"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LorMusicDesktop" "DisplayVersion" "1.9.0.1"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LorMusicDesktop" "Publisher" "LorMusic"
  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LorMusicDesktop" "NoModify" 1
  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\LorMusicDesktop" "NoRepair" 1
@@ -177,7 +177,7 @@ FunctionEnd
   Abort
  ${EndIf}
  SetCtlColors $SetupPage 172237 EDF3FF
- ${NSD_CreateLabel} 12u 8u 94% 17u "LorMusic  ·  1.9.0"
+ ${NSD_CreateLabel} 12u 8u 94% 17u "LorMusic  ·  1.9.0.1"
  Pop $0
  SetCtlColors $0 315FAD EDF3FF
  ${NSD_CreateLabel} 12u 34u 94% 27u "${heading}"

@@ -705,6 +705,80 @@ object YouTubeMusicRepository {
         return null
     }
 
+    // VISIONOS serves an audio-only HLS rendition for tracks whose direct URLs can fail.
+    private const val HLS_CLIENT_VERSION = "1.02"
+    private const val HLS_USER_AGENT =
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
+    private val visitorDataPattern = Regex(""""VISITOR_DATA"\s*:\s*("(?:\\.|[^"\\])*")""")
+    private val hlsRenditionUriPattern = Regex("""(?:[:,])URI="([^"]+)"""")
+
+    fun resolvePlaybackStream(song: Song): String? {
+        val videoId = extractVideoId(song.uri) ?: extractVideoId(song.id)
+        val hls = videoId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) }
+            ?.let { runCatching { requestAudioPlaylist(it) }.getOrNull() }
+        return hls ?: resolveSongStream(song)?.uri?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+    }
+
+    private fun requestAudioPlaylist(videoId: String): String {
+        require(videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) { "Invalid YouTube Music video ID" }
+        val watchPage = youtubeHlsRequest(URL("$YT_ORIGIN/watch?v=$videoId"))
+        val quotedVisitor = visitorDataPattern.find(watchPage)?.groupValues?.get(1)
+            ?: throw java.io.IOException("Missing YouTube visitor data")
+        val visitorData = JSONArray("[$quotedVisitor]").getString(0)
+        val client = JSONObject()
+            .put("clientName", "VISIONOS")
+            .put("clientVersion", HLS_CLIENT_VERSION)
+            .put("deviceMake", "Apple")
+            .put("deviceModel", "RealityDevice17,1")
+            .put("userAgent", HLS_USER_AGENT)
+            .put("osName", "visionOS")
+            .put("osVersion", "26.5.23O471")
+            .put("hl", "en")
+            .put("timeZone", "UTC")
+            .put("utcOffsetMinutes", 0)
+        val body = JSONObject()
+            .put("context", JSONObject().put("client", client))
+            .put("videoId", videoId)
+            .put("contentCheckOk", true)
+            .put("racyCheckOk", true)
+            .put("playbackContext", JSONObject().put(
+                "contentPlaybackContext", JSONObject().put("html5Preference", "HTML5_PREF_WANTS")
+            ))
+        val response = JSONObject(youtubeHlsRequest(URL(YT_PLAYER_URL), body, visitorData))
+        val manifest = response.optJSONObject("streamingData")?.optString("hlsManifestUrl")
+            ?.takeIf { it.isNotBlank() } ?: throw java.io.IOException("Missing YouTube HLS manifest")
+        val masterUrl = URL(manifest)
+        val playlist = youtubeHlsRequest(masterUrl).lineSequence()
+            .filter { it.startsWith("#EXT-X-MEDIA:") && it.contains("TYPE=AUDIO") }
+            .mapNotNull { hlsRenditionUriPattern.find(it)?.groupValues?.get(1) }
+            .sortedByDescending { it.contains("/itag/234/") }
+            .firstOrNull() ?: throw java.io.IOException("Missing audio rendition in YouTube manifest")
+        return URL(masterUrl, playlist).toString()
+    }
+
+    private fun youtubeHlsRequest(url: URL, body: JSONObject? = null, visitorData: String? = null): String {
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8000
+            readTimeout = 12000
+            setRequestProperty("User-Agent", HLS_USER_AGENT)
+        }
+        try {
+            if (body != null) {
+                connection.requestMethod = "POST"
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("Origin", YT_ORIGIN)
+                connection.setRequestProperty("X-YouTube-Client-Name", "101")
+                connection.setRequestProperty("X-YouTube-Client-Version", HLS_CLIENT_VERSION)
+                connection.setRequestProperty("X-Goog-Visitor-Id", visitorData)
+                connection.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
+            }
+            return connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     fun resolveSongStream(song: Song): Song? {
         val videoId = extractVideoId(song.uri) ?: extractVideoId(song.id)
         if (!videoId.isNullOrBlank()) {

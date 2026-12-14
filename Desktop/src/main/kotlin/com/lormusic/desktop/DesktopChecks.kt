@@ -70,10 +70,10 @@ object DesktopChecks {
         val messages = mutableListOf<String>()
         val scope = CoroutineScope(Dispatchers.Swing + SupervisorJob())
         val player = Player(state, scope) { messages.add(it) }
-        check(player.available) { player.error.orEmpty() }
         withContext(Dispatchers.Swing) {
             player.changeVolume(0)
             player.play(s, listOf(s))
+            check(player.available) { player.error.orEmpty() }
         }
         delay(1400)
         check(player.duration >= 3900)

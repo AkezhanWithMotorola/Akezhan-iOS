@@ -251,7 +251,9 @@ internal fun ProfileScreen(
     }
     val screenWidthPx = with(headerDensity) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx() }
     val previewOffset = Modifier.graphicsLayer {
-        translationX = minOf(screenWidthPx * .22f, 86.dp.toPx()) * backPreview
+        translationX = com.lormusic.app.ui.components.backPreviewTranslation(
+            backPreview, screenWidthPx, minOf(screenWidthPx * .22f, 86.dp.toPx())
+        )
     }
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val systemBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
@@ -1264,20 +1266,22 @@ internal fun ProfileScreen(
                 }
 
                 Box(Modifier.fillMaxWidth()) {
-                    if (backPreview > 0f) {
+                    if (backPreview > 0f && activeCategory != null) {
                         Box(Modifier.fillMaxWidth().clearAndSetSemantics {}.drawWithContent {
-                            val reveal = minOf(screenWidthPx * .22f, 86.dp.toPx()) * backPreview
+                            val reveal = com.lormusic.app.ui.components.backPreviewTranslation(
+                                backPreview, screenWidthPx, minOf(screenWidthPx * .22f, 86.dp.toPx())
+                            )
                             clipRect(right = (reveal - 20.dp.toPx()).coerceIn(0f, size.width)) { this@drawWithContent.drawContent() }
                         }) { SettingsCategories() }
                     }
                     AnimatedContent(
-                        modifier = Modifier.then(previewOffset).background(
+                        modifier = Modifier.then(if (activeCategory != null) previewOffset else Modifier).background(
                             if (backPreview > 0f && activeCategory != SettingsCategory.SYSTEM)
                                 MaterialTheme.colorScheme.background else Color.Transparent
                         ),
                         targetState = activeCategory,
                         transitionSpec = {
-                            if (targetState == SettingsCategory.SYSTEM || initialState == SettingsCategory.SYSTEM) {
+                            if (backPreview > 1f || targetState == SettingsCategory.SYSTEM || initialState == SettingsCategory.SYSTEM) {
                                 EnterTransition.None togetherWith ExitTransition.None
                             } else if (targetState != null && initialState == null) {
                                 (slideInHorizontally(animationSpec = tween(280)) { width -> (width * 0.25f).toInt() } + fadeIn(animationSpec = tween(240)))
@@ -1319,7 +1323,7 @@ internal fun ProfileScreen(
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .then(previewOffset)
+                .then(if (activeCategory != null) previewOffset else Modifier)
                 .fillMaxWidth()
                 .clipToBounds()
                 .onSizeChanged { size -> profileHeaderHeight = with(headerDensity) { size.height.toDp() } }

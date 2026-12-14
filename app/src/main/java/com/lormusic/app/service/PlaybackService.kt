@@ -102,6 +102,7 @@ object SharedPlayerHolder {
                 val baseDataSourceFactory = DefaultDataSource.Factory(appContext, httpFactory)
                 val resolvingDataSourceFactory = ResolvingDataSource.Factory(baseDataSourceFactory) { dataSpec ->
                     val resolvedUri = when {
+                        dataSpec.uri.scheme == "yt-hls" -> YouTubeMusicRepository.resolveHlsUriForExoPlayer(dataSpec.uri)
                         dataSpec.uri.scheme == "yt" -> YouTubeMusicRepository.resolveStreamUriForExoPlayer(dataSpec.uri)
                         dataSpec.uri.scheme == "sc" -> SoundCloudRepository.resolveStreamUriForExoPlayer(dataSpec.uri)
                         else -> YouTubeMusicRepository.resolveStreamUriForExoPlayer(dataSpec.uri)

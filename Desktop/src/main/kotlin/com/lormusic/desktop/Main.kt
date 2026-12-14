@@ -106,6 +106,7 @@ fun main(args: Array<String>) {
         val actions = remember {
             Actions(state, scope) { message -> scope.launch { snackbar.showSnackbar(message) } }
         }
+        LaunchedEffect(actions) { publishDesktopMediaSession(actions.player) }
         Window(
             onCloseRequest = {
                 LoginBrowser.shutdown()
@@ -412,8 +413,7 @@ fun LorMusic(a: Actions, snackbar: SnackbarHostState) {
                                             if (page == "YouTube Music" || page == "SoundCloud")
                                                 a.search(page, it)
                                         },
-                                        Modifier.widthIn(min = 190.dp, max = 320.dp)
-                                            .weight(.65f, false),
+                                        Modifier.weight(1.2f),
                                         placeholder = {
                                             Text(
                                                 t("Поиск музыки"),

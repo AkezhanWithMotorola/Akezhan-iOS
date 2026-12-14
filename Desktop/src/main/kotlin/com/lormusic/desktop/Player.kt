@@ -48,8 +48,18 @@ class Player(val state: SavedState, val scope: CoroutineScope, val notify: (Stri
     private var resolve: Job? = null
     private var sleep: Job? = null
 
+    private var closed = false
+
     init {
-        try {
+        song = queue.firstOrNull { it.id == state.lastSong }
+        position = state.lastPosition
+        duration = song?.durationMs ?: 0
+    }
+
+    private fun ensureNativePlayer(): Boolean {
+        if (closed) return false
+        if (native != null) return true
+        return try {
             if (System.getProperty("os.name").startsWith("Windows")) {
                 val vlc =
                     java.io.File(
@@ -116,21 +126,26 @@ class Player(val state: SavedState, val scope: CoroutineScope, val notify: (Stri
                 )
             native!!.audio().setVolume(volume)
             available = true
-            song = queue.firstOrNull { it.id == state.lastSong }
-            position = state.lastPosition
-            duration = song?.durationMs ?: 0
-        } catch (e: Throwable) {
+            true
+        } catch (e: Exception) {
+            native?.release()
+            factory?.release()
+            native = null
+            factory = null
             error = "VLC не найден. Установите VLC и перезапустите LorMusic."
-            notify(error!!)
+            false
+        } catch (e: LinkageError) {
+            error = "VLC не найден. Установите VLC и перезапустите LorMusic."
+            false
         }
     }
 
     private fun ui(f: () -> Unit) {
-        SwingUtilities.invokeLater(f)
+        SwingUtilities.invokeLater { if (!closed) f() }
     }
 
     fun play(s: Song, list: List<Song> = queue) {
-        if (!available) {
+        if (!ensureNativePlayer()) {
             notify(error ?: "VLC недоступен")
             return
         }
@@ -151,9 +166,7 @@ class Player(val state: SavedState, val scope: CoroutineScope, val notify: (Stri
                         withContext(Dispatchers.IO) {
                             when {
                                 s.isRemoteYt ->
-                                    YouTubeMusicRepository.resolveSongStream(s)?.uri?.takeIf {
-                                        it.startsWith("http")
-                                    }
+                                    YouTubeMusicRepository.resolvePlaybackStream(s)
                                         ?: error(
                                             "YouTube не выдал аудиопоток. Проверьте вход в аккаунт."
                                         )
@@ -190,7 +203,7 @@ class Player(val state: SavedState, val scope: CoroutineScope, val notify: (Stri
     }
 
     fun toggle() {
-        val n = native ?: return
+        val n = native ?: run { song?.let { play(it) }; return }
         if (playing) n.controls().pause()
         else if (n.status().isPlayable) n.controls().play() else song?.let { play(it) }
     }
@@ -305,9 +318,14 @@ class Player(val state: SavedState, val scope: CoroutineScope, val notify: (Stri
     }
 
     fun close() {
+        if (closed) return
+        closed = true
         resolve?.cancel()
+        sleep?.cancel()
         save()
         native?.release()
+        native = null
         factory?.release()
+        factory = null
     }
 }

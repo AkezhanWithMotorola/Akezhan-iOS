@@ -43,7 +43,11 @@ internal fun SystemDocumentScreen(document: SystemDocument, icon: AppIconOption,
             withContext(Dispatchers.IO) {
                 when (document) {
                     SystemDocument.LICENSE -> context.assets.open("gpl-3.0.txt").bufferedReader().use { it.readText().removePrefix("\uFEFF") }
-                    SystemDocument.CHANGELOG -> findReleaseNotes(BuildConfig.VERSION_NAME)?.takeIf { it.isNotBlank() }?.let { original ->
+                    SystemDocument.CHANGELOG -> (
+                        runCatching {
+                            context.assets.open("release-${BuildConfig.VERSION_NAME}.md").bufferedReader().use { it.readText() }
+                        }.getOrNull() ?: findReleaseNotes(BuildConfig.VERSION_NAME)
+                    )?.takeIf { it.isNotBlank() }?.let { original ->
                         if (language == "en") original else {
                             val lines = original.lines()
                             val translated = LyricsRepository.translateLyricLines(lines.mapIndexedNotNull { index, line ->
@@ -80,8 +84,22 @@ internal fun SystemDocumentScreen(document: SystemDocument, icon: AppIconOption,
             Column(Modifier.fillMaxSize().then(if (changelog) Modifier.background(
                 Brush.verticalGradient(listOf(glow.copy(alpha = .32f), Color.Transparent))
             ) else Modifier).safeDrawingPadding().padding(horizontal = 22.dp)) {
-                IconButton(close, Modifier.liquidGlassBubble(androidx.compose.foundation.shape.CircleShape)) {
-                    IosBackChevron()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    IconButton(close, Modifier.liquidGlassBubble(androidx.compose.foundation.shape.CircleShape)) {
+                        IosBackChevron()
+                    }
+                    if (changelog && message !in listOf(labels.loading, labels.historyError, labels.missing.format(BuildConfig.VERSION_NAME))) {
+                        TextButton(onClick = {
+                            context.getSystemService(android.content.ClipboardManager::class.java)
+                                .setPrimaryClip(android.content.ClipData.newPlainText(labels.history, message))
+                        }) { Text(when (language) {
+                            "ru" -> "Скопировать"
+                            "uk" -> "Скопіювати"
+                            "de" -> "Kopieren"
+                            "pl" -> "Kopiuj"
+                            else -> "Copy"
+                        }) }
+                    }
                 }
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(vertical = 16.dp)) {

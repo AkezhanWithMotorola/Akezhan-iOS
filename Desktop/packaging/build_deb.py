@@ -11,11 +11,11 @@ def write(name,content,mode=0o644):
  p=stage/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(content);p.chmod(mode)
 size=sum(p.stat().st_size for p in (stage/'opt').rglob('*') if p.is_file())//1024
 write('DEBIAN/control',f'''Package: lormusic-desktop
-Version: 1.9.0
+Version: 1.9.0.1
 Architecture: amd64
 Maintainer: LorMusic maintainers <noreply@localhost>
 Installed-Size: {size}
-Depends: vlc (>= 3.0), libx11-6, libxi6, libxrender1, libxtst6, libfreetype6, fontconfig, libnss3, libgtk-3-0 | libgtk-3-0t64, libasound2 | libasound2t64
+Depends: vlc (>= 3.0), python3-dbus, python3-gi, libx11-6, libxi6, libxrender1, libxtst6, libfreetype6, fontconfig, libnss3, libgtk-3-0 | libgtk-3-0t64, libasound2 | libasound2t64
 Section: sound
 Priority: optional
 Homepage: https://github.com/Lorvance/LorMusic
@@ -24,7 +24,14 @@ Description: Material 3 Expressive music player for desktop
  lyrics, tag editing, audio recognition, downloads and equalizer.
  Java runtime is included.
 ''')
-write('usr/bin/lormusic','#!/bin/sh\nexec /opt/lormusic/bin/lormusic "$@"\n',0o755)
+write('usr/bin/lormusic','''#!/bin/sh
+# Make the system C++ runtime available before Skiko loads its own symbols.
+runtime=$(ldconfig -p 2>/dev/null | awk '/libstdc[+][+]\\.so\\.6 .*x86-64/ { print $NF; exit }')
+if [ -r "$runtime" ]; then
+    export LD_PRELOAD="$runtime${LD_PRELOAD:+:$LD_PRELOAD}"
+fi
+exec /opt/lormusic/bin/lormusic "$@"
+''',0o755)
 write('usr/share/applications/com.lormusic.desktop.desktop','''[Desktop Entry]
 Version=1.0
 Type=Application
@@ -63,7 +70,7 @@ write('usr/share/metainfo/com.lormusic.desktop.metainfo.xml','''<?xml version="1
  <launchable type="desktop-id">com.lormusic.desktop.desktop</launchable>
  <url type="homepage">https://github.com/Lorvance/LorMusic</url>
  <provides><binary>lormusic</binary></provides>
- <releases><release version="1.9.0" date="2026-11-26"/></releases>
+ <releases><release version="1.9.0.1" date="2026-12-13"/></releases>
  <content_rating type="oars-1.1"/>
 </component>
 ''')
@@ -80,6 +87,6 @@ exit 0
 ''',0o755)
 write('DEBIAN/postrm',(stage/'DEBIAN/postinst').read_text(),0o755)
 args.output=args.output.resolve();args.output.mkdir(parents=True,exist_ok=True)
-package=args.output/'LorMusic-1.9.0-Linux-amd64.deb'
+package=args.output/'LorMusic-1.9.0.1-Linux-amd64.deb'
 subprocess.run(['dpkg-deb','--root-owner-group','--build',str(stage),str(package)],check=True)
 print(package)

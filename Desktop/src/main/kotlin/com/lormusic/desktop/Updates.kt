@@ -13,7 +13,7 @@ import java.time.Duration
 import kotlinx.coroutines.*
 import org.json.*
 
-const val DESKTOP_VERSION = "1.9.0"
+const val DESKTOP_VERSION = "1.9.0.1"
 fun currentAppImage():String? = System.getenv("LORMUSIC_APPIMAGE")?.takeIf{it.isNotBlank() && it == System.getenv("APPIMAGE")}
 
 data class DesktopRelease(
@@ -215,6 +215,25 @@ val updates = UpdateController()
 
 @Composable
 fun UpdateSettings(a: Actions) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val notes = remember {
+        DesktopUpdates::class.java.getResourceAsStream("/release-$DESKTOP_VERSION.md")
+            ?.bufferedReader()?.use { it.readText().trim() }
+    }
+    var showNotes by remember { mutableStateOf(false) }
+    if (showNotes && notes != null) {
+        AlertDialog(
+            onDismissRequest = { showNotes = false },
+            title = { Text("LorMusic $DESKTOP_VERSION") },
+            text = { Text(notes) },
+            confirmButton = {
+                TextButton({ clipboard.setText(androidx.compose.ui.text.AnnotatedString(notes)) }) {
+                    Text(t("Копировать"))
+                }
+            },
+            dismissButton = { TextButton({ showNotes = false }) { Text(t("Закрыть")) } },
+        )
+    }
     PreferenceSwitch("Проверять обновления автоматически", a.state.autoUpdates) {
         a.state.autoUpdates = it
         a.changed()
@@ -223,6 +242,7 @@ fun UpdateSettings(a: Actions) {
     TextButton({ a.scope.launch { updates.check(a, true) } }, enabled = !updates.busy) {
         Text(t("Проверить обновления"))
     }
+    if (notes != null) TextButton({ showNotes = true }) { Text(t("История изменений")) }
 }
 
 @Composable
@@ -238,12 +258,18 @@ fun UpdateNotice(a: Actions) {
         }
     }
     val r = updates.release ?: return
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     AlertDialog(
         onDismissRequest = { if (!updates.busy) updates.release = null },
         title = { Text("LorMusic ${r.version}") },
         text = {
             Column {
                 Text(r.notes.take(1500))
+                if (r.notes.isNotBlank()) {
+                    TextButton({ clipboard.setText(androidx.compose.ui.text.AnnotatedString(r.notes)) }) {
+                        Text(t("Копировать"))
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 Text(
                     if (updates.installer != null)

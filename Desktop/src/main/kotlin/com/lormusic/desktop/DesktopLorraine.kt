@@ -2,6 +2,8 @@ package com.lormusic.desktop
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.input.key.*
 import androidx.compose.material.icons.rounded.Add
@@ -151,6 +153,7 @@ internal fun DesktopLorraine() {
 
     val backdrop = rememberDesktopBackdrop()
     val colors = MaterialTheme.colorScheme
+    val copyLabel = t("Копировать")
     val ownInk = if (colors.primary.luminance() > .40f) Color.Black else Color.White
     val replaceLabel = t("Заменить файл?")
     var composerPixels by remember { mutableIntStateOf(0) }
@@ -235,24 +238,34 @@ internal fun DesktopLorraine() {
                         itemsIndexed(messages) { index, message ->
                             val own = message.role == "user"
                             Box(Modifier.fillMaxWidth(), contentAlignment = if (own) Alignment.CenterEnd else Alignment.CenterStart) {
-                                Surface(Modifier.widthIn(max = 680.dp), shape = RoundedCornerShape(22.dp),
-                                    color = if (own) colors.primary else colors.surfaceVariant,
-                                    contentColor = if (own) ownInk else colors.onSurface) {
-                                    Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+                                if (own) {
+                                    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                                        val bubbleWidth = maxWidth * .86f
+                                        ContextMenuArea(items = {
+                                            listOf(ContextMenuItem(copyLabel) {
+                                                clipboard.setText(AnnotatedString(message.content))
+                                            })
+                                        }) {
+                                            Surface(Modifier.widthIn(max = bubbleWidth), shape = RoundedCornerShape(22.dp),
+                                                color = colors.primary, contentColor = ownInk) {
+                                                Text(message.content, Modifier.padding(horizontal = 18.dp, vertical = 12.dp))
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                                         LorraineMarkdown(message.content,
                                             copy = { clipboard.setText(AnnotatedString(it)) },
                                             save = { language, code ->
                                                 runCatching { saveCode(language, code, replaceLabel) }.onFailure { failed = true }
                                             })
-                                        if (!own) {
-                                            Row {
-                                                IconButton({ clipboard.setText(AnnotatedString(message.content)) }) {
-                                                    Icon(Icons.Rounded.ContentCopy, t("Копировать"))
-                                                }
-                                                if (index == messages.lastIndex && message.regenerable) {
-                                                    IconButton({ generate(messages.dropLast(1)) }, enabled = !busy) {
-                                                        Icon(Icons.Rounded.Refresh, t("Перегенерировать"))
-                                                    }
+                                        Row {
+                                            IconButton({ clipboard.setText(AnnotatedString(message.content)) }) {
+                                                Icon(Icons.Rounded.ContentCopy, copyLabel)
+                                            }
+                                            if (index == messages.lastIndex && message.regenerable) {
+                                                IconButton({ generate(messages.dropLast(1)) }, enabled = !busy) {
+                                                    Icon(Icons.Rounded.Refresh, t("Перегенерировать"))
                                                 }
                                             }
                                         }

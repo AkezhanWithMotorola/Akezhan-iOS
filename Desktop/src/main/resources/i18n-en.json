@@ -507,5 +507,15 @@
   "Поиск по чатам": "Search chats",
   "Архив готов": "Archive ready",
   "Чаты импортированы": "Chats imported",
-  "Ошибка архива или сохранения": "Archive or storage error"
+  "Ошибка архива или сохранения": "Archive or storage error",
+  "Прослушать первый трек": "Play your first track",
+  "Прослушать 100 разных треков": "Play 100 different tracks",
+  "Прослушать 1000 разных треков": "Play 1000 different tracks",
+  "Послушать 50 разных исполнителей": "Listen to 50 different artists",
+  "Добавить 1000 треков в медиатеку": "Add 1000 tracks to the library",
+  "Отметить 10 треков как понравившиеся": "Like 10 tracks",
+  "Отметить 100 треков как понравившиеся": "Like 100 tracks",
+  "Создать первый плейлист": "Create your first playlist",
+  "Создать 5 плейлистов": "Create 5 playlists",
+  "История изменений": "Changelog"
 }

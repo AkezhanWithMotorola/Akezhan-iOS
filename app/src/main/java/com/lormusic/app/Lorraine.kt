@@ -1,6 +1,10 @@
 package com.lormusic.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,9 +41,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.painterResource
 import com.lormusic.app.ui.components.*
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import io.github.ntvien.liquidglass.GlassBackdrops
-import io.github.ntvien.liquidglass.LocalGlassBackdrops
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.lazy.LazyColumn
@@ -92,6 +93,7 @@ private suspend fun askLorraine(endpoint: String, history: List<Turn>, language:
         }
     }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boolean, transparency: Int, materialArrows: Boolean, close: () -> Unit, glass: () -> Unit, playlist: suspend (String) -> Int) {
     val labels = when (language) {
@@ -102,11 +104,11 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
         else -> listOf("Back","Set up connection","Chat Completions HTTPS URL","Messages are sent to the configured server.","Save","Message","Send","Opened Liquid Glass.","No matching artist tracks in the library.","Playlist created · %d","Lorraine could not respond.")
     }
     val ui = when (language) {
-        "ru" -> LorraineActions("Чаты", "Новый чат", "Экспорт чатов", "Импорт чатов", "Копировать", "Ответить заново", "Голосовой ввод", "Остановить запись", "Не удалось распознать речь", "Ошибка архива или сохранения", "Архив готов", "Чаты импортированы", "Запись отправляется в Groq для распознавания", "Нужен доступ к микрофону")
-        "uk" -> LorraineActions("Чати", "Новий чат", "Експорт чатів", "Імпорт чатів", "Копіювати", "Повторити відповідь", "Голосове введення", "Зупинити запис", "Не вдалося розпізнати мовлення", "Помилка архіву або збереження", "Архів готовий", "Чати імпортовано", "Запис надсилається до Groq для розпізнавання", "Потрібен доступ до мікрофона")
-        "de" -> LorraineActions("Chats", "Neuer Chat", "Chats exportieren", "Chats importieren", "Kopieren", "Neu generieren", "Spracheingabe", "Aufnahme stoppen", "Sprache konnte nicht erkannt werden", "Archiv- oder Speicherfehler", "Archiv erstellt", "Chats importiert", "Groq erhält die Aufnahme zur Transkription", "Mikrofonzugriff erforderlich")
-        "pl" -> LorraineActions("Czaty", "Nowy czat", "Eksport czatów", "Import czatów", "Kopiuj", "Wygeneruj ponownie", "Wprowadzanie głosowe", "Zatrzymaj nagrywanie", "Nie udało się rozpoznać mowy", "Błąd archiwum lub zapisu", "Archiwum gotowe", "Zaimportowano czaty", "Nagranie trafia do Groq w celu transkrypcji", "Wymagany dostęp do mikrofonu")
-        else -> LorraineActions("Chats", "New chat", "Export chats", "Import chats", "Copy", "Regenerate", "Voice input", "Stop recording", "Could not transcribe speech", "Archive or storage error", "Archive ready", "Chats imported", "The recording is sent to Groq for transcription", "Microphone access is required")
+        "ru" -> LorraineActions("Чаты", "Новый чат", "Экспорт чатов", "Импорт чатов", "Копировать", "Ответить заново", "Голосовой ввод", "Остановить запись", "Не удалось распознать речь", "Ошибка архива или сохранения", "Архив готов", "Чаты импортированы", "Нужен доступ к микрофону")
+        "uk" -> LorraineActions("Чати", "Новий чат", "Експорт чатів", "Імпорт чатів", "Копіювати", "Повторити відповідь", "Голосове введення", "Зупинити запис", "Не вдалося розпізнати мовлення", "Помилка архіву або збереження", "Архів готовий", "Чати імпортовано", "Потрібен доступ до мікрофона")
+        "de" -> LorraineActions("Chats", "Neuer Chat", "Chats exportieren", "Chats importieren", "Kopieren", "Neu generieren", "Spracheingabe", "Aufnahme stoppen", "Sprache konnte nicht erkannt werden", "Archiv- oder Speicherfehler", "Archiv erstellt", "Chats importiert", "Mikrofonzugriff erforderlich")
+        "pl" -> LorraineActions("Czaty", "Nowy czat", "Eksport czatów", "Import czatów", "Kopiuj", "Wygeneruj ponownie", "Wprowadzanie głosowe", "Zatrzymaj nagrywanie", "Nie udało się rozpoznać mowy", "Błąd archiwum lub zapisu", "Archiwum gotowe", "Zaimportowano czaty", "Wymagany dostęp do mikrofonu")
+        else -> LorraineActions("Chats", "New chat", "Export chats", "Import chats", "Copy", "Regenerate", "Voice input", "Stop recording", "Could not transcribe speech", "Archive or storage error", "Archive ready", "Chats imported", "Microphone access is required")
     }
     val context = LocalContext.current
     val history = remember(context) { LorraineHistory(context.applicationContext) }
@@ -115,7 +117,6 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     val turns = chats.firstOrNull { it.id == chatId }?.turns.orEmpty()
     val drawer = rememberDrawerState(DrawerValue.Closed)
     var recording by remember { mutableStateOf<LorraineVoice?>(null) }
-    var offerVoice by remember { mutableStateOf(false) }
     var composerHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val scroll = rememberLazyListState()
@@ -414,25 +415,9 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     DisposableEffect(Unit) {
         onDispose { recording?.discard() }
     }
-    if (offerVoice) {
-        AlertDialog(onDismissRequest = { offerVoice = false }, text = { Text(ui.voiceDisclosure) },
-            confirmButton = {
-                TextButton({
-                    offerVoice = false
-                    if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        startVoice()
-                    } else microphone.launch(Manifest.permission.RECORD_AUDIO)
-                }) { Text(ui.voice) }
-            })
-    }
-
     BackHandler { if (drawer.isOpen) scope.launch { drawer.close() } else close() }
     Surface(Modifier.fillMaxSize()) {
         val haze = remember { HazeState() }
-        val messageHaze = remember { HazeState() }
-        val messageBackdrop = rememberLayerBackdrop()
-        val messageSource = remember(messageBackdrop) { NtBackdropAdapter(messageBackdrop) }
-        val messageBackdrops = remember(messageSource) { GlassBackdrops(messageSource, messageSource, samplesContent = true) }
         val colors = MaterialTheme.colorScheme
         ModernGlassProviders {
             CompositionLocalProvider(LocalLiquidGlassTransparency provides transparency) {
@@ -443,7 +428,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                     else liquidGlassBubble(shape, haze, enableBlur, false)
 
                 BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
-                ModalNavigationDrawer(
+                RightChatDrawer(
                     drawerState = drawer,
                     gesturesEnabled = !busy && recording == null,
                     drawerContent = {
@@ -517,8 +502,6 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                             .then(if (backdrop != null && useGlass) Modifier.layerBackdrop(backdrop) else Modifier)
                             .hazeSource(haze)) {
                             Box(Modifier.matchParentSize()
-                                .then(if (useGlass) Modifier.layerBackdrop(messageBackdrop) else Modifier)
-                                .hazeSource(messageHaze)
                                 .background(Brush.verticalGradient(listOf(colors.background, colors.surfaceContainerLowest, colors.background))))
                             if (turns.isEmpty()) {
                                 Column(Modifier.align(Alignment.Center).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -538,13 +521,28 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                         val turn = turns[index]
                                         val own = turn.role == "user"
                                         Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
-                                            CompositionLocalProvider(LocalGlassBackdrops provides messageBackdrops) {
-                                                val shape = RoundedCornerShape(22.dp)
-                                                val surface = if (useGlass) Modifier.liquidGlass(shape, messageHaze, enableBlur)
-                                                    else Modifier.liquidGlassBubble(shape, messageHaze, enableBlur, false)
-                                                Box(Modifier.fillMaxWidth(.86f).then(surface).padding(14.dp)) {
-                                                    if (own) Text(turn.content, color = colors.onSurface)
-                                                    else LorraineMarkdown(turn.content, copy = {
+                                            if (own) {
+                                                var showActions by remember(turn.content) { mutableStateOf(false) }
+                                                BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                                                    val bubbleWidth = maxWidth * .86f
+                                                    Box(Modifier.widthIn(max = bubbleWidth)
+                                                        .background(colors.primary, RoundedCornerShape(22.dp))
+                                                        .combinedClickable(onClick = {}, onLongClickLabel = ui.copy,
+                                                            onLongClick = { showActions = true })
+                                                        .padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                                        Text(turn.content, color = colors.onPrimary)
+                                                        DropdownMenu(showActions, { showActions = false }) {
+                                                            DropdownMenuItem(text = { Text(ui.copy) }, onClick = {
+                                                                context.getSystemService(ClipboardManager::class.java)
+                                                                    .setPrimaryClip(ClipData.newPlainText("Lorraine", turn.content))
+                                                                showActions = false
+                                                            })
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                                                    LorraineMarkdown(turn.content, copy = {
                                                         context.getSystemService(ClipboardManager::class.java)
                                                             .setPrimaryClip(ClipData.newPlainText("Lorraine", it))
                                                     }, save = { type, code ->
@@ -645,8 +643,10 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                     })
                                 IconButton(enabled = !busy, onClick = {
                                     if (recording != null) finishVoice()
-                                    else if (endpoint.isNotBlank()) offerVoice = true
-                                    else feedback = offlineMessage
+                                    else if (endpoint.isBlank()) feedback = offlineMessage
+                                    else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                        startVoice()
+                                    } else microphone.launch(Manifest.permission.RECORD_AUDIO)
                                 }) {
                                     if (recording == null) Icon(Icons.Filled.Mic, ui.voice, tint = colors.onSurface)
                                     else Icon(Icons.Filled.Stop, ui.stop, tint = colors.error)
@@ -673,11 +673,32 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     }
 }
 
+@Composable
+private fun RightChatDrawer(
+    drawerState: DrawerState,
+    gesturesEnabled: Boolean,
+    drawerContent: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val direction = LocalLayoutDirection.current
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = gesturesEnabled,
+            drawerContent = {
+                CompositionLocalProvider(LocalLayoutDirection provides direction, content = drawerContent)
+            },
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides direction, content = content)
+        }
+    }
+}
+
 private data class LorraineActions(
     val chats: String, val newChat: String, val export: String, val importLabel: String,
     val copy: String, val regenerate: String, val voice: String, val stop: String,
     val voiceError: String, val archiveError: String, val exported: String, val imported: String,
-    val voiceDisclosure: String, val microphoneRequired: String
+    val microphoneRequired: String
 )
 
 private fun localLorraine(text: String): Command {

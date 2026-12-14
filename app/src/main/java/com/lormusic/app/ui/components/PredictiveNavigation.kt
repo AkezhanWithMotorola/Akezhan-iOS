@@ -8,6 +8,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 internal val LocalBackPreview = compositionLocalOf<(Float) -> Unit> { {} }
 
@@ -19,9 +24,24 @@ internal fun PreviewBackHandler(enabled: Boolean = true, previewOverride: ((Floa
     val commit by rememberUpdatedState(onBack)
     BackHandler(enabled && !predictive.value) { commit() }
     PredictiveBackHandler(enabled && predictive.value) { events ->
+        var progress = 0f
         try {
-            events.collect { preview(it.progress.coerceIn(0f, 1f)) }
+            events.collect {
+                progress = it.progress.coerceIn(0f, 1f)
+                preview(progress)
+            }
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                Animatable(progress).animateTo(0f, tween(150)) { preview(value) }
+            }
+            throw cancelled
+        }
+        try {
+            if (progress > 0f) {
+                Animatable(progress).animateTo(2f, tween(180)) { preview(value) }
+            }
             commit()
+            if (progress > 0f) withFrameNanos { }
         } finally {
             preview(0f)
         }
@@ -38,5 +58,10 @@ internal fun backPreferences(context: android.content.Context) =
 
 internal fun Modifier.backPreviewTransform(progress: () -> Float): Modifier = graphicsLayer {
     val amount = progress()
-    translationX = minOf(size.width * .16f, 56.dp.toPx()) * amount
+    translationX = backPreviewTranslation(amount, size.width, minOf(size.width * .16f, 56.dp.toPx()))
 }
+
+
+internal fun backPreviewTranslation(progress: Float, width: Float, gestureTravel: Float): Float =
+    gestureTravel * progress.coerceIn(0f, 1f) +
+        (width - gestureTravel) * (progress - 1f).coerceIn(0f, 1f)

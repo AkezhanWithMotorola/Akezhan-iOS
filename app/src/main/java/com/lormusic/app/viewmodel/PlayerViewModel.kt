@@ -300,6 +300,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         override fun onPlayerError(error: PlaybackException) {
             if (com.lormusic.app.service.ExternalPlaybackSession.active) return
+            val currentItem = exoPlayer.currentMediaItem
+            val hlsUri = currentItem?.localConfiguration?.uri
+            if (hlsUri?.scheme == "yt-hls") {
+                val index = exoPlayer.currentMediaItemIndex
+                val position = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val fallback = currentItem.buildUpon()
+                    .setUri(hlsUri.buildUpon().scheme("yt").build())
+                    .setMimeType(null)
+                    .build()
+                exoPlayer.replaceMediaItem(index, fallback)
+                exoPlayer.seekTo(index, position)
+                exoPlayer.prepare()
+                return
+            }
             statusMessage.value = when (effectiveAppLanguage) {
                 AppLanguage.EN -> "Failed to play track: ${error.localizedMessage ?: "source error"}"
                 AppLanguage.UK -> "Не вдалося відтворити трек: ${error.localizedMessage ?: "помилка джерела"}"
@@ -1960,12 +1974,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             uri
         }
+        val youtubeHls = effectiveUri.startsWith("yt://") &&
+            effectiveUri.removePrefix("yt://").matches(Regex("[A-Za-z0-9_-]{11}"))
+        val playbackUri = if (youtubeHls) effectiveUri.replaceFirst("yt://", "yt-hls://") else effectiveUri
         val mediaItemBuilder = MediaItem.Builder()
             .setMediaId(id)
-            .setUri(effectiveUri)
+            .setUri(playbackUri)
             .setMediaMetadata(metadataBuilder.build())
 
-        if (id.startsWith("sc_") || isRemoteSc || uri.startsWith("sc://") || effectiveUri.contains(".m3u8")) {
+        if (youtubeHls || id.startsWith("sc_") || isRemoteSc || uri.startsWith("sc://") || effectiveUri.contains(".m3u8")) {
             mediaItemBuilder.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
         }
 
