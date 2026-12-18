@@ -292,7 +292,8 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
 
     systemDocument?.let { document ->
         val closeDocument = { systemDocument = null }
-        androidx.activity.compose.BackHandler(onBack = closeDocument)
+        var docBackProgress by remember { mutableFloatStateOf(0f) }
+        BackHandler(previewOverride = { docBackProgress = it }, onBack = closeDocument)
         CompositionLocalProvider(
             LocalStrings provides currentStrings,
             LocalMaterialArrows provides playerViewModel.materialArrows.value,
@@ -300,9 +301,15 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
             LocalLiquidGlassTransparency provides playerViewModel.glassTransparency.value
         ) {
             com.lormusic.app.ui.components.ModernGlassProviders {
-                com.lormusic.app.ui.components.SystemDocumentScreen(
-                    document, selectedAppIcon, appLanguage.contentLanguageCode, closeDocument
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .backPreviewTransform { docBackProgress }
+                ) {
+                    com.lormusic.app.ui.components.SystemDocumentScreen(
+                        document, selectedAppIcon, appLanguage.contentLanguageCode, closeDocument
+                    )
+                }
             }
         }
         return

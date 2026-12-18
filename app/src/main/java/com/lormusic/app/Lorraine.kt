@@ -15,13 +15,15 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
-import androidx.activity.compose.BackHandler
+import com.lormusic.app.ui.components.PreviewBackHandler
+import com.lormusic.app.ui.components.backPreviewTransform
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Image
@@ -129,18 +131,68 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     var chatQuery by remember { mutableStateOf("") }
     var searchChats by remember { mutableStateOf(false) }
     val greeting = remember(chatId, language) {
-        if (language != "ru") null else listOf(
-            "Чем могу помочь?" to "Спроси о чём угодно.",
-            "Начнём?" to "Напиши своё первое сообщение.",
-            "Есть идеи?" to "Давай обсудим их.",
-            "О чём поговорим?" to "Выбирай любую тему.",
-            "Что сегодня на уме?" to "Задай вопрос или поделись идеей.",
-            "Время для новых идей" to "Начни разговор с Lorraine.",
-            "Что будем делать?" to "От простых вопросов до сложных задач.",
-            "Привет!" to "Чем займёмся сегодня?",
-            "С чего начнём?" to "Всё начинается с сообщения.",
-            "Новый разговор" to "Новые вопросы, новые идеи."
-        ).random()
+        when (language) {
+            "ru" -> listOf(
+                "Чем могу помочь?" to "Спроси о чём угодно.",
+                "Начнём?" to "Напиши своё первое сообщение.",
+                "Есть идеи?" to "Давай обсудим их.",
+                "О чём поговорим?" to "Выбирай любую тему.",
+                "Что сегодня на уме?" to "Задай вопрос или поделись идеей.",
+                "Время для новых идей" to "Начни разговор с Lorraine.",
+                "Что будем делать?" to "От простых вопросов до сложных задач.",
+                "Привет!" to "Чем займёмся сегодня?",
+                "С чего начнём?" to "Всё начинается с сообщения.",
+                "Новый разговор" to "Новые вопросы, новые идеи."
+            )
+            "uk" -> listOf(
+                "Чим можу допомогти?" to "Запитай про що завгодно.",
+                "Почнемо?" to "Напиши своє перше повідомлення.",
+                "Є ідеї?" to "Давай обговоримо їх.",
+                "Про що поговоримо?" to "Обирай будь-яку тему.",
+                "Що сьогодні на думці?" to "Постав запитання або поділися ідеєю.",
+                "Час для нових ідей" to "Почни розмову з Lorraine.",
+                "Що будемо робити?" to "Від простих запитань до складних завдань.",
+                "Привіт!" to "Чим займемося сьогодні?",
+                "З чого почнемо?" to "Усе починається з повідомлення.",
+                "Нова розмова" to "Нові запитання, нові ідеї."
+            )
+            "de" -> listOf(
+                "Wie kann ich helfen?" to "Frag mich alles.",
+                "Fangen wir an?" to "Schreib deine erste Nachricht.",
+                "Hast du Ideen?" to "Lass sie uns besprechen.",
+                "Worüber reden wir?" to "Wähle ein beliebiges Thema.",
+                "Was beschäftigt dich heute?" to "Stell eine Frage oder teile eine Idee.",
+                "Zeit für neue Ideen" to "Starte ein Gespräch mit Lorraine.",
+                "Was machen wir?" to "Von einfachen Fragen bis zu komplexen Aufgaben.",
+                "Hallo!" to "Womit legen wir heute los?",
+                "Womit fangen wir an?" to "Alles beginnt mit einer Nachricht.",
+                "Neues Gespräch" to "Neue Fragen, neue Ideen."
+            )
+            "pl" -> listOf(
+                "W czym mogę pomóc?" to "Zapytaj o cokolwiek.",
+                "Zaczynamy?" to "Napisz swoją pierwszą wiadomość.",
+                "Masz pomysły?" to "Porozmawiajmy o nich.",
+                "O czym porozmawiamy?" to "Wybierz dowolny temat.",
+                "Co masz dziś na myśli?" to "Zadaj pytanie lub podziel się pomysłem.",
+                "Czas na nowe pomysły" to "Rozpocznij rozmowę z Lorraine.",
+                "Co robimy?" to "Od prostych pytań po złożone zadania.",
+                "Cześć!" to "Czym się dziś zajmiemy?",
+                "Od czego zaczniemy?" to "Wszystko zaczyna się od wiadomości.",
+                "Nowa rozmowa" to "Nowe pytania, nowe pomysły."
+            )
+            else -> listOf(
+                "How can I help?" to "Ask about anything.",
+                "Shall we start?" to "Write your first message.",
+                "Got ideas?" to "Let's talk them through.",
+                "What should we talk about?" to "Pick any topic.",
+                "What's on your mind today?" to "Ask a question or share an idea.",
+                "Time for new ideas" to "Start a conversation with Lorraine.",
+                "What are we doing?" to "From simple questions to complex tasks.",
+                "Hi there!" to "What shall we work on today?",
+                "Where do we begin?" to "Everything starts with a message.",
+                "New conversation" to "New questions, new ideas."
+            )
+        }.random()
     }
     val emptyTitle = when (language) {
         "ru" -> "Здесь пока нет чатов"
@@ -415,8 +467,11 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     DisposableEffect(Unit) {
         onDispose { recording?.discard() }
     }
-    BackHandler { if (drawer.isOpen) scope.launch { drawer.close() } else close() }
-    Surface(Modifier.fillMaxSize()) {
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    PreviewBackHandler(previewOverride = { backProgress = it }) {
+        if (drawer.isOpen) scope.launch { drawer.close() } else close()
+    }
+    Surface(Modifier.fillMaxSize().backPreviewTransform { backProgress }) {
         val haze = remember { HazeState() }
         val colors = MaterialTheme.colorScheme
         ModernGlassProviders {
@@ -427,7 +482,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                     if (useGlass) liquidGlass(shape, haze, enableBlur)
                     else liquidGlassBubble(shape, haze, enableBlur, false)
 
-                BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
+                PreviewBackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
                 RightChatDrawer(
                     drawerState = drawer,
                     gesturesEnabled = !busy && recording == null,
@@ -585,7 +640,6 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                     IosBackChevron(color = colors.onBackground)
                                 }
                             }
-                            Text("Lorraine", Modifier.bubble(RoundedCornerShape(24.dp)).padding(horizontal = 22.dp, vertical = 8.dp), color = colors.onBackground, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                             IconButton(enabled = !busy && recording == null, onClick = { scope.launch { drawer.open() } },
                                 modifier = Modifier.align(Alignment.CenterEnd).bubble(CircleShape)) {
                                 Icon(Icons.Filled.MoreHoriz, ui.chats, Modifier.size(28.dp), tint = colors.onBackground)
@@ -663,7 +717,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                     colors = IconButtonDefaults.filledIconButtonColors(
                                         containerColor = colors.primary, contentColor = colors.onPrimary
                                     )
-                                ) { Icon(Icons.AutoMirrored.Filled.Send, labels[6]) }
+                                ) { Icon(Icons.Filled.ArrowUpward, labels[6]) }
                             }
                         }
                     }

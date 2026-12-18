@@ -1,5 +1,10 @@
 package com.lormusic.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
@@ -89,16 +94,31 @@ internal fun SystemDocumentScreen(document: SystemDocument, icon: AppIconOption,
                         IosBackChevron()
                     }
                     if (changelog && message !in listOf(labels.loading, labels.historyError, labels.missing.format(BuildConfig.VERSION_NAME))) {
-                        TextButton(onClick = {
-                            context.getSystemService(android.content.ClipboardManager::class.java)
-                                .setPrimaryClip(android.content.ClipData.newPlainText(labels.history, message))
-                        }) { Text(when (language) {
-                            "ru" -> "Скопировать"
-                            "uk" -> "Скопіювати"
-                            "de" -> "Kopieren"
-                            "pl" -> "Kopiuj"
-                            else -> "Copy"
-                        }) }
+                        Surface(
+                            onClick = {
+                                context.getSystemService(android.content.ClipboardManager::class.java)
+                                    .setPrimaryClip(android.content.ClipData.newPlainText(labels.history, message))
+                            },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.ContentCopy,
+                                    contentDescription = when (language) {
+                                        "ru" -> "Скопировать"
+                                        "uk" -> "Скопіювати"
+                                        "de" -> "Kopieren"
+                                        "pl" -> "Kopiuj"
+                                        else -> "Copy"
+                                    },
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                     }
                 }
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp),

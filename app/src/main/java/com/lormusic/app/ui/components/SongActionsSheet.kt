@@ -188,7 +188,7 @@ fun SongActionsBottomSheet(
                 .padding(bottom = 16.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SongArtwork(seed = song.coverColorSeed, albumArtUri = song.albumArtUri,
@@ -306,7 +306,7 @@ fun SongActionsBottomSheet(
                                         Surface(onClick = action, shape = RoundedCornerShape(24.dp), color = cardColor,
                                             border = androidx.compose.foundation.BorderStroke(1.dp, cardOutline),
                                             modifier = Modifier.weight(1f).fillMaxHeight()) {
-                                            Column(Modifier.heightIn(min = 92.dp).padding(horizontal = 5.dp, vertical = 14.dp),
+                                            Column(Modifier.heightIn(min = 74.dp).padding(horizontal = 5.dp, vertical = 10.dp),
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                                 verticalArrangement = Arrangement.Center) {
                                                 Icon(icon, null, Modifier.size(28.dp), tint = neutralIcon)

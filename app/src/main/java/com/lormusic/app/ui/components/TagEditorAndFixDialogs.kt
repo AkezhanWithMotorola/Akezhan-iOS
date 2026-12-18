@@ -4,6 +4,7 @@ import com.lormusic.app.model.LocalStrings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,9 +12,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,6 +31,7 @@ import com.lormusic.app.data.TagFixEngine
 import com.lormusic.app.model.Song
 import com.lormusic.app.model.SongTagOverride
 import com.lormusic.app.model.TagFixProposal
+import com.lormusic.app.ui.components.PreviewBackHandler as BackHandler
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,6 +54,11 @@ fun TagEditorSheet(
     var customLyrics by remember(song.id) { mutableStateOf(song.customLyrics.orEmpty()) }
     var coverUri by remember(song.id) { mutableStateOf(song.albumArtUri) }
     var isSearchingOnline by remember { mutableStateOf(false) }
+    var backProgress by remember { mutableFloatStateOf(0f) }
+
+    BackHandler(previewOverride = { backProgress = it }) {
+        onDismiss()
+    }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -64,40 +73,62 @@ fun TagEditorSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .backPreviewTransform { backProgress },
+        color = MaterialTheme.colorScheme.background
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
+                .statusBarsPadding()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 20.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Filled.EditNote,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.width(8.dp))
+                Surface(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.ChevronLeft,
+                            contentDescription = strings.back,
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
                 Text(
                     text = strings.tagEditorTitle,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.weight(1f)
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 12.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Filled.Close, contentDescription = strings.close)
-                }
+                Spacer(Modifier.size(42.dp))
             }
 
             Spacer(Modifier.height(10.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -194,6 +225,14 @@ fun TagEditorSheet(
             )
             Spacer(Modifier.height(10.dp))
 
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+
             OutlinedTextField(
                 value = artist,
                 onValueChange = { artist = it },
@@ -205,6 +244,14 @@ fun TagEditorSheet(
             )
             Spacer(Modifier.height(10.dp))
 
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+
             OutlinedTextField(
                 value = album,
                 onValueChange = { album = it },
@@ -215,6 +262,14 @@ fun TagEditorSheet(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(10.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -248,6 +303,14 @@ fun TagEditorSheet(
 
             Spacer(Modifier.height(10.dp))
 
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+
             OutlinedTextField(
                 value = customLyrics,
                 onValueChange = { customLyrics = it },
@@ -259,6 +322,9 @@ fun TagEditorSheet(
             )
 
             Spacer(Modifier.height(16.dp))
+            }
+
+            Spacer(Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -266,8 +332,10 @@ fun TagEditorSheet(
             ) {
                 OutlinedButton(
                     onClick = onDismiss,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp)
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = CircleShape
                 ) {
                     Text(strings.cancel)
                 }
@@ -288,17 +356,23 @@ fun TagEditorSheet(
                         )
                         onDismiss()
                     },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp)
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = CircleShape
                 ) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(strings.save)
                 }
             }
-            Spacer(Modifier.height(16.dp))
         }
     }
+}
+}
+}
+}
+
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -324,46 +398,98 @@ fun TagFixModalSheet(
     var progressCurrent by remember { mutableIntStateOf(0) }
     var progressTotal by remember { mutableIntStateOf(0) }
     var proposals by remember { mutableStateOf<List<TagFixProposal>?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var sortProblematicFirst by remember { mutableStateOf(true) }
+    var backProgress by remember { mutableFloatStateOf(0f) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    BackHandler(previewOverride = { backProgress = it }) {
+        if (proposals != null && !isAnalyzing) {
+            proposals = null
+        } else {
+            onDismiss()
+        }
+    }
+
+    val filteredSongs = remember(songs, searchQuery, sortProblematicFirst, problematicIds) {
+        val q = searchQuery.trim().lowercase()
+        val base = if (q.isEmpty()) songs else {
+            songs.filter {
+                it.title.lowercase().contains(q) || it.artist.lowercase().contains(q)
+            }
+        }
+        if (sortProblematicFirst) {
+            base.sortedWith(
+                compareByDescending<Song> { problematicIds.contains(it.id) }
+                    .thenBy { it.title.lowercase() }
+            )
+        } else {
+            base.sortedBy { it.title.lowercase() }
+        }
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .backPreviewTransform { backProgress },
+        color = MaterialTheme.colorScheme.background
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
+                .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Filled.AutoFixHigh,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
+                Surface(
+                    onClick = {
+                        if (proposals != null && !isAnalyzing) proposals = null else onDismiss()
+                    },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.ChevronLeft,
+                            contentDescription = strings.back,
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                Text(
+                    text = if (proposals == null) "TagFix" else strings.tagFixConfirmTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 12.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
-                Spacer(Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (proposals == null) strings.tagFixTitle else strings.tagFixConfirmTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = if (proposals == null) {
-                            strings.tagFixSubtitle
-                        } else {
-                            strings.tagFixConfirmSubtitle
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-                    )
+                Surface(
+                    onClick = { sortProblematicFirst = !sortProblematicFirst },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Sort,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
 
             when {
                 isAnalyzing -> {
@@ -396,7 +522,7 @@ fun TagFixModalSheet(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 420.dp),
+                            .weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         itemsIndexed(currentProposals) { idx, prop ->
@@ -535,27 +661,58 @@ fun TagFixModalSheet(
                 }
 
                 else -> {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text(strings.searchPlaceholder) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                            )
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Filled.Close, contentDescription = null)
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(24.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            focusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
                     ) {
                         FilterChip(
                             selected = selectedIds == problematicIds && problematicIds.isNotEmpty(),
                             onClick = { selectedIds = problematicIds },
                             label = { Text(strings.tagFixProblematicTab.format(problematicIds.size)) },
-                            shape = RoundedCornerShape(14.dp)
+                            shape = CircleShape
                         )
                         FilterChip(
                             selected = selectedIds.size == songs.size,
                             onClick = { selectedIds = songs.map { it.id }.toSet() },
                             label = { Text(strings.tagFixAllTab.format(songs.size)) },
-                            shape = RoundedCornerShape(14.dp)
+                            shape = CircleShape
                         )
                         FilterChip(
                             selected = selectedIds.isEmpty(),
                             onClick = { selectedIds = emptySet() },
                             label = { Text(strings.reset) },
-                            shape = RoundedCornerShape(14.dp)
+                            shape = CircleShape
                         )
                     }
 
@@ -564,10 +721,10 @@ fun TagFixModalSheet(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 380.dp),
+                            .weight(1f),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(songs, key = { it.id }) { song ->
+                        items(filteredSongs, key = { it.id }) { song ->
                             val isSelected = selectedIds.contains(song.id)
                             val isRandom = TagFixEngine.isRandomOrUnnamed(song)
                             val isProb = problematicIds.contains(song.id)
@@ -678,8 +835,10 @@ fun TagFixModalSheet(
                             }
                         },
                         enabled = selectedIds.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(25.dp)
                     ) {
                         Icon(Icons.Filled.AutoFixHigh, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
