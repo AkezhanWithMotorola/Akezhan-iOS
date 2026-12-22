@@ -38,12 +38,12 @@ val LocalGlassTint = compositionLocalOf { com.lormusic.app.data.GlassTint.DEFAUL
 
 /** Body color shared by the dock, mini player and header glass: milky in light theme, smoky gray in dark. */
 @Composable
-fun glassSurfaceColor(): Color {
+fun glassSurfaceColor(dock: Boolean = false): Color {
     val surface = MaterialTheme.colorScheme.surface
     val light = surface.luminance() > .5f
     val strength = 1f - LocalLiquidGlassTransparency.current.coerceIn(0, 100) / 100f
     return lerp(surface, Color.White, if (light) .6f else .16f)
-        .copy(alpha = LocalGlassTint.current.surfaceAlpha(light, strength))
+        .copy(alpha = LocalGlassTint.current.body(dock).surfaceAlpha(light, strength))
 }
 
 internal fun glassBlurDp(percent: Int): Float = 80f * (1f - percent.coerceIn(0, 100) / 100f)
@@ -87,10 +87,11 @@ fun Modifier.liquidGlass(
     shape: CornerBasedShape,
     hazeState: HazeState? = null,
     enableBlur: Boolean = true,
-    exportedBackdrop: LayerBackdrop? = null
+    exportedBackdrop: LayerBackdrop? = null,
+    dock: Boolean = false,
 ): Modifier {
     return this.modernLiquidGlass(
-        style = headerGlassStyle(enableBlur),
+        style = headerGlassStyle(enableBlur, dock),
         shape = shape,
         interaction = io.github.ntvien.liquidglass.rememberGlassInteraction(),
     )
@@ -98,15 +99,15 @@ fun Modifier.liquidGlass(
 
 /** Shared optical treatment for the title and action bubbles in screen headers. */
 @Composable
-fun headerGlassStyle(enableBlur: Boolean = true): io.github.ntvien.liquidglass.GlassStyle {
+fun headerGlassStyle(enableBlur: Boolean = true, dock: Boolean = false): io.github.ntvien.liquidglass.GlassStyle {
     val surface = MaterialTheme.colorScheme.surface
     return io.github.ntvien.liquidglass.GlassDefaults.card().copy(
-        blur = if (enableBlur) LocalGlassTint.current.baseBlurDp.dp else 0.dp,
+        blur = if (enableBlur) LocalGlassTint.current.body(dock).baseBlurDp.dp else 0.dp,
         lensHeight = 24.dp,
         lensAmount = 64.dp,
         chromaticAberration = false,
         vibrancy = true,
-        surface = glassSurfaceColor(),
+        surface = glassSurfaceColor(dock),
         fallbackSurface = surface.copy(alpha = .86f),
         shadowRadius = 0.dp,
         highlightWidth = 1.dp,
@@ -119,7 +120,8 @@ fun Modifier.liquidGlassBubble(
     shape: CornerBasedShape,
     hazeState: HazeState? = null,
     enableBlur: Boolean = true,
-    isLiquidGlass: Boolean = false
+    isLiquidGlass: Boolean = false,
+    dock: Boolean = false,
 ): Modifier {
     val isPureMy = LocalPureMaterialYou.current
     val useGlass = !isPureMy && isLiquidGlass && isLiquidGlassSupported()
@@ -140,7 +142,7 @@ fun Modifier.liquidGlassBubble(
 
     if (useGlass && backdrop != null) {
         return this
-            .liquidGlass(shape = shape, hazeState = hazeState, enableBlur = effectiveBlur)
+            .liquidGlass(shape = shape, hazeState = hazeState, enableBlur = effectiveBlur, dock = dock)
     }
 
     val blurModifier = if (hazeState != null && effectiveBlur) {

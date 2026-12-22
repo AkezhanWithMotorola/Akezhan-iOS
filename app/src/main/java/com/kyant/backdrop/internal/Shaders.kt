@@ -158,6 +158,50 @@ half4 main(float2 coord) {
 }"""
 
 @Language("AGSL")
+internal const val MagnifierShaderString = """
+uniform shader content;
+
+uniform float2 size;
+uniform float2 offset;
+uniform float4 cornerRadii;
+uniform float refractionHeight;
+uniform float refractionAmount;
+uniform float zoom;
+uniform float dispersion;
+
+$RoundedRectSDF
+
+half4 main(float2 coord) {
+    float2 halfSize = size * 0.5;
+    float2 centeredCoord = (coord + offset) - halfSize;
+    float radius = radiusAt(centeredCoord, cornerRadii);
+    float2 magnified = coord + centeredCoord * (1.0 / zoom - 1.0);
+
+    float sd = min(sdRoundedRect(centeredCoord, halfSize, radius), 0.0);
+    if (-sd >= refractionHeight) {
+        return content.eval(magnified);
+    }
+    float x = 1.0 + sd / refractionHeight;
+    float d = (1.0 - sqrt(1.0 - x * x)) * refractionAmount;
+    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
+    float2 inward = -d * gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
+    float2 bent = magnified + inward;
+    float2 split = inward * dispersion;
+
+    half4 red = content.eval(bent + split);
+    half4 yellow = content.eval(bent + split * 0.5);
+    half4 green = content.eval(bent);
+    half4 cyan = content.eval(bent - split * 0.5);
+    half4 blue = content.eval(bent - split);
+    return half4(
+        (red.r * 2.0 + yellow.r) / 3.0,
+        (yellow.g + green.g + cyan.g) / 3.0,
+        (cyan.b + blue.b * 2.0) / 3.0,
+        (red.a + yellow.a + green.a + cyan.a + blue.a) / 5.0
+    );
+}"""
+
+@Language("AGSL")
 internal const val DefaultHighlightShaderString = """
 uniform float2 size;
 uniform float4 cornerRadii;

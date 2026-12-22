@@ -49,6 +49,7 @@ import com.kyant.backdrop.catalog.utils.InteractiveHighlight
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.magnifier
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
@@ -67,6 +68,8 @@ fun LiquidBottomTabs(
     backdrop: Backdrop,
     tabsCount: Int,
     modifier: Modifier = Modifier,
+    /** Drawn above everything and moves with the panel. Must not take pointer input. */
+    overlayModifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit
 ) {
     val strength = (100 - com.lormusic.app.ui.components.LocalLiquidGlassTransparency.current).coerceIn(0, 100) / 100f
@@ -77,8 +80,8 @@ fun LiquidBottomTabs(
     val isLightTheme = colorScheme.background.luminance() > .5f
     val accentColor =
         androidx.compose.material3.MaterialTheme.colorScheme.primary
-    val containerColor = com.lormusic.app.ui.components.glassSurfaceColor()
-    val blurRadius = com.lormusic.app.ui.components.LocalGlassTint.current.blurDp(strength).dp
+    val containerColor = com.lormusic.app.ui.components.glassSurfaceColor(dock = true)
+    val blurRadius = com.lormusic.app.ui.components.LocalGlassTint.current.dock.blurDp(strength).dp
 
     val tabsBackdrop = rememberLayerBackdrop()
 
@@ -112,6 +115,7 @@ fun LiquidBottomTabs(
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
                 pressedScale = 78f / 56f,
+                travelStiffness = 260f,
                 onDragCancelled = { animateToValue(latestSelected().toFloat()) },
             onDragStarted = {},
                 onDragStopped = {
@@ -245,10 +249,12 @@ fun LiquidBottomTabs(
                     shape = { Capsule() },
                     effects = {
                         val progress = dampedDragAnimation.pressProgress
-                        lens(
-                            10f.dp.toPx() * (.25f + .75f * progress),
-                            14f.dp.toPx() * (.5f + .5f * progress),
-                            chromaticAberration = true
+                        // At rest a faint rim; while moving a thick magnifier that splits light at the edge.
+                        magnifier(
+                            refractionHeight = lerp(3f, 20f, progress).dp.toPx(),
+                            refractionAmount = lerp(7f, 30f, progress).dp.toPx(),
+                            zoom = lerp(1f, 1.18f, progress),
+                            dispersion = lerp(.1f, .42f, progress)
                         )
                     },
                     highlight = {
@@ -285,6 +291,18 @@ fun LiquidBottomTabs(
                 )
                 .height(56f.dp)
                 .fillMaxWidth(1f / tabsCount)
+        )
+
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    translationX = panelOffset
+                    val scale = lerp(1f, 1f + 16f.dp.toPx() / size.width, dampedDragAnimation.pressProgress)
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .then(overlayModifier)
         )
     }
 }

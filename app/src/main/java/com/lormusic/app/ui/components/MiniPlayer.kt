@@ -86,7 +86,7 @@ fun MiniPlayer(
             .background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape)
     } else if (glass) {
-        Modifier.liquidGlass(shape, hazeState = hazeState, enableBlur = enableBlur)
+        Modifier.liquidGlass(shape, hazeState = hazeState, enableBlur = enableBlur, dock = true)
     } else {
         blurModifier.border(
             width = 1.dp,
@@ -103,11 +103,12 @@ fun MiniPlayer(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 4.dp)
+            .padding(start = 16.dp, end = 16.dp, top = if (glass) 8.dp else 0.dp, bottom = if (glass) 0.dp else 4.dp)
             .height(64.dp)
             .graphicsLayer {
                 translationX = (animatedDragX * 0.35f).coerceIn(-48f, 48f)
             }
+            .then(if (glass) Modifier.snowDrift("player") else Modifier)
             .shadow(
                 elevation = 16.dp,
                 shape = shape,
@@ -117,8 +118,7 @@ fun MiniPlayer(
             .clip(shape)
             .then(if (glass) Modifier else Modifier.background(baseSurface.copy(alpha = 0.92f), shape))
             .then(glassMod)
-            .then(if (glass) Modifier.dockSnow(shape, SNOW_BEHIND_TEXT)
-                else Modifier.background(baseSurface.copy(alpha = if (isPureMy) 0f else 0.30f), shape))
+            .then(if (glass) Modifier else Modifier.background(baseSurface.copy(alpha = if (isPureMy) 0f else 0.30f), shape))
             .pointerInput(enableSwipe) {
                 if (!enableSwipe) return@pointerInput
                 var totalDrag = 0f

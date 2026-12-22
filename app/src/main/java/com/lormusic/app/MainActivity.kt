@@ -344,6 +344,8 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
     return
     }
 
+    val snowing = playerViewModel.dockSnow.value && isGlassActive
+    val snowfall = remember(snowing) { if (snowing) SnowfallState() else null }
     com.lormusic.app.ui.components.ModernGlassProviders(sourceKey=appBackdrop) {
     CompositionLocalProvider(
         com.lormusic.app.ui.components.LocalBackPreview provides { backProgress = it },
@@ -353,6 +355,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
         LocalLiquidGlassTransparency provides playerViewModel.glassTransparency.value,
         LocalGlassTint provides playerViewModel.glassTint.value,
         LocalDockSnow provides playerViewModel.dockSnow.value,
+        LocalSnowfall provides snowfall,
         LocalPureMaterialYou provides pureMaterialYou,
         LocalMaterialArrows provides playerViewModel.materialArrows.value,
         LocalStrings provides currentStrings
@@ -894,9 +897,6 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                 @Composable
                                 fun Modifier.dockBounds(key: String): Modifier =
                                     sharedBounds(rememberSharedContentState(key), visibility)
-                                @Composable
-                                fun dockSnowModifier(shape: androidx.compose.ui.graphics.Shape, intensity: Float = 1f): Modifier =
-                                    if (isGlassActive) Modifier.dockSnow(shape, intensity) else Modifier
                                 if (inline) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -909,7 +909,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                                 !isYtMusicMode && !isSoundCloudMode && isBottomLocalSearchActive -> isBottomLocalSearchActive = false
                                             }
                                         },
-                                            modifier = Modifier.size(48.dp).dockBounds("tabs").liquidGlassBubble(circle, hazeState, effectiveEnableBlur, effectiveUseLiquidGlass).then(dockSnowModifier(circle))) {
+                                            modifier = Modifier.size(48.dp).dockBounds("tabs").snowDrift("tabs").liquidGlassBubble(circle, hazeState, effectiveEnableBlur, effectiveUseLiquidGlass, dock = true)) {
                                             val icon = when {
                                                 isYtMusicMode -> if (activeYtTab == YtMusicTab.SEARCH) Icons.Filled.Home else activeYtTab.filled
                                                 isSoundCloudMode -> if (activeScTab == ScTab.SEARCH) Icons.Filled.Home else activeScTab.filled
@@ -919,9 +919,9 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                             Icon(icon, if (icon == Icons.Filled.Home) YtMusicTab.HOME.getDisplayName(currentStrings)
                                                 else currentStrings.actions, tint = MaterialTheme.colorScheme.onSurface)
                                         }
-                                        Row(Modifier.weight(1f).height(48.dp).dockBounds("accessory").liquidGlassBubble(
-                                            RoundedCornerShape(24.dp), hazeState, effectiveEnableBlur, effectiveUseLiquidGlass
-                                        ).then(dockSnowModifier(RoundedCornerShape(24.dp), SNOW_BEHIND_TEXT)).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Row(Modifier.weight(1f).height(48.dp).dockBounds("accessory").snowDrift("player").liquidGlassBubble(
+                                            RoundedCornerShape(24.dp), hazeState, effectiveEnableBlur, effectiveUseLiquidGlass, dock = true
+                                        ).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                             currentSong?.let { song ->
                                                 SongArtwork(song.coverColorSeed, Modifier.size(34.dp), song.albumArtUri,
                                                     song.uri, cornerRadius = 7.dp)
@@ -950,7 +950,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                                     isBottomLocalSearchActive = true
                                                 }
                                             }
-                                        }, modifier = Modifier.size(48.dp).liquidGlassBubble(circle, hazeState, effectiveEnableBlur, effectiveUseLiquidGlass).then(dockSnowModifier(circle))) {
+                                        }, modifier = Modifier.size(48.dp).snowDrift("search").liquidGlassBubble(circle, hazeState, effectiveEnableBlur, effectiveUseLiquidGlass, dock = true)) {
                                             Icon(Icons.Filled.Search, currentStrings.searchTitle, tint = MaterialTheme.colorScheme.onSurface)
                                         }
                                     }
@@ -1048,6 +1048,8 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                         }
                     }
                 }
+
+                snowfall?.let { SnowfallOverlay(it, Modifier.matchParentSize(), running = !showNowPlaying) }
 
                 AnimatedVisibility(
                     visible = showNowPlaying && currentSong != null,

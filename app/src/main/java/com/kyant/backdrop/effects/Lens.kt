@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.compose.ui.util.fastCoerceAtMost
 import com.kyant.backdrop.BackdropEffectScope
+import com.kyant.backdrop.internal.MagnifierShaderString
 import com.kyant.backdrop.internal.RoundedRectRefractionShaderString
 import com.kyant.backdrop.internal.RoundedRectRefractionWithDispersionShaderString
 import com.kyant.backdrop.internal.RuntimeShaderEffect
@@ -57,6 +58,29 @@ fun BackdropEffectScope.lens(
             throwUnsupportedSDFException()
         }
     effect(effect)
+}
+
+/** A thick round lens: enlarges its middle, bends the rim inwards and splits it into a rainbow on all sides. */
+fun BackdropEffectScope.magnifier(
+    refractionHeight: Float,
+    refractionAmount: Float,
+    zoom: Float,
+    dispersion: Float
+) {
+    if (!isRuntimeShaderSupported()) return
+    if (refractionHeight <= 0f || refractionAmount <= 0f) return
+    val cornerRadii = cornerRadii ?: throwUnsupportedSDFException()
+    val shader = obtainRuntimeShader("Magnifier", MagnifierShaderString)
+    shader.apply {
+        setFloatUniform("size", size.width, size.height)
+        setFloatUniform("offset", -padding, -padding)
+        setFloatUniform("cornerRadii", cornerRadii)
+        setFloatUniform("refractionHeight", refractionHeight)
+        setFloatUniform("refractionAmount", refractionAmount)
+        setFloatUniform("zoom", zoom.fastCoerceAtLeast(1f))
+        setFloatUniform("dispersion", dispersion)
+    }
+    effect(RuntimeShaderEffect(shader, "content"))
 }
 
 private val BackdropEffectScope.cornerRadii: FloatArray?

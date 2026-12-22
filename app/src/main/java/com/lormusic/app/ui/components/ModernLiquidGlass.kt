@@ -97,17 +97,17 @@ fun <T> ModernGlassNavigation(
         modifier
             .fillMaxWidth()
             .then(if (applyInsets) Modifier.navigationBarsPadding() else Modifier)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.weight(1f).height(64.dp)) {
         LiquidBottomTabs(
             selectedTabIndex = { index },
             onTabSelected = { latest(items[it.coerceIn(items.indices)]) },
             backdrop = backdrop,
             tabsCount = items.size,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f).height(64.dp),
+            overlayModifier = Modifier.snowDrift("tabs"),
         ) {
             items.forEach { item ->
                 LiquidBottomTab(
@@ -131,22 +131,19 @@ fun <T> ModernGlassNavigation(
                 }
             }
         }
-            // Drawn above the glass; it has no pointer input, so taps and drags still reach the tabs.
-            Spacer(Modifier.matchParentSize().dockSnow(CircleShape))
-        }
         if (showSearch)
             LiquidSurface(
                 modifier =
-                    Modifier.size(64.dp).semantics {
+                    Modifier.size(64.dp).snowDrift("search").semantics {
                         contentDescription = "Search"
                         this.selected = searchActive
                     },
-                style = headerGlassStyle(),
+                style = headerGlassStyle(dock = true),
                 shape = CircleShape,
                 contentPadding = PaddingValues(0.dp),
                 onClick = onSearch,
             ) {
-                Box(Modifier.fillMaxSize().dockSnow(CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(
                         Icons.Default.Search,
                         null,

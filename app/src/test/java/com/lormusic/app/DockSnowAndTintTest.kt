@@ -1,7 +1,8 @@
 package com.lormusic.app
 
 import com.lormusic.app.data.GlassTint
-import com.lormusic.app.data.SnowField
+import com.lormusic.app.data.SnowDrift
+import com.lormusic.app.data.SnowSimulation
 import com.lormusic.app.model.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -9,8 +10,8 @@ import org.junit.Test
 class DockSnowAndTintTest {
     @Test
     fun looksGetDenserAndUnknownValuesFallBack() {
-        for (light in listOf(false, true)) for (strength in listOf(0f, .15f, 1f)) {
-            val alphas = GlassTint.entries.map { it.surfaceAlpha(light, strength) }
+        for (dock in listOf(false, true)) for (light in listOf(false, true)) for (strength in listOf(0f, .15f, 1f)) {
+            val alphas = GlassTint.entries.map { it.body(dock).surfaceAlpha(light, strength) }
             assertEquals(alphas.sorted().distinct(), alphas)
             assertTrue(alphas.all { it in 0f..1f })
         }
@@ -19,19 +20,45 @@ class DockSnowAndTintTest {
         assertEquals(GlassTint.DEFAULT, GlassTint.fromCode("future"))
     }
 
+    private fun simulation() = SnowSimulation().apply {
+        drift("player").resize(368f, 64f); place("player", 16f, 640f)
+        drift("tabs").resize(298f, 64f); place("tabs", 14f, 714f)
+        resize(400f, 800f)
+    }
+
+    private fun SnowSimulation.run(seconds: Int) = repeat(seconds * 30) { step(1f / 30f) }
+
     @Test
-    fun flakesFallAndStayInsideTheirTravel() {
-        val flakes = SnowField.create(280f)
-        assertEquals(SnowField.count(280f), flakes.size)
-        flakes.forEach { flake ->
-            var time = 0f
-            while (time < 60f) {
-                assertTrue(flake.y(time, 64f) in -flake.radius..64f + flake.radius)
-                assertTrue(flake.x(time, 280f) in -6f..286f)
-                time += .5f
-            }
+    fun fallingSnowGrowsIntoBoundedDriftsOnEveryElement() {
+        val snow = simulation()
+        snow.run(20)
+        val early = listOf("player", "tabs").map { snow.drift(it).heights.average() }
+        snow.run(100)
+        listOf("player", "tabs").forEachIndexed { i, name ->
+            val drift = snow.drift(name)
+            assertTrue("$name is still bare", drift.heights.average() > maxOf(early[i], 1.5))
+            assertTrue(drift.heights.all { it in 0f..SnowDrift.MAX_DEPTH })
+            assertEquals(0f, drift.heights.first(), .001f) // Nothing hangs off the rounded sides.
+            assertEquals(0f, drift.heights.last(), .001f)
         }
-        assertTrue(SnowField.create(0f).isNotEmpty())
+    }
+
+    @Test
+    fun driftSurvivesTheElementLeavingAndFlakesKeepFalling() {
+        val snow = simulation()
+        snow.run(60)
+        val depth = snow.drift("tabs").heights.average()
+        snow.remove("tabs"); snow.remove("player")
+        snow.run(30)
+        assertEquals(depth, snow.drift("tabs").heights.average(), .001)
+        assertTrue(snow.flakes.isNotEmpty() && snow.flakes.all { it.y <= 804f && it.landing == 0f })
+    }
+
+    @Test
+    fun emptyScreenHasNoFlakes() {
+        val snow = SnowSimulation().apply { resize(0f, 0f); step(1f) }
+        assertTrue(snow.flakes.isEmpty())
+        assertEquals(0f, SnowDrift().height(10f), 0f)
     }
 
     @Test

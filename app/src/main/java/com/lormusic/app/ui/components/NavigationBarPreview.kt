@@ -64,6 +64,8 @@ fun NavigationBarPreview(
     val backdrop = rememberLayerBackdrop(onDraw = drawBg)
     val modernBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop(onDraw=drawBg)
     val sceneBackdrop = remember(modernBackdrop) { NtBackdropAdapter(modernBackdrop) }
+    val snowing = LocalDockSnow.current && useLiquidGlass && isLiquidGlassSupported()
+    val snowfall = remember(snowing) { if (snowing) SnowfallState() else null }
     var tab by remember { mutableStateOf(LorTab.LIBRARY) }
     var searching by remember { mutableStateOf(false) }
 
@@ -85,7 +87,8 @@ fun NavigationBarPreview(
         LocalAppBackdrop provides backdrop,
         LocalPreviewBackdrop provides backdrop,
         LocalLiquidGlassEnabled provides (useLiquidGlass && isLiquidGlassSupported()),
-        LocalGlassExport provides null
+        LocalGlassExport provides null,
+        LocalSnowfall provides snowfall,
     ) {
         Box(
             modifier = Modifier
@@ -149,6 +152,7 @@ fun NavigationBarPreview(
                 onToggleLocalSearch = { searching = !searching },
                 applyNavigationInsets = false
             )
+            snowfall?.let { SnowfallOverlay(it, Modifier.matchParentSize()) }
         }
     }
 }
