@@ -143,11 +143,13 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
     var showLorraine by rememberSaveable { mutableStateOf(false) }
     val lorraineWindow = com.lormusic.app.ui.components.rememberLiquidWindowState(showLorraine)
     var lorraineButton by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var showTour by rememberSaveable { mutableStateOf(!showcaseSeen(context)) }
     var systemDocument by rememberSaveable { mutableStateOf<com.lormusic.app.ui.components.SystemDocument?>(null) }
     var restoreSystemCategory by rememberSaveable { mutableStateOf(false) }
     var glassRequest by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(LorTab.LIBRARY) }
     var showNowPlaying by remember { mutableStateOf(false) }
+    val playerWindow = com.lormusic.app.ui.components.rememberPlayerWindowState(showNowPlaying)
     var songForActionsSheet by remember { mutableStateOf<Song?>(null) }
     var pendingTrackVisibility by remember { mutableStateOf<Pair<Song, Boolean>?>(null) }
     var songForTagEditor by remember { mutableStateOf<Song?>(null) }
@@ -332,6 +334,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
         LocalGlassTint provides playerViewModel.glassTint.value,
         LocalDockSnow provides playerViewModel.dockSnow.value,
         LocalSnowfall provides snowfall,
+        LocalPlayerWindow provides playerWindow,
         LocalPureMaterialYou provides pureMaterialYou,
         LocalMaterialArrows provides playerViewModel.materialArrows.value,
         LocalStrings provides currentStrings
@@ -603,6 +606,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                             ProfileScreen(
                                                 restoreSystemCategory = restoreSystemCategory,
                                                 onSystemCategoryRestored = { restoreSystemCategory = false },
+                                                onOpenTour = { showTour = true },
                                                 onOpenSystemDocument = { document ->
                                                     restoreSystemCategory = true
                                                     systemDocument = document
@@ -899,11 +903,11 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                             Icon(icon, if (icon == Icons.Filled.Home) YtMusicTab.HOME.getDisplayName(currentStrings)
                                                 else currentStrings.actions, tint = MaterialTheme.colorScheme.onSurface)
                                         }
-                                        Row(Modifier.weight(1f).height(48.dp).dockBounds("accessory").snowDrift("player").liquidGlassBubble(
+                                        Row(Modifier.weight(1f).height(48.dp).dockBounds("accessory").miniPlayerBar().snowDrift("player").liquidGlassBubble(
                                             RoundedCornerShape(24.dp), hazeState, effectiveEnableBlur, effectiveUseLiquidGlass, dock = true
                                         ).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                             currentSong?.let { song ->
-                                                SongArtwork(song.coverColorSeed, Modifier.size(34.dp), song.albumArtUri,
+                                                SongArtwork(song.coverColorSeed, Modifier.size(34.dp).miniPlayerCover(), song.albumArtUri,
                                                     song.uri, cornerRadius = 7.dp)
                                                 TextButton(onClick = { showNowPlaying = true }, modifier = Modifier.weight(1f),
                                                     contentPadding = PaddingValues(horizontal = 8.dp)) {
@@ -1029,19 +1033,10 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                     }
                 }
 
-                snowfall?.let { SnowfallOverlay(it, Modifier.matchParentSize(), running = !showNowPlaying && !lorraineWindow.settled) }
+                snowfall?.let { SnowfallOverlay(it, Modifier.matchParentSize(), running = !showNowPlaying && !showTour && !lorraineWindow.settled) }
 
-                AnimatedVisibility(
-                    visible = showNowPlaying && currentSong != null,
-                    enter = slideInVertically(
-                        animationSpec = tween(320, easing = FastOutSlowInEasing),
-                        initialOffsetY = { it }
-                    ) + fadeIn(tween(240)),
-                    exit = slideOutVertically(
-                        animationSpec = tween(280, easing = FastOutSlowInEasing),
-                        targetOffsetY = { it }
-                    ) + fadeOut(tween(200))
-                ) {
+                com.lormusic.app.ui.components.PlayerWindow(playerWindow, showNowPlaying && currentSong != null, currentSong,
+                    onBack = { showNowPlaying = false }) {
                     currentSong?.let { song ->
                         Surface(modifier = Modifier.fillMaxSize()) {
                             NowPlayingScreen(
@@ -1081,6 +1076,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                 onTogglePlay = playerViewModel::togglePlayPause,
                                 onNext = playerViewModel::skipNext,
                                 onPrevious = playerViewModel::skipPrevious,
+                                onSwipePrevious = { playerViewModel.skipPrevious(restart = false) },
                                 onSeek = playerViewModel::seekTo,
                                 onToggleShuffle = playerViewModel::toggleShuffle,
                                 onCycleRepeat = playerViewModel::cycleRepeatMode,
@@ -1299,6 +1295,11 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                     playerViewModel.setOnboardingCompleted(true)
                 }
             )
+        }
+
+        if (isOnboardingCompleted && showTour) PhoneShowcase {
+            markShowcaseSeen(context)
+            showTour = false
         }
 
         // Grows out of its button in the header. It has its own glass scene, so the page's one is hidden from it.

@@ -1690,9 +1690,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun skipPrevious() {
+    /** @param restart whether a track that has played for a while starts over instead. */
+    fun skipPrevious(restart: Boolean = true) {
         com.lormusic.app.service.ExternalPlaybackSession.end(exoPlayer)
-        if (exoPlayer.currentPosition > 3500L) {
+        if (restart && exoPlayer.currentPosition > 3500L) {
             seekTo(0L)
             return
         }

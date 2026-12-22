@@ -116,7 +116,7 @@ object ArtworkCache {
     }
 }
 
-private fun scaleDownBitmapIfNeeded(source: Bitmap, maxDimPx: Int = 420): Bitmap {
+private fun scaleDownBitmapIfNeeded(source: Bitmap, maxDimPx: Int): Bitmap {
     val w = source.width
     val h = source.height
     val longest = max(w, h)
@@ -144,13 +144,21 @@ private fun downloadRemoteBitmap(urlStr: String): Bitmap? {
     }.getOrNull()
 }
 
+private const val LIST_ARTWORK = 420
+private const val LARGE_ARTWORK = 1200
+private val largeArtwork = LruCache<String, ImageBitmap>(4)
+
+internal fun artworkKey(song: com.lormusic.app.model.Song) = artworkKey(song.uri, song.albumArtUri, song.coverColorSeed)
+private fun artworkKey(songUri: String?, albumArtUri: String?, seed: Int) = "art_${songUri.orEmpty()}_${albumArtUri.orEmpty()}_$seed"
+
 suspend fun loadSongBitmap(
     context: Context,
     cacheKey: String,
     albumArtUri: String?,
-    songUri: String?
+    songUri: String?,
+    maxDimPx: Int = LIST_ARTWORK
 ): ImageBitmap? = withContext(Dispatchers.IO) {
-    ArtworkCache.getBitmap(cacheKey)?.let { return@withContext it }
+    if (maxDimPx == LIST_ARTWORK) ArtworkCache.getBitmap(cacheKey)?.let { return@withContext it }
     val isRemote = (!albumArtUri.isNullOrBlank() && (albumArtUri.startsWith("http") || albumArtUri.startsWith("//"))) ||
         (!songUri.isNullOrBlank() && (songUri.startsWith("yt://") || songUri.startsWith("http")))
     if (!isRemote && ArtworkCache.hasNoCover(cacheKey)) return@withContext null
@@ -217,7 +225,8 @@ suspend fun loadSongBitmap(
         }.getOrNull()
     }
 
-    val imgBmp = rawBitmap?.let { scaleDownBitmapIfNeeded(it, 420).asImageBitmap() }
+    val imgBmp = rawBitmap?.let { scaleDownBitmapIfNeeded(it, maxDimPx).asImageBitmap() }
+    if (maxDimPx != LIST_ARTWORK) return@withContext imgBmp
     if (imgBmp != null || !isRemote) {
         ArtworkCache.putBitmap(cacheKey, imgBmp)
     }
@@ -233,11 +242,13 @@ fun SongArtwork(
     cornerRadius: Dp = 16.dp,
     showEqualizerOverlay: Boolean = false,
     isPlaying: Boolean = false,
-    showCenterIcon: Boolean = true
+    showCenterIcon: Boolean = true,
+    /** Loads a sharper picture for a cover which takes the width of the screen. */
+    large: Boolean = false
 ) {
     val context = LocalContext.current
     val cacheKey = remember(songUri, albumArtUri, seed) {
-        "art_${songUri.orEmpty()}_${albumArtUri.orEmpty()}_$seed"
+        artworkKey(songUri, albumArtUri, seed)
     }
 
     var loadedBitmap by remember(cacheKey) { mutableStateOf(ArtworkCache.getBitmap(cacheKey)) }
@@ -248,6 +259,11 @@ fun SongArtwork(
     LaunchedEffect(cacheKey) {
         if (loadedBitmap == null && !ArtworkCache.hasNoCover(cacheKey)) {
             loadedBitmap = loadSongBitmap(context, cacheKey, albumArtUri, songUri)
+        }
+        // Remote covers stay as they are: a second download would only cost traffic.
+        if (large && loadedBitmap != null && !listOfNotNull(albumArtUri, songUri).any { it.startsWith("http") || it.startsWith("//") || it.startsWith("yt://") || it.startsWith("sc://") }) {
+            val sharp = largeArtwork.get(cacheKey) ?: loadSongBitmap(context, cacheKey, albumArtUri, songUri, LARGE_ARTWORK)?.also { largeArtwork.put(cacheKey, it) }
+            if (sharp != null) loadedBitmap = sharp
         }
     }
 

@@ -101,6 +101,7 @@ fun NowPlayingScreen(
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
+    onSwipePrevious: () -> Unit = onPrevious,
     onSeek: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
@@ -128,13 +129,9 @@ fun NowPlayingScreen(
     val shareUrl = ytShareUrl ?: scShareUrl
     var showLyrics by remember { mutableStateOf(false) }
 
-    BackHandler {
-        if (showLyrics) {
-            showLyrics = false
-        } else {
-            onClose()
-        }
-    }
+    // Without lyrics the gesture belongs to the window: it folds the player into the mini one.
+    BackHandler(showLyrics) { showLyrics = false }
+    val covers = rememberCoverCarouselState(song)
 
     var isDraggingSlider by remember { mutableStateOf(false) }
     var sliderDragValue by remember { mutableFloatStateOf(0f) }
@@ -175,8 +172,10 @@ fun NowPlayingScreen(
     val cachedDominant = remember(song.id, song.albumArtUri, artworkColors) {
         coverAccentCache.get(song.id) ?: artworkColors.firstOrNull()?.copy(alpha = 1.0f) ?: accentColor
     }
-    val effectiveAccentColor = if (useDynamicPlayerColors) ensureReadableAccent(cachedDominant) else accentColor
-    val playButtonContentColor = if (useDynamicPlayerColors) getContrastingContentColor(effectiveAccentColor) else MaterialTheme.colorScheme.onPrimary
+    val targetAccentColor = if (useDynamicPlayerColors) ensureReadableAccent(cachedDominant) else accentColor
+    val effectiveAccentColor by androidx.compose.animation.animateColorAsState(
+        targetAccentColor, tween(480), label = "playerAccent")
+    val playButtonContentColor = if (useDynamicPlayerColors) getContrastingContentColor(targetAccentColor) else MaterialTheme.colorScheme.onPrimary
 
     val playerChromeHaze = remember { HazeState() }
     val playerChromeBackdrop = androidx.compose.runtime.key(showLyrics) {
@@ -209,8 +208,7 @@ fun NowPlayingScreen(
                 .background(MaterialTheme.colorScheme.background)
         ) {
             if (blurredCover && android.os.Build.VERSION.SDK_INT >= 31) {
-                SongArtwork(song.coverColorSeed, Modifier.matchParentSize().blur(70.dp), song.albumArtUri,
-                    song.uri, cornerRadius = 0.dp, showCenterIcon = false)
+                FadingArtwork(song, Modifier.matchParentSize().blur(70.dp))
                 Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.background.copy(alpha = .48f)))
             }
 
@@ -263,6 +261,7 @@ fun NowPlayingScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .carouselBlur(covers)
                         .statusBarsPadding()
                         .navigationBarsPadding()
                         .padding(horizontal = 22.dp, vertical = 8.dp),
@@ -392,75 +391,21 @@ fun NowPlayingScreen(
 
                     Spacer(Modifier.height(6.dp))
 
-                    var coverDragX by remember { mutableFloatStateOf(0f) }
-                    val animatedCoverDragX by animateFloatAsState(
-                        targetValue = coverDragX,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium
-                        ),
-                        label = "nowPlayingCoverSwipe"
+                    CoverCarousel(
+                        state = covers,
+                        song = song,
+                        queue = queue,
+                        repeatMode = repeatMode,
+                        enabled = enableSwipe,
+                        scale = { coverScale },
+                        onNext = onNext,
+                        onPrevious = onSwipePrevious,
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                            showLyrics = true
+                        },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
                     )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .pointerInput(enableSwipe) {
-                                if (!enableSwipe) return@pointerInput
-                                var totalDrag = 0f
-                                detectHorizontalDragGestures(
-                                    onDragStart = { totalDrag = 0f },
-                                    onHorizontalDrag = { change, dragAmount ->
-                                        change.consume()
-                                        totalDrag += dragAmount
-                                        coverDragX = totalDrag
-                                    },
-                                    onDragCancel = {
-                                        coverDragX = 0f
-                                        totalDrag = 0f
-                                    },
-                                    onDragEnd = {
-                                        val threshold = 90f
-
-                                        if (totalDrag < -threshold) {
-                                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                            onNext()
-                                        } else if (totalDrag > threshold) {
-                                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                            onPrevious()
-                                        }
-                                        coverDragX = 0f
-                                        totalDrag = 0f
-                                    }
-                                )
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight(0.92f)
-                                .aspectRatio(1f)
-                                .graphicsLayer {
-                                    translationX = (animatedCoverDragX * 0.45f).coerceIn(-90f, 90f)
-                                    rotationZ = (animatedCoverDragX * 0.025f).coerceIn(-6f, 6f)
-                                }
-                                .scale(coverScale)
-                                .clip(RoundedCornerShape(30.dp))
-                                .clickable {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                    showLyrics = true
-                                }
-                        ) {
-                            SongArtwork(
-                                seed = song.coverColorSeed,
-                                albumArtUri = song.albumArtUri,
-                                songUri = song.uri,
-                                cornerRadius = 30.dp,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    }
 
                     Spacer(Modifier.height(6.dp))
 
@@ -472,8 +417,9 @@ fun NowPlayingScreen(
                             AnimatedContent(
                                 targetState = song,
                                 transitionSpec = {
-                                    (fadeIn(tween(240)) + slideInVertically { it / 3 })
-                                        .togetherWith(fadeOut(tween(180)) + slideOutVertically { -it / 3 })
+                                    val side = covers.direction
+                                    (fadeIn(tween(320, 90)) + slideInHorizontally(tween(380)) { it / 4 * side })
+                                        .togetherWith(fadeOut(tween(200)) + slideOutHorizontally(tween(300)) { -it / 4 * side })
                                 },
                                 label = "songTitleAnim"
                             ) { targetSong ->

@@ -194,7 +194,7 @@ private val RIM = listOf(10f to .10f, 5f to .22f, 2f to .8f)
 
 /** Back handling whose gesture drives the caller's own animation; it never plays one itself. */
 @Composable
-private fun GestureBack(enabled: Boolean, onProgress: suspend (Float) -> Unit, onCancel: suspend () -> Unit, onBack: () -> Unit) {
+internal fun GestureBack(enabled: Boolean, onProgress: suspend (Float) -> Unit, onCancel: suspend () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val predictive = remember(context) { predictiveBackPreference(context) }
     val commit by rememberUpdatedState(onBack)

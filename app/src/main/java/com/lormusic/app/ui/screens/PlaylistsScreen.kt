@@ -65,6 +65,12 @@ import com.lormusic.app.ui.components.ExpressiveHeaderBackground
 import com.lormusic.app.ui.components.IosBackChevron
 import com.lormusic.app.ui.components.SongArtwork
 import com.lormusic.app.ui.components.SongRow
+import com.lormusic.app.ui.components.AlbumAction
+import com.lormusic.app.ui.components.AlbumHero
+import com.lormusic.app.ui.components.AlbumMenu
+import com.lormusic.app.ui.components.AlbumTrackRow
+import com.lormusic.app.ui.components.albumTitleShown
+import androidx.compose.ui.graphics.graphicsLayer
 import com.lormusic.app.ui.components.appBackdropSource
 import com.lormusic.app.ui.components.expressiveColors
 import com.lormusic.app.ui.components.liquidGlassBubble
@@ -617,179 +623,109 @@ private fun PlaylistDetailContent(
     val strings = LocalStrings.current
     val view = LocalView.current
     val density = LocalDensity.current
-    var detailHeaderHeightDp by remember { mutableStateOf(96.dp) }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val titleShown by remember { derivedStateOf { albumTitleShown(list) } }
     var showAddTracksDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var pendingRemoval by remember(playlist.id) { mutableStateOf<Song?>(null) }
     var selectedSourceInfoSong by remember { mutableStateOf<Song?>(null) }
-    val firstSong = playlist.songs.firstOrNull()
+    val mixed = remember(playlist.songs) { playlist.songs.map { it.artist }.distinct().size > 1 }
     val isUnifiedPlaylist = playlist.isUnified || playlist.id == "sys_unified_favorites"
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(
+        LazyColumn(
+            state = list,
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier)
                 .then(if (isPage) Modifier.appBackdropSource() else Modifier)
-                .padding(top = detailHeaderHeightDp)
                 .then(
                     if (selectedSourceInfoSong != null && enableBlur && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                         Modifier.blur(24.dp)
                     } else {
                         Modifier
                     }
-                )
+                ),
+            contentPadding = PaddingValues(bottom = LocalBottomControlsHeight.current + 16.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SongArtwork(
-                    seed = playlist.coverColorSeed,
-                    albumArtUri = firstSong?.albumArtUri,
-                    songUri = firstSong?.uri,
-                    cornerRadius = 22.dp,
-                    modifier = Modifier.size(92.dp)
+            item(key = "hero") {
+                AlbumHero(
+                    playlist = playlist,
+                    list = list,
+                    shuffleOn = shuffleOn,
+                    moving = isPage && playlist.songs.isNotEmpty(),
+                    buttonGlass = { contentBubbleModifier(it) },
+                    onPlay = { onPlayAll(false) },
+                    onShuffle = { onPlayAll(true) }
                 )
-                Spacer(Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(playlist.name, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(4.dp))
+            }
+            if (playlist.songs.isEmpty()) item(key = "empty") {
+                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "${playlist.songs.size} ${strings.tracksCount}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                        text = when {
+                            playlist.id == com.lormusic.app.model.HIDDEN_TRACKS_PLAYLIST_ID -> strings.noTracksInHidden
+                            playlist.isSystem -> strings.emptyFavoritesHint
+                            else -> strings.emptyPlaylistHint
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     )
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(
+                    if (!playlist.isSystem) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(
                             modifier = Modifier
-                                .height(40.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .then(contentBubbleModifier(RoundedCornerShape(20.dp)))
-                                .clickable(enabled = playlist.songs.isNotEmpty(), onClick = { onPlayAll(false) })
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .then(contentBubbleModifier(RoundedCornerShape(22.dp)))
+                                .clickable { showAddTracksDialog = true }
                                 .padding(horizontal = 16.dp),
-                            contentAlignment = Alignment.Center
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Spacer(Modifier.width(4.dp))
-                                Text(strings.playAction, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .then(
-                                    if (shuffleOn) {
-                                        Modifier
-                                            .background(MaterialTheme.colorScheme.primary, CircleShape)
-                                            .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                                    } else {
-                                        contentBubbleModifier(CircleShape)
-                                    }
-                                )
-                                .clickable(enabled = playlist.songs.isNotEmpty(), onClick = { onPlayAll(true) }),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Filled.Shuffle,
-                                contentDescription = strings.shuffle,
-                                tint = if (shuffleOn) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
-                            )
+                            Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.addTracksButton, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
-
-            Spacer(Modifier.height(8.dp))
-
-            if (playlist.songs.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = when {
-                                playlist.id == com.lormusic.app.model.HIDDEN_TRACKS_PLAYLIST_ID -> strings.noTracksInHidden
-                                playlist.isSystem -> strings.emptyFavoritesHint
-                                else -> strings.emptyPlaylistHint
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
-                        if (!playlist.isSystem) {
-                            Spacer(Modifier.height(12.dp))
-                            Box(
-                                modifier = Modifier
-                                    .height(44.dp)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .then(contentBubbleModifier(RoundedCornerShape(22.dp)))
-                                    .clickable { showAddTracksDialog = true }
-                                    .padding(horizontal = 16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(strings.addTracksButton, fontWeight = FontWeight.Bold)
+            itemsIndexed(playlist.songs, key = { idx, s -> "${s.id}_$idx" }) { idx, song ->
+                val isFavorite = favoriteIds.contains(song.id)
+                AlbumTrackRow(
+                    number = idx + 1,
+                    song = song,
+                    showArtist = mixed,
+                    current = currentSong?.id == song.id,
+                    playing = isPlaying,
+                    actions = buildList {
+                        add(AlbumAction(
+                            if (isFavorite) strings.removeFromFavorites else strings.addToFavorites,
+                            if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder
+                        ) { onToggleFavorite(song) })
+                        if (playlist.id == com.lormusic.app.model.HIDDEN_TRACKS_PLAYLIST_ID) {
+                            add(AlbumAction(strings.unhideFromStream, Icons.Filled.Visibility) { onRestoreHiddenSong(song) })
+                        } else if (!playlist.isSystem) {
+                            add(AlbumAction(strings.removeFromPlaylist, Icons.Filled.RemoveCircleOutline, destructive = true) { pendingRemoval = song })
+                        }
+                    },
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        onPlaySongAt(idx)
+                    },
+                    badge = if (!isUnifiedPlaylist) null else {
+                        {
+                            TrackSourceBadgeBubble(
+                                song = song,
+                                bubbleModifier = { contentBubbleModifier(it) },
+                                onClick = {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    selectedSourceInfoSong = song
                                 }
-                            }
+                            )
                         }
                     }
-                }
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(start = 12.dp, end = 14.dp, top = 4.dp, bottom = LocalBottomControlsHeight.current + 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    itemsIndexed(playlist.songs, key = { idx, s -> "${s.id}_$idx" }) { idx, song ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                SongRow(
-                                    song = song,
-                                    isCurrentSong = currentSong?.id == song.id,
-                                    isPlaying = isPlaying,
-                                    isFavorite = favoriteIds.contains(song.id),
-                                    onClick = { onPlaySongAt(idx) },
-                                    onToggleFavorite = { onToggleFavorite(song) }
-                                )
-                            }
-                            if (isUnifiedPlaylist) {
-                                Spacer(Modifier.width(10.dp))
-                                TrackSourceBadgeBubble(
-                                    song = song,
-                                    bubbleModifier = { contentBubbleModifier(it) },
-                                    onClick = {
-                                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                        selectedSourceInfoSong = song
-                                    }
-                                )
-                                Spacer(Modifier.width(4.dp))
-                            }
-                            if (playlist.id == com.lormusic.app.model.HIDDEN_TRACKS_PLAYLIST_ID) {
-                                IconButton(onClick = { onRestoreHiddenSong(song) }) {
-                                    Icon(Icons.Filled.Visibility, contentDescription = strings.unhideFromStream)
-                                }
-                            } else if (!playlist.isSystem) {
-                                IconButton(onClick = { pendingRemoval = song }) {
-                                    Icon(
-                                        imageVector = Icons.Filled.RemoveCircleOutline,
-                                        contentDescription = strings.removeFromPlaylist,
-                                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                )
             }
         }
 
@@ -797,12 +733,9 @@ private fun PlaylistDetailContent(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .onGloballyPositioned { coords ->
-                    detailHeaderHeightDp = with(density) { coords.size.height.toDp() }
-                }
         ) {
             if (expressiveHeader) {
-                com.lormusic.app.ui.components.ExpressiveHeaderBackground(Modifier.matchParentSize())
+                ExpressiveHeaderBackground(Modifier.matchParentSize().graphicsLayer { alpha = titleShown })
             }
             Row(
                 modifier = Modifier
@@ -825,7 +758,7 @@ private fun PlaylistDetailContent(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        modifier = Modifier.weight(1f).basicMarquee(iterations = Int.MAX_VALUE),
+                        modifier = Modifier.weight(1f).graphicsLayer { alpha = titleShown }.basicMarquee(iterations = Int.MAX_VALUE),
                         color = colors.onSurface
                     )
                     if (!playlist.isSystem) {
@@ -862,8 +795,9 @@ private fun PlaylistDetailContent(
                     }
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Box(
+                    if (titleShown > .02f) Box(
                         modifier = Modifier
+                            .graphicsLayer { scaleX = .8f + .2f * titleShown; scaleY = scaleX; alpha = titleShown }
                             .widthIn(min = 64.dp)
                             .heightIn(min = 44.dp)
                             .animateContentSize()
@@ -884,33 +818,20 @@ private fun PlaylistDetailContent(
                     }
                     if (!playlist.isSystem) {
                         Spacer(Modifier.width(10.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .then(bubbleModifier(CircleShape))
-                                .clickable { showAddTracksDialog = true },
-                            contentAlignment = Alignment.Center
+                        Row(
+                            Modifier.size(103.dp, 44.7.dp).then(bubbleModifier(RoundedCornerShape(22.35.dp))),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = strings.addTracksButton,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .then(bubbleModifier(CircleShape))
-                                .clickable { showDeleteConfirmDialog = true },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.DeleteOutline,
-                                contentDescription = strings.deletePlaylist,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
+                            Box(
+                                Modifier.size(44.dp).clip(CircleShape).clickable { showAddTracksDialog = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.Add, strings.addTracksButton, tint = MaterialTheme.colorScheme.onSurface)
+                            }
+                            AlbumMenu(
+                                listOf(AlbumAction(strings.deletePlaylist, Icons.Filled.DeleteOutline, destructive = true) { showDeleteConfirmDialog = true }),
+                                Modifier.size(44.dp)
                             )
                         }
                     } else {

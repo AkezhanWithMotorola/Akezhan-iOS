@@ -1,5 +1,8 @@
 package com.lormusic.app.data
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -11,6 +14,22 @@ data class Box4(val left: Float, val top: Float, val right: Float, val bottom: F
 
 /** Shapes and distances behind the liquid transitions. */
 object LiquidGeometry {
+    /**
+     * Path of a cover between its places in the mini player and in the full one. It goes down ahead of the side
+     * movement, so on the way it draws an arc instead of a straight line.
+     */
+    fun flight(small: Rect, large: Rect, progress: Float): Rect {
+        val t = progress.coerceIn(0f, 1.05f)
+        fun mix(a: Float, b: Float, k: Float) = a + (b - a) * k
+        val side = mix(small.width, large.width, t)
+        val across = t + .22f * t * (1f - t)
+        return Rect(
+            Offset(
+                mix(small.center.x, large.center.x, across) - side / 2f,
+                mix(small.center.y, large.center.y, t) - side / 2f,
+            ), Size(side, side))
+    }
+
     fun smooth(from: Float, to: Float, x: Float): Float {
         val t = ((x - from) / (to - from)).coerceIn(0f, 1f)
         return t * t * (3f - 2f * t)

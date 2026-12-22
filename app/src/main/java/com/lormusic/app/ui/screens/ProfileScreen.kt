@@ -192,6 +192,7 @@ internal fun ProfileScreen(
     restoreSystemCategory: Boolean = false,
     onSystemCategoryRestored: () -> Unit = {},
     onOpenSystemDocument: (com.lormusic.app.ui.components.SystemDocument) -> Unit,
+    onOpenTour: () -> Unit = {},
     onBackToLibrary: () -> Unit = {}
 ) {
     val strings = LocalStrings.current
@@ -1105,6 +1106,9 @@ internal fun ProfileScreen(
                                 Entry("GitHub", Icons.Filled.Code, systemLabels.source, githubMark = true) { confirmGithub = true }
                                 SettingsDivider()
                                 Entry(systemLabels.license, Icons.Filled.Balance, "GNU General Public License v3.0") { onOpenSystemDocument(com.lormusic.app.ui.components.SystemDocument.LICENSE) }
+                                SettingsDivider()
+                                Entry(com.lormusic.app.beta190Text("Тур по новинкам", "Tour of what's new", "Тур новинками", "Tour der Neuheiten", "Przegląd nowości"),
+                                    Icons.Filled.PhoneIphone, com.lormusic.app.beta190Text("Показать ещё раз", "Show it again", "Показати ще раз", "Noch einmal zeigen", "Pokaż jeszcze raz")) { onOpenTour() }
                                 SettingsDivider()
                                 Entry(systemLabels.history, Icons.Filled.Description, systemLabels.whatsNew) { onOpenSystemDocument(com.lormusic.app.ui.components.SystemDocument.CHANGELOG) }
                             }

@@ -105,6 +105,7 @@ fun MiniPlayer(
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = if (glass) 8.dp else 0.dp, bottom = if (glass) 0.dp else 4.dp)
             .height(64.dp)
+            .miniPlayerBar()
             .graphicsLayer {
                 translationX = (animatedDragX * 0.35f).coerceIn(-48f, 48f)
             }
@@ -170,7 +171,7 @@ fun MiniPlayer(
                     cornerRadius = 14.dp,
                     showEqualizerOverlay = true,
                     isPlaying = isPlaying,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.size(44.dp).miniPlayerCover()
                 )
                 Spacer(Modifier.width(10.dp))
                 Crossfade(
