@@ -51,6 +51,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private val prefs = PreferencesRepository(application)
+    /** One at a time, in order, and not cancelled with the screen: the last seconds still have to reach the disk. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val statsScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val exoPlayer: ExoPlayer = SharedPlayerHolder.getOrCreate(application)
 
     private var rawAllSongs: List<Song> = emptyList()
@@ -344,9 +347,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (scannedLocal.size >= 1000) achievements.award(11)
             localSongsCount.value = scannedLocal.size
-            val comparator = AlphaNumericComparator()
-            val combinedRaw = scannedLocal.sortedWith { a, b ->
-                comparator.compare(a.title, b.title)
+            val combinedRaw = withContext(Dispatchers.Default) {
+                val comparator = AlphaNumericComparator()
+                scannedLocal.sortedWith { a, b -> comparator.compare(a.title, b.title) }
             }
             rawAllSongs = combinedRaw
             val overrides = tagOverrides.value
@@ -369,7 +372,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (!existingCookie.isNullOrBlank() && YouTubeMusicRepository.hasValidAuthCookie(existingCookie)) {
                 syncGoogleLibrary()
             } else {
-                val cmCookie = runCatching {
+                // Loading WebView blocks the main thread; without its folder there are no cookies to find.
+                val cmCookie = if (!java.io.File(context.applicationInfo.dataDir, "app_webview").exists()) null else runCatching {
                     val cm = android.webkit.CookieManager.getInstance()
                     com.lormusic.app.data.mergeYouTubeSessionCookies(
                         cm.getCookie("https://music.youtube.com"), cm.getCookie("https://www.youtube.com"), cm.getCookie("https://youtube.com"))
@@ -421,10 +425,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     counter++
                     if (counter >= 10) {
                         counter = 0
-                        prefs.addListeningTimeMs(1000L)
-                        totalListeningTimeMs.value = prefs.getTotalListeningTimeMs()
+                        unsavedListeningMs += 1000L
+                        if (unsavedListeningMs >= 30_000L) saveListeningTime()
                     }
-                }
+                } else if (unsavedListeningMs > 0L) saveListeningTime()
             }
         }
     }
@@ -443,10 +447,29 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             .take(22)
     }
 
+    private var unsavedListeningMs = 0L
+
+    /** Every save rewrites the whole settings file, so listening time is saved twice a minute and on pause. */
+    private fun saveListeningTime() {
+        val add = unsavedListeningMs
+        unsavedListeningMs = 0L
+        statsScope.launch {
+            prefs.addListeningTimeMs(add)
+            val total = prefs.getTotalListeningTimeMs()
+            withContext(Dispatchers.Main) { totalListeningTimeMs.value = total }
+        }
+    }
+
     fun recordSongPlay(song: Song) {
-        prefs.recordSongPlay(song.id, song.title, song.artist, song.album)
-        topPlayedSong.value = prefs.getTopPlayedSong()
-        topAlbum.value = prefs.getTopAlbum()
+        statsScope.launch {
+            prefs.recordSongPlay(song.id, song.title, song.artist, song.album)
+            val top = prefs.getTopPlayedSong()
+            val album = prefs.getTopAlbum()
+            withContext(Dispatchers.Main) {
+                topPlayedSong.value = top
+                topAlbum.value = album
+            }
+        }
     }
 
     private fun recordRecentlyPlayed(song: Song) {
@@ -978,9 +1001,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (scannedLocal.size >= 1000) achievements.award(11)
             localSongsCount.value = scannedLocal.size
-            val comparator = AlphaNumericComparator()
-            val combinedRaw = (scannedLocal + readyDemos).sortedWith { a, b ->
-                comparator.compare(a.title, b.title)
+            val combinedRaw = withContext(Dispatchers.Default) {
+                val comparator = AlphaNumericComparator()
+                (scannedLocal + readyDemos).sortedWith { a, b -> comparator.compare(a.title, b.title) }
             }
             rawAllSongs = combinedRaw
             applyTagOverridesToState(tagOverrides.value)
@@ -1873,6 +1896,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun startPlaybackServiceIfNeeded() {
+        if (PlaybackService.started) return
         try {
             val app = getApplication<Application>()
             val intent = Intent(app, PlaybackService::class.java)
@@ -2276,6 +2300,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        if (unsavedListeningMs > 0L) saveListeningTime()
         exoPlayer.removeListener(playerListener)
         super.onCleared()
     }

@@ -190,55 +190,52 @@ fun LibraryScreen(
         }
     }
 
+    // Sorted apart from the filters: a like or a typed letter must not sort the whole library again.
+    // All sorts are stable, so filtering afterwards gives the same order.
+    val recent = selectedFilter == LibraryFilter.RECENT
+    val sortedPool = remember(baseSongsPool, selectedSort, recent) {
+        val alphaComparator = AlphaNumericComparator()
+        val pool = if (recent) baseSongsPool.sortedByDescending { it.dateAddedSec } else baseSongsPool
+        when (selectedSort) {
+            SortOption.TITLE_ASC -> if (recent) pool else pool.sortedWith { a, b -> alphaComparator.compare(a.title, b.title) }
+            SortOption.TITLE_DESC -> pool.sortedWith { a, b -> alphaComparator.compare(b.title, a.title) }
+            SortOption.DATE_DESC -> pool.sortedByDescending { it.dateAddedSec }
+            SortOption.ARTIST -> pool.sortedWith { a, b -> alphaComparator.compare(a.artist, b.artist) }
+            SortOption.DURATION -> pool.sortedByDescending { it.durationMs }
+        }
+    }
     val filteredSongs = remember(
-        baseSongsPool,
-        favoriteIds,
+        sortedPool,
+        if (selectedFilter == LibraryFilter.FAVORITES) favoriteIds else null,
         hiddenSongIds,
         selectedFilter,
-        selectedSort,
         selectedFolder,
         searchQuery
     ) {
-        val alphaComparator = AlphaNumericComparator()
-        val unhiddenPool = baseSongsPool.filter { !hiddenSongIds.contains(it.id) }
-        val hiddenPool = baseSongsPool.filter { hiddenSongIds.contains(it.id) }
-
+        val hidden = { song: Song -> hiddenSongIds.contains(song.id) }
         val base = when (selectedFilter) {
-            LibraryFilter.ALL -> unhiddenPool
-            LibraryFilter.FAVORITES -> unhiddenPool.filter { favoriteIds.contains(it.id) }
-            LibraryFilter.RECENT -> unhiddenPool.sortedByDescending { it.dateAddedSec }
+            LibraryFilter.ALL, LibraryFilter.RECENT -> sortedPool.filterNot(hidden)
+            LibraryFilter.FAVORITES -> sortedPool.filter { !hidden(it) && favoriteIds.contains(it.id) }
             LibraryFilter.FOLDERS -> {
-                val targetFolder = selectedFolder ?: availableFolders.firstOrNull()
-                when (targetFolder) {
-                    null -> unhiddenPool
-                    HIDDEN_FOLDER_NAME -> hiddenPool
-                    else -> unhiddenPool.filter { it.folderName == targetFolder }
+                when (val targetFolder = selectedFolder ?: availableFolders.firstOrNull()) {
+                    null -> sortedPool.filterNot(hidden)
+                    HIDDEN_FOLDER_NAME -> sortedPool.filter(hidden)
+                    else -> sortedPool.filter { !hidden(it) && it.folderName == targetFolder }
                 }
             }
-            LibraryFilter.LOCAL -> unhiddenPool.filter { it.isLocal }
-            LibraryFilter.DEMO -> unhiddenPool.filter { !it.isLocal }
-            LibraryFilter.HIDDEN -> hiddenPool
+            LibraryFilter.LOCAL -> sortedPool.filter { !hidden(it) && it.isLocal }
+            LibraryFilter.DEMO -> sortedPool.filter { !hidden(it) && !it.isLocal }
+            LibraryFilter.HIDDEN -> sortedPool.filter(hidden)
         }
-        val searched = if (searchQuery.isBlank()) {
+        if (searchQuery.isBlank()) {
             base
         } else {
-            val q = searchQuery.trim().lowercase()
+            val q = searchQuery.trim()
             base.filter {
-                it.title.lowercase().contains(q) ||
-                    it.artist.lowercase().contains(q) ||
-                    it.album.lowercase().contains(q) ||
-                    it.folderName.lowercase().contains(q)
-            }
-        }
-        if (selectedFilter == LibraryFilter.RECENT && selectedSort == SortOption.TITLE_ASC) {
-            searched
-        } else {
-            when (selectedSort) {
-                SortOption.TITLE_ASC -> searched.sortedWith { a, b -> alphaComparator.compare(a.title, b.title) }
-                SortOption.TITLE_DESC -> searched.sortedWith { a, b -> alphaComparator.compare(b.title, a.title) }
-                SortOption.DATE_DESC -> searched.sortedByDescending { it.dateAddedSec }
-                SortOption.ARTIST -> searched.sortedWith { a, b -> alphaComparator.compare(a.artist, b.artist) }
-                SortOption.DURATION -> searched.sortedByDescending { it.durationMs }
+                it.title.contains(q, ignoreCase = true) ||
+                    it.artist.contains(q, ignoreCase = true) ||
+                    it.album.contains(q, ignoreCase = true) ||
+                    it.folderName.contains(q, ignoreCase = true)
             }
         }
     }

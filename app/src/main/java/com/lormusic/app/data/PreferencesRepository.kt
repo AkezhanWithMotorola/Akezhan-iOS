@@ -882,6 +882,7 @@ class PreferencesRepository(context: Context) {
         prefs.edit().putBoolean(KEY_HAS_SEEN_BACKUP_NOTICE_1631, seen).apply()
     }
 
+    /** Parses the whole history and waits for the disk: call it off the main thread. */
     fun recordSongPlay(songId: String, title: String, artist: String, album: String) {
         try {
             val countsJson = prefs.getString(KEY_SONG_PLAY_COUNTS, "{}") ?: "{}"
@@ -905,18 +906,25 @@ class PreferencesRepository(context: Context) {
                 .putString(KEY_SONG_PLAY_COUNTS, countsObj.toString())
                 .putString(KEY_SONG_META_MAP, titlesObj.toString())
                 .putString(KEY_ALBUM_PLAY_COUNTS, albumsObj.toString())
-                .apply()
+                .commit()
         } catch (_: Exception) {}
     }
 
+    /** Waits for the disk: call it off the main thread. An apply() would make the main thread wait when the app closes. */
     fun addListeningTimeMs(ms: Long) {
         if (ms <= 0) return
         val current = getTotalListeningTimeMs()
-        prefs.edit().putLong(KEY_TOTAL_LISTENING_MS, current + ms.coerceAtMost(Long.MAX_VALUE - current)).apply()
+        prefs.edit().putLong(KEY_TOTAL_LISTENING_MS, current + ms.coerceAtMost(Long.MAX_VALUE - current)).commit()
     }
 
     fun getTotalListeningTimeMs(): Long {
-        val stored = prefs.all[KEY_TOTAL_LISTENING_MS] ?: return 0L
+        // Not prefs.all: that copies every stored value.
+        val stored: Any = try {
+            if (!prefs.contains(KEY_TOTAL_LISTENING_MS)) return 0L
+            prefs.getLong(KEY_TOTAL_LISTENING_MS, 0L)
+        } catch (_: ClassCastException) {
+            prefs.all[KEY_TOTAL_LISTENING_MS] ?: return 0L
+        }
         val value = when (stored) {
             is Long -> stored
             is Int -> stored.toLong()

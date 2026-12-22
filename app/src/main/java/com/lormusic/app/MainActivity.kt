@@ -227,7 +227,12 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
     val savedYtSongs by playerViewModel.savedYtSongs
     val googleAccount by playerViewModel.googleAccount
 
-    val playlists = playerViewModel.getAllPlaylistsWithFavorites()
+    // Derived: they go through the whole library, so they are built again only when it changes.
+    val playlists by remember(playerViewModel) { derivedStateOf { playerViewModel.getAllPlaylistsWithFavorites() } }
+    val playlistsWithHidden by remember(playerViewModel) { derivedStateOf { playlists + listOfNotNull(playerViewModel.hiddenTracksPlaylist()) } }
+    val visibleSongs by remember(playerViewModel) {
+        derivedStateOf { playerViewModel.allSongs.value.filter { it.id !in playerViewModel.hiddenSongIds.value } }
+    }
 
     var lastBackPressTime by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
 
@@ -468,10 +473,11 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                 val currentArtist = selectedArtist
                                 if (currentArtist != null) {
                                     val artistData = playerViewModel.currentArtistProfileData.value
-                                    val artistSongs = playerViewModel.getArtistSongs(currentArtist)
-                                    val topTracks = playerViewModel.getArtistTopTracks(currentArtist)
-                                    val albums = playerViewModel.getArtistAlbums(currentArtist)
-                                    val singles = playerViewModel.getArtistSingles(currentArtist)
+                                    // This block runs ten times a second for the progress of the mini player.
+                                    val artistSongs by remember(currentArtist) { derivedStateOf { playerViewModel.getArtistSongs(currentArtist) } }
+                                    val topTracks by remember(currentArtist) { derivedStateOf { playerViewModel.getArtistTopTracks(currentArtist) } }
+                                    val albums by remember(currentArtist) { derivedStateOf { playerViewModel.getArtistAlbums(currentArtist) } }
+                                    val singles by remember(currentArtist) { derivedStateOf { playerViewModel.getArtistSingles(currentArtist) } }
 
                                     val effectiveDur = (if (durationMs > 0) durationMs else currentSong?.durationMs ?: 1L).coerceAtLeast(1L)
                                     val playerProgress = (positionMs.toFloat() / effectiveDur.toFloat()).coerceIn(0f, 1f)
@@ -569,9 +575,9 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                         LorTab.PLAYLISTS -> PlaylistsScreen(
                                             onBackdropPage = { playlistBackdropKey = it },
                                             expressiveHeader = playerViewModel.expressiveHeader.value,
-                                            playlists = playlists + listOfNotNull(playerViewModel.hiddenTracksPlaylist()),
+                                            playlists = playlistsWithHidden,
                                             onRestoreHiddenSong = { pendingTrackVisibility = it to false },
-                                            allSongs = allSongs.filter { !hiddenSongIds.contains(it.id) },
+                                            allSongs = visibleSongs,
                                             currentSong = currentSong,
                                             isPlaying = isPlaying,
                                             shuffleOn = shuffleOn,

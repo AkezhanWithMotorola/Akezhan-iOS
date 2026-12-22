@@ -23,6 +23,13 @@ import com.lormusic.app.data.YouTubeMusicRepository
 
 class PlaybackService : MediaSessionService() {
 
+    companion object {
+        /** Starting it again is not free: Android then makes the main thread wait for unsaved preferences. */
+        @Volatile
+        internal var started = false
+            private set
+    }
+
     private var mediaSession: MediaSession? = null
     private var autoMix: AutoMixEngine? = null
 
@@ -53,12 +60,14 @@ class PlaybackService : MediaSessionService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        started = true
         return START_STICKY
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaSession?.player
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0 || player.playbackState == Player.STATE_ENDED) {
+            started = false
             stopSelf()
         }
     }
@@ -68,6 +77,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        started = false
         autoMix?.close()
         autoMix = null
         mediaSession?.let {

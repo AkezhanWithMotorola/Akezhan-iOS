@@ -94,8 +94,17 @@ fun rememberSmoothFlingBehavior(): FlingBehavior {
     }
 }
 
+private fun cacheKilobytes() = (Runtime.getRuntime().maxMemory() / 1024 / 4).coerceIn(24L * 1024, 72L * 1024).toInt()
+
+/** A fast scroll asks for dozens of covers at once. Decoding them all together starves the frame of CPU and memory. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+private val artworkDispatcher = Dispatchers.IO.limitedParallelism(4)
+
 object ArtworkCache {
-    private val bitmapCache = LruCache<String, ImageBitmap>(260)
+    // Limited by memory, not by count: 260 covers of 420 px took up to 180 MB.
+    private val bitmapCache = object : LruCache<String, ImageBitmap>(cacheKilobytes()) {
+        override fun sizeOf(key: String, value: ImageBitmap) = (value.width * value.height / 256).coerceAtLeast(1)
+    }
     private val noCoverKeys: MutableSet<String> = Collections.synchronizedSet(HashSet())
 
     fun getBitmap(key: String): ImageBitmap? = bitmapCache.get(key)
@@ -129,6 +138,22 @@ private fun scaleDownBitmapIfNeeded(source: Bitmap, maxDimPx: Int): Bitmap {
     }.getOrDefault(source)
 }
 
+/** How much smaller a picture can be decoded and still be at least [maxDimPx] on its longest side. A power of two. */
+internal fun decodeSample(width: Int, height: Int, maxDimPx: Int): Int {
+    var sample = 1
+    while (max(width, height) / (sample * 2) >= maxDimPx) sample *= 2
+    return sample
+}
+
+/** Decodes near the needed size: a 3000 px cover would take 36 MB for a 420 px thumbnail. */
+private fun decodeSampled(maxDimPx: Int, decode: (BitmapFactory.Options) -> Bitmap?): Bitmap? {
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    decode(options)
+    options.inSampleSize = decodeSample(options.outWidth, options.outHeight, maxDimPx)
+    options.inJustDecodeBounds = false
+    return decode(options)
+}
+
 private fun downloadRemoteBitmap(urlStr: String): Bitmap? {
     return runCatching {
         val normalized = if (urlStr.startsWith("//")) "https:$urlStr" else urlStr
@@ -157,7 +182,7 @@ suspend fun loadSongBitmap(
     albumArtUri: String?,
     songUri: String?,
     maxDimPx: Int = LIST_ARTWORK
-): ImageBitmap? = withContext(Dispatchers.IO) {
+): ImageBitmap? = withContext(artworkDispatcher) {
     if (maxDimPx == LIST_ARTWORK) ArtworkCache.getBitmap(cacheKey)?.let { return@withContext it }
     val isRemote = (!albumArtUri.isNullOrBlank() && (albumArtUri.startsWith("http") || albumArtUri.startsWith("//"))) ||
         (!songUri.isNullOrBlank() && (songUri.startsWith("yt://") || songUri.startsWith("http")))
@@ -188,9 +213,9 @@ suspend fun loadSongBitmap(
                 }
                 normalizedArtUri.startsWith("file://") -> {
                     val path = Uri.parse(normalizedArtUri).path ?: normalizedArtUri.removePrefix("file://")
-                    BitmapFactory.decodeFile(path)
+                    decodeSampled(maxDimPx) { BitmapFactory.decodeFile(path, it) }
                 }
-                else -> BitmapFactory.decodeFile(File(normalizedArtUri).absolutePath)
+                else -> decodeSampled(maxDimPx) { BitmapFactory.decodeFile(File(normalizedArtUri).absolutePath, it) }
             }
         }.getOrNull()
     }
@@ -209,7 +234,7 @@ suspend fun loadSongBitmap(
             try {
                 retriever.setDataSource(context, Uri.parse(songUri))
                 retriever.embeddedPicture?.let { bytes ->
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    decodeSampled(maxDimPx) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }
                 }
             } finally {
                 runCatching { retriever.release() }
@@ -219,8 +244,8 @@ suspend fun loadSongBitmap(
 
     if (rawBitmap == null && !normalizedArtUri.isNullOrBlank() && normalizedArtUri.startsWith("content://")) {
         rawBitmap = runCatching {
-            context.contentResolver.openInputStream(Uri.parse(normalizedArtUri))?.use { stream ->
-                BitmapFactory.decodeStream(stream)
+            decodeSampled(maxDimPx) { options ->
+                context.contentResolver.openInputStream(Uri.parse(normalizedArtUri))?.use { BitmapFactory.decodeStream(it, null, options) }
             }
         }.getOrNull()
     }
