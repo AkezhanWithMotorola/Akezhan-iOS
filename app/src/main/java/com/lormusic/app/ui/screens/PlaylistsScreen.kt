@@ -473,34 +473,12 @@ fun PlaylistsScreen(
     }
 
     if (showUnifiedInfoDialog) {
-        AlertDialog(
-            onDismissRequest = { showUnifiedInfoDialog = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Filled.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(36.dp)
-                )
-            },
-            title = {
-                Text(
-                    text = strings.unifiedPlaylistInfoTitle,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = strings.unifiedPlaylistInfoDesc,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showUnifiedInfoDialog = false }) {
-                    Text(strings.understood)
-                }
-            }
+        com.lormusic.app.ui.components.IosAlertDialog(
+            title = strings.unifiedPlaylistInfoTitle,
+            message = strings.unifiedPlaylistInfoDesc,
+            confirmLabel = strings.understood,
+            onConfirm = { showUnifiedInfoDialog = false },
+            onDismiss = { showUnifiedInfoDialog = false },
         )
     }
 }
@@ -945,43 +923,32 @@ private fun PlaylistDetailContent(
     }
 
     pendingRemoval?.let { track ->
-        AlertDialog(
-            onDismissRequest = { pendingRemoval = null },
-            title = { Text(strings.betaText("removePlaylistTrackTitle")) },
-            text = { Text(strings.betaText("removePlaylistTrackDesc").format(track.title, playlist.name)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingRemoval = null
-                    onRemoveSong(track.id)
-                }) { Text(strings.removeFromPlaylist) }
+        com.lormusic.app.ui.components.IosAlertDialog(
+            title = strings.betaText("removePlaylistTrackTitle"),
+            message = strings.betaText("removePlaylistTrackDesc").format(track.title, playlist.name),
+            confirmLabel = strings.removeFromPlaylist,
+            cancelLabel = strings.cancel,
+            destructive = true,
+            onConfirm = {
+                pendingRemoval = null
+                onRemoveSong(track.id)
             },
-            dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text(strings.cancel) } }
+            onDismiss = { pendingRemoval = null },
         )
     }
 
     if (showDeleteConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirmDialog = false },
-            title = { Text(strings.deletePlaylistConfirmTitle) },
-            text = {
-                Text(strings.deletePlaylistConfirmMessage.format(playlist.name))
+        com.lormusic.app.ui.components.IosAlertDialog(
+            title = strings.deletePlaylistConfirmTitle,
+            message = strings.deletePlaylistConfirmMessage.format(playlist.name),
+            confirmLabel = strings.deletePlaylist,
+            cancelLabel = strings.cancel,
+            destructive = true,
+            onConfirm = {
+                showDeleteConfirmDialog = false
+                onDeletePlaylist()
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteConfirmDialog = false
-                        onDeletePlaylist()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text(strings.deletePlaylist)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text(strings.cancel)
-                }
-            }
+            onDismiss = { showDeleteConfirmDialog = false },
         )
     }
 

@@ -1196,26 +1196,18 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
             } else {
                 currentStrings
             }
-            AlertDialog(
-                onDismissRequest = { pendingTrackVisibility = null },
-                title = { Text(strings.betaText(if (hide) "hideTrackTitle" else "restoreTrackTitle")) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(song.title, style = MaterialTheme.typography.titleSmall)
-                        Text(if (hide) strings.hideSubtitle else strings.unhideSubtitle)
-                    }
+            com.lormusic.app.ui.components.IosAlertDialog(
+                title = strings.betaText(if (hide) "hideTrackTitle" else "restoreTrackTitle"),
+                message = song.title + "\n" + if (hide) strings.hideSubtitle else strings.unhideSubtitle,
+                confirmLabel = strings.betaText(if (hide) "hide" else "restoreTrackAction"),
+                cancelLabel = strings.cancel,
+                destructive = hide,
+                inScene = !showNowPlaying,
+                onConfirm = {
+                    pendingTrackVisibility = null
+                    playerViewModel.setSongHidden(song, hide)
                 },
-                confirmButton = {
-                    TextButton(onClick = {
-                        pendingTrackVisibility = null
-                        playerViewModel.setSongHidden(song, hide)
-                    }) {
-                        Text(strings.betaText(if (hide) "hide" else "restoreTrackAction"))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pendingTrackVisibility = null }) { Text(strings.cancel) }
-                },
+                onDismiss = { pendingTrackVisibility = null },
             )
         }
 
@@ -1258,70 +1250,27 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
 
         if (playerViewModel.showAutoTagFixPrompt.value && playerViewModel.autoTagFixDetectedSongs.value.isNotEmpty()) {
             val brokenCount = playerViewModel.autoTagFixDetectedSongs.value.size
-            AlertDialog(
-                onDismissRequest = { playerViewModel.dismissAutoTagFixPrompt() },
-                icon = {
-                    Icon(
-                        imageVector = Icons.Filled.ElectricBolt,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(32.dp)
-                    )
+            com.lormusic.app.ui.components.IosAlertDialog(
+                title = currentStrings.autoTagFixPromptTitle,
+                message = currentStrings.autoTagFixPromptMessage.format(brokenCount),
+                confirmLabel = currentStrings.fixNow,
+                cancelLabel = currentStrings.remindLaterBtn,
+                onConfirm = {
+                    playerViewModel.dismissAutoTagFixPrompt()
+                    showTagFixSheet = true
                 },
-                title = {
-                    Text(
-                        text = currentStrings.autoTagFixPromptTitle,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                text = {
-                    Text(
-                        text = currentStrings.autoTagFixPromptMessage.format(brokenCount)
-                    )
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            playerViewModel.dismissAutoTagFixPrompt()
-                            showTagFixSheet = true
-                        },
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text(currentStrings.fixNow)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { playerViewModel.dismissAutoTagFixPrompt() }) {
-                        Text(currentStrings.remindLaterBtn)
-                    }
-                }
+                onDismiss = { playerViewModel.dismissAutoTagFixPrompt() },
             )
         }
 
         val showClassicRemovedNotice by playerViewModel.showClassicRemovedNotice
         if (showClassicRemovedNotice) {
-            AlertDialog(
-                onDismissRequest = { playerViewModel.dismissClassicRemovedNotice() },
-                title = {
-                    Text(
-                        text = currentStrings.classicRemovedTitle,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                text = {
-                    Text(
-                        text = currentStrings.classicRemovedMessage,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                },
-                confirmButton = {
-                    Button(
-                        onClick = { playerViewModel.dismissClassicRemovedNotice() },
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text(currentStrings.classicRemovedConfirm)
-                    }
-                }
+            com.lormusic.app.ui.components.IosAlertDialog(
+                title = currentStrings.classicRemovedTitle,
+                message = currentStrings.classicRemovedMessage,
+                confirmLabel = currentStrings.classicRemovedConfirm,
+                onConfirm = { playerViewModel.dismissClassicRemovedNotice() },
+                onDismiss = { playerViewModel.dismissClassicRemovedNotice() },
             )
         }
 

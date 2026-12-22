@@ -9,15 +9,16 @@ import org.junit.Test
 
 class DockSnowAndTintTest {
     @Test
-    fun looksGetDenserAndUnknownValuesFallBack() {
+    fun glassGetsDenserAlongTheSliderAndStaysInRange() {
         for (dock in listOf(false, true)) for (light in listOf(false, true)) for (strength in listOf(0f, .15f, 1f)) {
-            val alphas = GlassTint.entries.map { it.body(dock).surfaceAlpha(light, strength) }
+            val alphas = (0..100).map { GlassTint.of(it).body(dock).surfaceAlpha(light, strength) }
             assertEquals(alphas.sorted().distinct(), alphas)
             assertTrue(alphas.all { it in 0f..1f })
         }
-        GlassTint.entries.forEach { assertEquals(it, GlassTint.fromCode(it.code)) }
-        assertEquals(GlassTint.DEFAULT, GlassTint.fromCode(null))
-        assertEquals(GlassTint.DEFAULT, GlassTint.fromCode("future"))
+        assertEquals(GlassTint.of(0), GlassTint.of(-5))
+        assertEquals(GlassTint.of(100), GlassTint.of(500))
+        assertEquals(GlassTint.DEFAULT, GlassTint.of(GlassTint.DEFAULT_LEVEL))
+        assertEquals(.28f, GlassTint.DEFAULT.dock.surfaceAlpha(light = false, strength = 0f), .001f)
     }
 
     private fun simulation() = SnowSimulation().apply {
@@ -63,7 +64,7 @@ class DockSnowAndTintTest {
 
     @Test
     fun settingsAreTranslated() {
-        val keys = listOf("glassTint", "glassTintClear", "glassTintDefault", "glassTintTinted", "dockSnow", "dockSnowDesc")
+        val keys = listOf("glassLook", "glassLookDesc", "glassLookSample", "dockSnow", "dockSnowDesc")
         for (strings in listOf(StringsRu, StringsEn, StringsUk, StringsPl, StringsDe))
             keys.forEach { assertTrue(strings.betaText(it).isNotBlank()) }
     }

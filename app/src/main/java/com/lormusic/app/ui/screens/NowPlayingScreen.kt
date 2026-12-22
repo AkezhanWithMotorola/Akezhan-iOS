@@ -1061,46 +1061,32 @@ private fun AddToPlaylistOrFavoritesSheet(
     }
 
     if (showCreateDialog) {
-        AlertDialog(
-            onDismissRequest = {
+        com.lormusic.app.ui.components.IosPromptDialog(
+            title = strings.newPlaylistDialogTitle,
+            confirmLabel = strings.save,
+            cancelLabel = strings.cancel,
+            inScene = false, // The glass samples the page, which this player covers.
+            onConfirm = {
+                val name = newPlaylistName.trim()
+                if (name.isNotBlank()) {
+                    onCreatePlaylist(name)
+                }
                 showCreateDialog = false
                 newPlaylistName = ""
             },
-            title = { Text(strings.newPlaylistDialogTitle) },
-            text = {
-                OutlinedTextField(
-                    value = newPlaylistName,
-                    onValueChange = { newPlaylistName = it },
-                    label = { Text(strings.playlistNameLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            onDismiss = {
+                showCreateDialog = false
+                newPlaylistName = ""
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val name = newPlaylistName.trim()
-                        if (name.isNotBlank()) {
-                            onCreatePlaylist(name)
-                        }
-                        showCreateDialog = false
-                        newPlaylistName = ""
-                    }
-                ) {
-                    Text(strings.save)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showCreateDialog = false
-                        newPlaylistName = ""
-                    }
-                ) {
-                    Text(strings.cancel)
-                }
-            }
-        )
+        ) {
+            OutlinedTextField(
+                value = newPlaylistName,
+                onValueChange = { newPlaylistName = it },
+                label = { Text(strings.playlistNameLabel) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 

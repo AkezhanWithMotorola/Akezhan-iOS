@@ -122,16 +122,18 @@ fun BackupDialogs(onExport: () -> String, onImport: (String) -> Boolean, onDismi
         dismissButton = { if (textMode) TextButton(onClick = { textMode = false }, enabled = !busy) { Text(strings.betaText("back")) } }
     )
     validated?.let { payload ->
-        AlertDialog(onDismissRequest = { validated = null }, shape = RoundedCornerShape(28.dp),
-            title = { Text(strings.betaText("restoreQuestion")) },
-            text = { Text(summary + "\n\n" + strings.betaText("restoreWarning")) },
-            confirmButton = {
-                TextButton(onClick = {
-                    // The ViewModel refreshes Compose state, so apply on the main thread.
-                    val ok = onImport(payload)
-                    validated = null
-                    message = if (ok) strings.betaText("restored") else strings.betaText("restoreFailed")
-                }) { Text(strings.betaText("restore")) }
-            }, dismissButton = { TextButton(onClick = { validated = null }) { Text(strings.betaText("cancel")) } })
+        com.lormusic.app.ui.components.IosAlertDialog(
+            title = strings.betaText("restoreQuestion"),
+            message = summary + "\n\n" + strings.betaText("restoreWarning"),
+            confirmLabel = strings.betaText("restore"),
+            cancelLabel = strings.betaText("cancel"),
+            onConfirm = {
+                // The ViewModel refreshes Compose state, so apply on the main thread.
+                val ok = onImport(payload)
+                validated = null
+                message = if (ok) strings.betaText("restored") else strings.betaText("restoreFailed")
+            },
+            onDismiss = { validated = null },
+        )
     }
 }

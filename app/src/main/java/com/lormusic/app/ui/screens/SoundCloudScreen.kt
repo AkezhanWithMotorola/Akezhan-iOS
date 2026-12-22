@@ -1313,50 +1313,40 @@ private fun ScLibrariesTab(
     }
 
     if (showCreateDialog) {
-        AlertDialog(
-            onDismissRequest = { showCreateDialog = false },
-            title = { Text(strings.newPlaylistDialogTitle, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = newPlaylistName,
-                        onValueChange = { newPlaylistName = it },
-                        label = { Text(strings.playlistNameLabel) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Checkbox(
-                            checked = isUnifiedToggle,
-                            onCheckedChange = { isUnifiedToggle = it }
-                        )
-                        Text(strings.unifiedPlaylist)
-                    }
+        com.lormusic.app.ui.components.IosPromptDialog(
+            title = strings.newPlaylistDialogTitle,
+            confirmLabel = strings.create,
+            cancelLabel = strings.cancel,
+            confirmEnabled = newPlaylistName.isNotBlank(),
+            onConfirm = {
+                if (newPlaylistName.isNotBlank()) {
+                    onCreatePlaylist(newPlaylistName.trim(), isUnifiedToggle)
+                    showCreateDialog = false
                 }
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (newPlaylistName.isNotBlank()) {
-                            onCreatePlaylist(newPlaylistName.trim(), isUnifiedToggle)
-                            showCreateDialog = false
-                        }
-                    },
-                    shape = RoundedCornerShape(14.dp)
+            onDismiss = { showCreateDialog = false },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = newPlaylistName,
+                    onValueChange = { newPlaylistName = it },
+                    label = { Text(strings.playlistNameLabel) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(strings.create)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCreateDialog = false }) {
-                    Text(strings.cancel)
+                    Checkbox(
+                        checked = isUnifiedToggle,
+                        onCheckedChange = { isUnifiedToggle = it }
+                    )
+                    Text(strings.unifiedPlaylist)
                 }
             }
-        )
+        }
     }
 }
 
@@ -2019,30 +2009,18 @@ private fun ScUserProfileSheet(
     }
 
     if (showLogoutConfirm) {
-        AlertDialog(
-            onDismissRequest = { showLogoutConfirm = false },
-            title = { Text(strings.scSignOutConfirmTitle, fontWeight = FontWeight.Bold) },
-            text = { Text(strings.scSignOutConfirmDesc) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showLogoutConfirm = false
-                        onDismiss()
-                        onSignOut()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
-                ) {
-                    Text(strings.signOut)
-                }
+        com.lormusic.app.ui.components.IosAlertDialog(
+            title = strings.scSignOutConfirmTitle,
+            message = strings.scSignOutConfirmDesc,
+            confirmLabel = strings.signOut,
+            cancelLabel = strings.cancel,
+            destructive = true,
+            onConfirm = {
+                showLogoutConfirm = false
+                onDismiss()
+                onSignOut()
             },
-            dismissButton = {
-                TextButton(onClick = { showLogoutConfirm = false }) {
-                    Text(strings.cancel)
-                }
-            }
+            onDismiss = { showLogoutConfirm = false },
         )
     }
 }

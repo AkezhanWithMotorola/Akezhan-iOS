@@ -913,6 +913,8 @@ internal fun ProfileScreen(
 
                 @Composable
                 fun LiquidGlassContent() {
+                    com.lormusic.app.ui.components.GlassLookSettings(glassTint, onGlassTintChange, glassTransparency)
+                    Spacer(Modifier.height(20.dp))
                     Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) { Column {
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -946,7 +948,6 @@ internal fun ProfileScreen(
                         percent = glassTransparency,
                         onPercentChange = onGlassTransparencyChange,
                         tint = glassTint,
-                        onTintChange = onGlassTintChange,
                         snow = dockSnow,
                         onSnowChange = onDockSnowChange,
                         tabOrder = navTabOrder,
@@ -1018,19 +1019,20 @@ internal fun ProfileScreen(
                     val tint = androidx.compose.ui.graphics.lerp(scheme.primary, glow, .55f)
                     val card = androidx.compose.ui.graphics.lerp(scheme.surfaceContainer, glow, .10f).copy(alpha = .85f)
 
-                    if (confirmGithub) AlertDialog(
-                        onDismissRequest = { confirmGithub = false },
-                        title = { Text(systemLabels.openGithub) },
-                        text = { Text(repository) },
-                        dismissButton = { TextButton({ confirmGithub = false }) { Text(systemLabels.cancel) } },
-                        confirmButton = { TextButton({
+                    if (confirmGithub) com.lormusic.app.ui.components.IosAlertDialog(
+                        title = systemLabels.openGithub,
+                        message = repository,
+                        confirmLabel = systemLabels.open,
+                        cancelLabel = systemLabels.cancel,
+                        onConfirm = {
                             confirmGithub = false
                             runCatching {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(repository)))
                             }.onFailure {
                                 android.widget.Toast.makeText(context, systemLabels.openError, android.widget.Toast.LENGTH_SHORT).show()
                             }
-                        }) { Text(systemLabels.open) } }
+                        },
+                        onDismiss = { confirmGithub = false },
                     )
 
                     @Composable
@@ -1415,23 +1417,12 @@ internal fun ProfileScreen(
         )
     }
     if (showLiquidGlassWarning != null) {
-        AlertDialog(
-            onDismissRequest = { showLiquidGlassWarning = null },
-            icon = {
-                Icon(
-                    imageVector = Icons.Filled.WarningAmber,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(32.dp)
-                )
-            },
-            title = { Text(strings.liquidGlassUnavailableTitle, fontWeight = FontWeight.Bold) },
-            text = { Text(showLiquidGlassWarning ?: "") },
-            confirmButton = {
-                TextButton(onClick = { showLiquidGlassWarning = null }) {
-                    Text(strings.understood)
-                }
-            }
+        com.lormusic.app.ui.components.IosAlertDialog(
+            title = strings.liquidGlassUnavailableTitle,
+            message = showLiquidGlassWarning.orEmpty(),
+            confirmLabel = strings.understood,
+            onConfirm = { showLiquidGlassWarning = null },
+            onDismiss = { showLiquidGlassWarning = null },
         )
     }
     if (showLanguageDialog) {
@@ -1754,33 +1745,30 @@ private fun BetaTesterPasswordDialog(onUnlock: (String) -> Boolean, onDismiss: (
         if (onUnlock(password)) onDismiss() else rejected = true
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(strings.betaText("betaJokesPasswordTitle")) },
-        text = {
-            OutlinedTextField(
-                value = password,
-                onValueChange = {
-                    password = it
-                    rejected = false
-                },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(strings.betaText("betaJokesPasswordLabel")) },
-                singleLine = true,
-                isError = rejected,
-                supportingText = {
-                    if (rejected) Text(strings.betaText("betaJokesPasswordError"))
-                },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { submit() }, enabled = password.isNotEmpty()) {
-                Text(strings.betaText("betaJokesUnlock"))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(strings.cancel) } },
-    )
+    com.lormusic.app.ui.components.IosAlertDialog(
+        title = strings.betaText("betaJokesPasswordTitle"),
+        confirmLabel = strings.betaText("betaJokesUnlock"),
+        cancelLabel = strings.cancel,
+        confirmEnabled = password.isNotEmpty(),
+        onConfirm = { submit() },
+        onDismiss = onDismiss,
+    ) {
+        OutlinedTextField(
+            value = password,
+            onValueChange = {
+                password = it
+                rejected = false
+            },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(strings.betaText("betaJokesPasswordLabel")) },
+            singleLine = true,
+            isError = rejected,
+            supportingText = {
+                if (rejected) Text(strings.betaText("betaJokesPasswordError"))
+            },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+        )
+    }
 }
