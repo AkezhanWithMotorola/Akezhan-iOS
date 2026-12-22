@@ -17,7 +17,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import com.lormusic.app.ui.components.PreviewBackHandler
-import com.lormusic.app.ui.components.backPreviewTransform
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.filled.Search
@@ -468,11 +467,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     DisposableEffect(Unit) {
         onDispose { recording?.discard() }
     }
-    var backProgress by remember { mutableFloatStateOf(0f) }
-    PreviewBackHandler(previewOverride = { backProgress = it }) {
-        if (drawer.isOpen) scope.launch { drawer.close() } else close()
-    }
-    Surface(Modifier.fillMaxSize().backPreviewTransform { backProgress }) {
+    Surface(Modifier.fillMaxSize()) {
         val haze = remember { HazeState() }
         val colors = MaterialTheme.colorScheme
         ModernGlassProviders {

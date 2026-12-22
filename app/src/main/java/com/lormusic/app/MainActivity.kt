@@ -141,6 +141,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
     var settingsCategoryOpen by remember { mutableStateOf(false) }
     com.lormusic.app.ui.components.PlayerBetaPreferences()
     var showLorraine by rememberSaveable { mutableStateOf(false) }
+    val lorraineWindow = com.lormusic.app.ui.components.rememberLiquidWindowState(showLorraine)
     var lorraineButton by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var systemDocument by rememberSaveable { mutableStateOf<com.lormusic.app.ui.components.SystemDocument?>(null) }
     var restoreSystemCategory by rememberSaveable { mutableStateOf(false) }
@@ -1028,7 +1029,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                     }
                 }
 
-                snowfall?.let { SnowfallOverlay(it, Modifier.matchParentSize(), running = !showNowPlaying && !showLorraine) }
+                snowfall?.let { SnowfallOverlay(it, Modifier.matchParentSize(), running = !showNowPlaying && !lorraineWindow.settled) }
 
                 AnimatedVisibility(
                     visible = showNowPlaying && currentSong != null,
@@ -1301,7 +1302,8 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
         }
 
         // Grows out of its button in the header. It has its own glass scene, so the page's one is hidden from it.
-        com.lormusic.app.ui.components.ExpandingWindow(showLorraine, lorraineButton) {
+        com.lormusic.app.ui.components.LiquidWindow(lorraineWindow, showLorraine, lorraineButton, onBack = { showLorraine = false },
+            cover = { lorraineButton?.let { com.lormusic.app.ui.screens.LorraineCapsuleIcons(it) } }) {
             CompositionLocalProvider(
                 LocalAppBackdrop provides null,
                 LocalLiquidGlassEnabled provides false,

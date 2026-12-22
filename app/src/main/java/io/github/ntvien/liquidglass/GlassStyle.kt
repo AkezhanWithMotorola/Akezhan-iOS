@@ -58,6 +58,8 @@ public class GlassStyle(
     public val shadowRadius: Dp = 0.dp,
     public val shadowColor: Color = Color.Transparent,
     public val contentColor: Color,
+    /** Strength (0..1) of the light collected inside the edge. */
+    public val rimGlow: Float = 0f,
 ) {
     /** Returns a copy with the given values replaced. */
     public fun copy(
@@ -76,14 +78,15 @@ public class GlassStyle(
         shadowRadius: Dp = this.shadowRadius,
         shadowColor: Color = this.shadowColor,
         contentColor: Color = this.contentColor,
+        rimGlow: Float = this.rimGlow,
     ): GlassStyle = GlassStyle(
         kind, blur, lensHeight, lensAmount, chromaticAberration, depthEffect, vibrancy, surface, fallbackSurface,
-        highlightWidth, highlightAlpha, fallbackSheen, shadowRadius, shadowColor, contentColor,
+        highlightWidth, highlightAlpha, fallbackSheen, shadowRadius, shadowColor, contentColor, rimGlow,
     )
 
     private fun values(): List<Any> = listOf(
         kind, blur, lensHeight, lensAmount, chromaticAberration, depthEffect, vibrancy, surface, fallbackSurface,
-        highlightWidth, highlightAlpha, fallbackSheen, shadowRadius, shadowColor, contentColor,
+        highlightWidth, highlightAlpha, fallbackSheen, shadowRadius, shadowColor, contentColor, rimGlow,
     )
 
     override fun equals(other: Any?): Boolean = other is GlassStyle && values() == other.values()

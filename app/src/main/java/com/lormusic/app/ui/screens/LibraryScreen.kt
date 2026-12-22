@@ -642,12 +642,17 @@ fun LibraryScreen(
 
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     val stackShape = RoundedCornerShape(22.dp)
-                    Column(Modifier.width(44.dp).then(bubbleModifier(stackShape)).clip(stackShape),
+                    var stackBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+                    val stackPress = io.github.ntvien.liquidglass.rememberGlassInteraction(stretchCards = true)
+                    Column(Modifier.width(44.dp).onGloballyPositioned { stackBounds = it.boundsInRoot() }
+                        .then(if (expressiveHeader) bubbleModifier(stackShape)
+                            else Modifier.liquidGlassBubble(stackShape, hazeState, enableBlur, useLiquidGlass, interaction = stackPress))
+                        .clip(stackShape),
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         MoreButtonBubble()
-                        var lorraineBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
-                        Box(Modifier.size(44.dp, 38.dp).onGloballyPositioned { lorraineBounds = it.boundsInRoot() }
-                            .clickable { onOpenLorraine(lorraineBounds) }, contentAlignment = Alignment.Center) {
+                        // The capsule itself lights up under the finger; a ripple would be a square inside it.
+                        Box(Modifier.size(44.dp, 38.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null) { onOpenLorraine(stackBounds) }, contentAlignment = Alignment.Center) {
                             Icon(androidx.compose.ui.res.painterResource(com.lormusic.app.R.drawable.ic_lorraine), "Lorraine", Modifier.size(22.dp))
                         }
                     }
@@ -784,5 +789,17 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+}
+
+/** The icons of the header capsule, for the glass that grows out of it to dissolve. */
+@Composable
+internal fun LorraineCapsuleIcons(bounds: androidx.compose.ui.geometry.Rect) {
+    val tint = MaterialTheme.colorScheme.onSurface
+    val size = with(LocalDensity.current) { androidx.compose.ui.unit.DpSize(bounds.width.toDp(), bounds.height.toDp()) }
+    Box(Modifier.size(size)) {
+        Icon(Icons.Filled.MoreVert, null, Modifier.align(Alignment.TopCenter).padding(top = (size.height - 38.dp - 22.dp) / 2).size(22.dp), tint)
+        Icon(androidx.compose.ui.res.painterResource(com.lormusic.app.R.drawable.ic_lorraine), null,
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(22.dp), tint)
     }
 }

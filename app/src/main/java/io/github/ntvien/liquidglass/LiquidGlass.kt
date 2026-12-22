@@ -11,6 +11,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import io.github.ntvien.liquidglass.internal.backdrop.drawBackdrop
@@ -52,7 +55,7 @@ public fun Modifier.liquidGlass(
     val shadowsEnabled = LocalGlassShadows.current
     val colors = LocalGlassColors.current
     val stretch = interaction?.stretchLayer(shape)
-    val trackTouch = interaction?.gestureModifier ?: Modifier
+    val trackTouch = interaction?.let { it.placeModifier.then(it.gestureModifier) } ?: Modifier
     val highlightColor = colors.glassHighlight
     val strokeColor = colors.glassStroke
 
@@ -123,6 +126,7 @@ public fun Modifier.liquidGlass(
             layerBlock = stretch,
             onDrawSurface = {
                 if (style.surface.alpha > 0f) drawRect(style.surface)
+                if (style.rimGlow > 0f) drawRimGlow(shape, style.rimGlow)
             },
         )
         .then(if (interaction != null) Modifier.clip(shape).then(interaction.highlightModifier).then(interaction.rainbowModifier(shape)) else Modifier)
@@ -137,3 +141,21 @@ private fun Modifier.frostSheen(highlight: Color): Modifier = drawWithCache {
     )
     onDrawBehind { drawRect(brush) }
 }
+
+/**
+ * Light collected by the thick edge of the glass: white along the diagonal facing the light, a thin shade on the
+ * other one. Drawn inside the clip, so only the inner half of each stroke shows.
+ */
+private fun DrawScope.drawRimGlow(shape: Shape, strength: Float) {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val band = (size.minDimension * .12f).coerceAtMost(9.dp.toPx())
+    val light = Brush.sweepGradient(RimLight)
+    drawOutline(outline, light, alpha = .10f * strength, style = Stroke(band * 2f))
+    drawOutline(outline, light, alpha = .14f * strength, style = Stroke(band * 1.2f))
+    drawOutline(outline, light, alpha = .24f * strength, style = Stroke(band * .5f))
+    drawOutline(outline, Brush.sweepGradient(RimShade), alpha = .20f * strength, style = Stroke(2.dp.toPx()))
+}
+
+// Sweep angles start on the right and run clockwise: .375 is bottom left, .875 top right.
+private val RimLight = listOf(.65f, .3f, .65f, 1f, .65f, .3f, .65f, 1f, .65f).map { Color.White.copy(alpha = it) }
+private val RimShade = listOf(.3f, 1f, .3f, 0f, .3f, 1f, .3f, 0f, .3f).map { Color.Black.copy(alpha = it) }

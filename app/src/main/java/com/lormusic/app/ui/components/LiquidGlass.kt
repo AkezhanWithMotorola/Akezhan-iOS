@@ -113,6 +113,7 @@ fun headerGlassStyle(enableBlur: Boolean = true, dock: Boolean = false): io.gith
         shadowRadius = 0.dp,
         highlightWidth = 1.dp,
         highlightAlpha = .85f,
+        rimGlow = if (surface.luminance() > .5f) 1f else .55f,
     )
 }
 

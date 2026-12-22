@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.BlendMode
@@ -38,7 +39,11 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastFirstOrNull
@@ -51,7 +56,7 @@ import kotlin.math.abs
 import kotlin.math.tanh
 
 /** Spectrum around the rim; ends with the first color so that the sweep has no seam. */
-private val RainbowRim = listOf(
+internal val RainbowRim = listOf(
     Color(0xFF5AC8FA), Color(0xFF7D7AFF), Color(0xFFFF6BD6), Color(0xFFFF8A65),
     Color(0xFFFFE066), Color(0xFF6BF0A0), Color(0xFF5AC8FA),
 )
@@ -116,6 +121,24 @@ half4 main(float2 coord) {
         }
     }
 
+    private var place = Rect.Zero
+    private var window = Size.Zero
+
+    /** Remembers where the element is, so that its stretch can stay clear of the window edges. */
+    internal val placeModifier: Modifier = Modifier.onGloballyPositioned {
+        place = Rect(it.positionInRoot(), it.size.toSize())
+        window = it.findRootCoordinates().size.toSize()
+    }
+
+    /** Glass that would touch the edge of the window is pushed back from it. Gaps are what is left on both sides. */
+    private fun Density.awayFromEdge(before: Float, after: Float, progress: Float): Float {
+        if (window.minDimension <= 0f) return 0f
+        val margin = 10.dp.toPx()
+        // An element that rests closer than that, or partly off screen, has nowhere to go.
+        if (before < -margin || after < -margin) return 0f
+        return ((margin - before).coerceAtLeast(0f) - (margin - after).coerceAtLeast(0f)) * progress
+    }
+
     internal class Stretch(val shift: Offset, val scaleX: Float, val scaleY: Float)
 
     /** Current deformation of an element of this size; whatever sits on the glass applies the same one. */
@@ -128,10 +151,15 @@ half4 main(float2 coord) {
         val shift = 7.dp.toPx() * progress
         val swell = 6.dp.toPx() * progress
         val pull = 8.dp.toPx() * progress
+        val growX = swell + pull * abs(x)
+        val growY = swell + pull * abs(y)
         Stretch(
-            Offset(shift * x, shift * y),
-            1f + (swell + pull * abs(x)) / size.width,
-            1f + (swell + pull * abs(y)) / size.height,
+            Offset(
+                shift * x + awayFromEdge(place.left + shift * x - growX / 2f, window.width - place.right - shift * x - growX / 2f, progress),
+                shift * y + awayFromEdge(place.top + shift * y - growY / 2f, window.height - place.bottom - shift * y - growY / 2f, progress),
+            ),
+            1f + growX / size.width,
+            1f + growY / size.height,
         )
     }
 

@@ -45,7 +45,9 @@ fun LegacyScreenHeader(title: String, onBack: () -> Unit, onAction: () -> Unit,
     actionIcon: ImageVector = Icons.Filled.MoreVert, actionLabel: String = LocalStrings.current.actions,
     applyStatusInsets: Boolean = true, plainHeader: Boolean = false, buttonTint: Color? = null,
     /** With [plainHeader]: 0 at the top of the page, 1 once content has scrolled under the header. */
-    scrolledUnder: () -> Float = { 0f }) {
+    scrolledUnder: () -> Float = { 0f },
+    /** Fades the title, for pages whose large icon still names them. */
+    titleAlpha: () -> Float = { 1f }) {
     val topScrimColor = MaterialTheme.colorScheme.background
     val pureMy = LocalPureMaterialYou.current
     @Composable
@@ -107,7 +109,7 @@ fun LegacyScreenHeader(title: String, onBack: () -> Unit, onAction: () -> Unit,
             ) {
                 IosBackChevron(color = MaterialTheme.colorScheme.onSurface)
             }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).graphicsLayer { alpha = titleAlpha() }, contentAlignment = Alignment.Center) {
                 if (plainHeader) {
                     Text(
                         text = title,

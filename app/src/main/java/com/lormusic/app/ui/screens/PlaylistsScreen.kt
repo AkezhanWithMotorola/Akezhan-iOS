@@ -12,14 +12,6 @@ import com.lormusic.app.ui.components.FullWindowDialog
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
-import com.lormusic.app.ui.components.PreviewBackHandler as BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
@@ -50,6 +42,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -135,68 +129,22 @@ fun PlaylistsScreen(
     }
 
     val activePlaylist = playlists.find { it.id == selectedPlaylistId }
+    val window = com.lormusic.app.ui.components.rememberLiquidWindowState(activePlaylist != null)
+    var cardBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    // Keeps the page while it shrinks back into its card, even when the playlist itself is gone.
+    var lastPlaylist by remember { mutableStateOf(activePlaylist) }
+    if (activePlaylist != null) lastPlaylist = activePlaylist
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val reportBackdropPage by androidx.compose.runtime.rememberUpdatedState(onBackdropPage)
-    androidx.compose.runtime.DisposableEffect(activePlaylist?.id) {
-        reportBackdropPage(activePlaylist?.id)
+    // Glass refracts the grid until the opened page has covered it completely.
+    val page = lastPlaylist?.id.takeIf { window.settled }
+    androidx.compose.runtime.DisposableEffect(page) {
+        reportBackdropPage(page)
         onDispose { reportBackdropPage(null) }
     }
 
-
-    val sampleLiveGlass = com.lormusic.app.ui.components.LocalLiquidGlassEnabled.current
-    AnimatedContent(
-        targetState = activePlaylist,
-        transitionSpec = {
-            if (sampleLiveGlass) {
-                androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-            } else if (targetState != null) {
-                (slideInHorizontally(tween(260)) { it / 4 } + fadeIn(tween(220)))
-                    .togetherWith(slideOutHorizontally(tween(220)) { -it / 4 } + fadeOut(tween(180)))
-            } else {
-                (slideInHorizontally(tween(260)) { -it / 4 } + fadeIn(tween(220)))
-                    .togetherWith(slideOutHorizontally(tween(220)) { it / 4 } + fadeOut(tween(180)))
-            }
-        },
-        modifier = Modifier
-            .fillMaxSize(),
-        label = "playlistNav"
-    ) { detailPlaylist ->
-        if (detailPlaylist != null) {
-            PlaylistDetailContent(
-                playlist = detailPlaylist,
-                allSongs = allSongs,
-                currentSong = currentSong,
-                isPlaying = isPlaying,
-                shuffleOn = shuffleOn,
-                favoriteIds = favoriteIds,
-                onBack = { selectedPlaylistId = null },
-                onPlayAll = { shuffle ->
-                    if (detailPlaylist.songs.isNotEmpty()) {
-                        onPlayQueue(detailPlaylist.songs, 0, shuffle, PlaybackContext(PlaybackContextType.PLAYLIST, detailPlaylist.name))
-                    }
-                },
-                onPlaySongAt = { idx ->
-                    onPlayQueue(detailPlaylist.songs, idx, false, PlaybackContext(PlaybackContextType.PLAYLIST, detailPlaylist.name))
-                },
-                onAddSongs = { songs ->
-                    onAddSongsToPlaylist(detailPlaylist.id, songs)
-                },
-                onRemoveSong = { songId ->
-                    onRemoveSongFromPlaylist(detailPlaylist.id, songId)
-                },
-                onDeletePlaylist = {
-                    onDeletePlaylist(detailPlaylist.id)
-                    selectedPlaylistId = null
-                },
-                onToggleFavorite = onToggleFavorite,
-                onRestoreHiddenSong = onRestoreHiddenSong,
-                bubbleModifier = { bubbleModifier(it) },
-                contentBubbleModifier = { contentBubbleModifier(it) },
-                hazeState = hazeState,
-                enableBlur = enableBlur,
-                expressiveHeader = expressiveHeader,
-                useLiquidGlass = useLiquidGlass
-            )
-        } else {
+    Box(Modifier.fillMaxSize()) {
+        if (!window.settled) {
             Box(modifier = Modifier.fillMaxSize()) {
                 var headerHeightDp by remember { mutableStateOf(68.dp) }
                 val density = LocalDensity.current
@@ -211,6 +159,7 @@ fun PlaylistsScreen(
                 ) {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
+                        state = gridState,
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headerHeightDp + 12.dp, bottom = LocalBottomControlsHeight.current + 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -297,7 +246,7 @@ fun PlaylistsScreen(
                         items(normalPlaylists, key = { it.id }) { playlist ->
                             PlaylistCard(
                                 playlist = playlist,
-                                onClick = { selectedPlaylistId = playlist.id },
+                                onClick = { bounds -> cardBounds = bounds; selectedPlaylistId = playlist.id },
                                 onQuickPlay = {
                                     if (playlist.songs.isNotEmpty()) {
                                         onPlayQueue(playlist.songs, 0, false, PlaybackContext(PlaybackContextType.PLAYLIST, playlist.name))
@@ -350,7 +299,7 @@ fun PlaylistsScreen(
                         items(unifiedPlaylists, key = { it.id }) { playlist ->
                             PlaylistCard(
                                 playlist = playlist,
-                                onClick = { selectedPlaylistId = playlist.id },
+                                onClick = { bounds -> cardBounds = bounds; selectedPlaylistId = playlist.id },
                                 onQuickPlay = {
                                     if (playlist.songs.isNotEmpty()) {
                                         onPlayQueue(playlist.songs, 0, false, PlaybackContext(PlaybackContextType.PLAYLIST, playlist.name))
@@ -386,6 +335,61 @@ fun PlaylistsScreen(
                     }
                 }
             }
+        }
+        com.lormusic.app.ui.components.LiquidWindow(
+            state = window,
+            open = activePlaylist != null,
+            origin = cardBounds,
+            onBack = { selectedPlaylistId = null },
+            originCorner = 24.dp,
+            cover = {
+                val cover = lastPlaylist?.songs?.firstOrNull()
+                SongArtwork(
+                    seed = lastPlaylist?.coverColorSeed ?: 0,
+                    albumArtUri = cover?.albumArtUri,
+                    songUri = cover?.uri,
+                    cornerRadius = 24.dp,
+                    modifier = Modifier.fillMaxSize()
+                )
+            },
+        ) {
+            val detailPlaylist = lastPlaylist ?: return@LiquidWindow
+            PlaylistDetailContent(
+                playlist = detailPlaylist,
+                allSongs = allSongs,
+                currentSong = currentSong,
+                isPlaying = isPlaying,
+                shuffleOn = shuffleOn,
+                favoriteIds = favoriteIds,
+                onBack = { selectedPlaylistId = null },
+                onPlayAll = { shuffle ->
+                    if (detailPlaylist.songs.isNotEmpty()) {
+                        onPlayQueue(detailPlaylist.songs, 0, shuffle, PlaybackContext(PlaybackContextType.PLAYLIST, detailPlaylist.name))
+                    }
+                },
+                onPlaySongAt = { idx ->
+                    onPlayQueue(detailPlaylist.songs, idx, false, PlaybackContext(PlaybackContextType.PLAYLIST, detailPlaylist.name))
+                },
+                onAddSongs = { songs ->
+                    onAddSongsToPlaylist(detailPlaylist.id, songs)
+                },
+                onRemoveSong = { songId ->
+                    onRemoveSongFromPlaylist(detailPlaylist.id, songId)
+                },
+                onDeletePlaylist = {
+                    onDeletePlaylist(detailPlaylist.id)
+                    selectedPlaylistId = null
+                },
+                onToggleFavorite = onToggleFavorite,
+                onRestoreHiddenSong = onRestoreHiddenSong,
+                bubbleModifier = { bubbleModifier(it) },
+                contentBubbleModifier = { contentBubbleModifier(it) },
+                hazeState = hazeState,
+                enableBlur = enableBlur,
+                expressiveHeader = expressiveHeader,
+                useLiquidGlass = useLiquidGlass,
+                isPage = window.settled
+            )
         }
     }
 
@@ -487,20 +491,22 @@ fun PlaylistsScreen(
 @Composable
 private fun PlaylistCard(
     playlist: Playlist,
-    onClick: () -> Unit,
+    onClick: (androidx.compose.ui.geometry.Rect) -> Unit,
     onQuickPlay: () -> Unit,
     bubbleModifier: @Composable (CornerBasedShape) -> Modifier = { Modifier }
 ) {
     val strings = LocalStrings.current
     val firstSong = playlist.songs.firstOrNull()
+    var artwork by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(24.dp))
-            .clickable(onClick = onClick)
+            .clickable { onClick(artwork) }
             .padding(bottom = 4.dp)
     ) {
         Box(
             modifier = Modifier
+                .onGloballyPositioned { artwork = androidx.compose.ui.geometry.Rect(it.positionInRoot(), it.size.toSize()) }
                 .fillMaxWidth()
                 .aspectRatio(1f)
         ) {
@@ -603,9 +609,10 @@ private fun PlaylistDetailContent(
     enableBlur: Boolean = true,
     expressiveHeader: Boolean = false,
     useLiquidGlass: Boolean = false,
-    onBackToLibrary: () -> Unit = {}
+    onBackToLibrary: () -> Unit = {},
+    /** False while the page is still a moving window; then the grid below is what glass refracts. */
+    isPage: Boolean = true
 ) {
-    BackHandler(onBack = onBack)
 
     val strings = LocalStrings.current
     val view = LocalView.current
@@ -624,7 +631,7 @@ private fun PlaylistDetailContent(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier)
-                .appBackdropSource()
+                .then(if (isPage) Modifier.appBackdropSource() else Modifier)
                 .padding(top = detailHeaderHeightDp)
                 .then(
                     if (selectedSourceInfoSong != null && enableBlur && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {

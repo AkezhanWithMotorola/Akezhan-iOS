@@ -1,5 +1,6 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.ui.components.meltAnchor
 import com.lormusic.app.ui.components.SmoothOutlinedTextField
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -241,6 +242,12 @@ internal fun ProfileScreen(
     LaunchedEffect(activeCategory) {
         scrollState.scrollTo(0)
     }
+    val headerBottom = remember { mutableFloatStateOf(0f) }
+    // One icon per page, so that a closing page keeps its own while the next one appears.
+    val melts = remember { mutableMapOf<SettingsCategory, com.lormusic.app.ui.components.MeltState>() }
+    fun melt(category: SettingsCategory) = melts.getOrPut(category) { com.lormusic.app.ui.components.MeltState(scrollState, headerBottom) }
+    fun meltsIcon(category: SettingsCategory?) = category != null && category != SettingsCategory.ACHIEVEMENTS
+    activeCategory?.takeIf(::meltsIcon)?.let { com.lormusic.app.ui.components.SettleMelt(melt(it)) }
     var backPreview by remember { mutableFloatStateOf(0f) }
     BackHandler(enabled = activeCategory != null, previewOverride = { backPreview = it }) { activeCategory = null }
 
@@ -1068,7 +1075,7 @@ internal fun ProfileScreen(
                             Modifier.fillMaxWidth().padding(vertical = 32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            AppIconVectorPreview(selectedAppIcon, size = 112.dp, cornerRadius = 27.dp, modifier = Modifier.clickable {
+                            AppIconVectorPreview(selectedAppIcon, size = 112.dp, cornerRadius = 27.dp, modifier = Modifier.meltAnchor(melt(SettingsCategory.SYSTEM)).clickable {
                                 logoTaps++
                                 if (logoTaps == 10) awards.award(32)
                                 if (logoTaps == 12) { developerMenu = true; awards.award(39); logoTaps = 0 }
@@ -1310,6 +1317,10 @@ internal fun ProfileScreen(
                             SettingsCategories()
                         } else {
                             Column {
+                                if (meltsIcon(category) && category != SettingsCategory.SYSTEM) {
+                                    Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp, bottom = 26.dp)
+                                        .meltAnchor(melt(category)).size(88.dp))
+                                }
                                 when (category) {
                                     SettingsCategory.LIQUID_GLASS -> LiquidGlassContent()
                                     SettingsCategory.APPEARANCE -> AppearanceContent(includeIconSelector = true)
@@ -1337,7 +1348,10 @@ internal fun ProfileScreen(
                 .then(if (activeCategory != null) previewOffset else Modifier)
                 .fillMaxWidth()
                 .clipToBounds()
-                .onSizeChanged { size -> profileHeaderHeight = with(headerDensity) { size.height.toDp() } }
+                .onSizeChanged { size ->
+                    profileHeaderHeight = with(headerDensity) { size.height.toDp() }
+                    headerBottom.floatValue = size.height.toFloat()
+                }
         ) {
             val title = if (activeCategory != null) when (activeCategory) {
                 SettingsCategory.LIQUID_GLASS -> "Liquid Glass"
@@ -1350,17 +1364,7 @@ internal fun ProfileScreen(
                 SettingsCategory.SYSTEM -> strings.settingsCategorySystem
                 null -> strings.navSettings
             } else strings.navSettings
-            val categoryIcon = when (activeCategory) {
-                SettingsCategory.APPEARANCE -> Icons.Filled.Palette
-                SettingsCategory.LIQUID_GLASS -> Icons.Filled.Layers
-                SettingsCategory.MATERIAL_YOU -> Icons.Filled.ColorLens
-                SettingsCategory.NAVIGATION -> Icons.Filled.Navigation
-                SettingsCategory.PLAYBACK -> Icons.Filled.MusicNote
-                SettingsCategory.ACHIEVEMENTS -> Icons.Filled.EmojiEvents
-                SettingsCategory.BETA -> Icons.Filled.Science
-                SettingsCategory.SYSTEM -> Icons.Filled.Sync
-                null -> Icons.Filled.MoreVert
-            }
+            val categoryIcon = activeCategory?.let(::settingsCategoryIcon) ?: Icons.Filled.MoreVert
             val plainHeader = activeCategory == SettingsCategory.SYSTEM
             if (expressiveHeader && activeCategory == null) {
                 com.lormusic.app.ui.components.ExpressiveScreenHeader(
@@ -1377,8 +1381,34 @@ internal fun ProfileScreen(
                     onAction = { showBackupDialog = true },
                     hazeState = hazeState, scrolledUnder = { scrollState.value / with(headerDensity) { 36.dp.toPx() } }, enableBlur = enableBlur,
                     useLiquidGlass = useLiquidGlass, plainHeader = plainHeader, actionIcon = categoryIcon,
-                    buttonTint = if (plainHeader) glow else null
+                    buttonTint = if (plainHeader) glow else null,
+                    titleAlpha = { activeCategory?.takeIf(::meltsIcon)?.let { melt(it).titleAlpha } ?: 1f }
                 )
+                }
+            }
+        }
+        AnimatedContent(
+            targetState = activeCategory,
+            modifier = Modifier.matchParentSize().then(if (activeCategory != null) previewOffset else Modifier),
+            transitionSpec = {
+                if (backPreview > 1f || targetState == SettingsCategory.SYSTEM || initialState == SettingsCategory.SYSTEM) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else fadeIn(tween(240)) togetherWith fadeOut(tween(180))
+            },
+            label = "settingsIconAnimation"
+        ) { category ->
+            if (category == SettingsCategory.SYSTEM) {
+                com.lormusic.app.ui.components.MeltingIcon(melt(category), 112.dp, 27.dp, glow) {
+                    AppIconVectorPreview(selectedAppIcon, size = 112.dp, cornerRadius = 0.dp)
+                }
+            } else if (category != null && meltsIcon(category)) {
+                val from = MaterialTheme.colorScheme.primary
+                val to = androidx.compose.ui.graphics.lerp(from, MaterialTheme.colorScheme.tertiary, .55f)
+                com.lormusic.app.ui.components.MeltingIcon(melt(category), 88.dp, 26.dp, from) {
+                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(from, to))),
+                        contentAlignment = Alignment.Center) {
+                        Icon(settingsCategoryIcon(category), null, Modifier.size(42.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                    }
                 }
             }
         }
@@ -1772,4 +1802,15 @@ private fun BetaTesterPasswordDialog(onUnlock: (String) -> Boolean, onDismiss: (
             keyboardActions = KeyboardActions(onDone = { submit() }),
         )
     }
+}
+
+private fun settingsCategoryIcon(category: SettingsCategory) = when (category) {
+    SettingsCategory.APPEARANCE -> Icons.Filled.Palette
+    SettingsCategory.LIQUID_GLASS -> Icons.Filled.Layers
+    SettingsCategory.MATERIAL_YOU -> Icons.Filled.ColorLens
+    SettingsCategory.NAVIGATION -> Icons.Filled.Navigation
+    SettingsCategory.PLAYBACK -> Icons.Filled.MusicNote
+    SettingsCategory.ACHIEVEMENTS -> Icons.Filled.EmojiEvents
+    SettingsCategory.BETA -> Icons.Filled.Science
+    SettingsCategory.SYSTEM -> Icons.Filled.Sync
 }
