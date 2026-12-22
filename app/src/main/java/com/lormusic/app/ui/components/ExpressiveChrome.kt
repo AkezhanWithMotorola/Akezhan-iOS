@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -97,10 +96,10 @@ fun ExpressiveSearchTitle(title: String, active: Boolean, query: String, onQuery
                 .border(1.dp, colors.outlineVariant, RoundedCornerShape(28.dp)).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                 if (progress > .9f) {
                     LaunchedEffect(Unit) { focus.requestFocus(); keyboard?.show() }
-                    BasicTextField(value = query, onValueChange = onQuery, singleLine = true,
+                    SmoothTextField(value = query, onValueChange = onQuery, singleLine = true,
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = colors.onSurface),
-                        cursorBrush = SolidColor(colors.primary), decorationBox = { inner ->
+                        cursorColor = colors.primary, decorationBox = { inner ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(Modifier.width(48.dp))
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {

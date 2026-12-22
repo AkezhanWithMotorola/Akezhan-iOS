@@ -1395,7 +1395,7 @@ fun RestoreAutoUpdaterDialog(
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    OutlinedTextField(
+                    SmoothOutlinedTextField(
                         value = restoreText,
                         onValueChange = onTextChange,
                         modifier = Modifier

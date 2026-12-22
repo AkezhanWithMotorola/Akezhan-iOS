@@ -214,7 +214,7 @@ fun TagEditorSheet(
 
             Spacer(Modifier.height(14.dp))
 
-            OutlinedTextField(
+            SmoothOutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
                 label = { Text(strings.trackTitleField) },
@@ -233,7 +233,7 @@ fun TagEditorSheet(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
 
-            OutlinedTextField(
+            SmoothOutlinedTextField(
                 value = artist,
                 onValueChange = { artist = it },
                 label = { Text(strings.artistField) },
@@ -252,7 +252,7 @@ fun TagEditorSheet(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
 
-            OutlinedTextField(
+            SmoothOutlinedTextField(
                 value = album,
                 onValueChange = { album = it },
                 label = { Text(strings.albumField) },
@@ -275,7 +275,7 @@ fun TagEditorSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
+                SmoothOutlinedTextField(
                     value = genre,
                     onValueChange = { genre = it },
                     label = { Text(strings.genreField) },
@@ -283,7 +283,7 @@ fun TagEditorSheet(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.weight(1.3f)
                 )
-                OutlinedTextField(
+                SmoothOutlinedTextField(
                     value = year,
                     onValueChange = { year = it },
                     label = { Text(strings.yearField) },
@@ -291,7 +291,7 @@ fun TagEditorSheet(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.weight(0.9f)
                 )
-                OutlinedTextField(
+                SmoothOutlinedTextField(
                     value = trackNumber,
                     onValueChange = { trackNumber = it },
                     label = { Text("№") },
@@ -311,7 +311,7 @@ fun TagEditorSheet(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
 
-            OutlinedTextField(
+            SmoothOutlinedTextField(
                 value = customLyrics,
                 onValueChange = { customLyrics = it },
                 label = { Text(strings.lyricsField) },
@@ -661,7 +661,7 @@ fun TagFixModalSheet(
                 }
 
                 else -> {
-                    OutlinedTextField(
+                    SmoothOutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         placeholder = { Text(strings.searchPlaceholder) },

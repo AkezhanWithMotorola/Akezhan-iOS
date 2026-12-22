@@ -89,11 +89,12 @@ fun Modifier.liquidGlass(
     enableBlur: Boolean = true,
     exportedBackdrop: LayerBackdrop? = null,
     dock: Boolean = false,
+    interaction: io.github.ntvien.liquidglass.GlassInteraction = io.github.ntvien.liquidglass.rememberGlassInteraction(),
 ): Modifier {
     return this.modernLiquidGlass(
         style = headerGlassStyle(enableBlur, dock),
         shape = shape,
-        interaction = io.github.ntvien.liquidglass.rememberGlassInteraction(),
+        interaction = interaction,
     )
 }
 
@@ -104,8 +105,8 @@ fun headerGlassStyle(enableBlur: Boolean = true, dock: Boolean = false): io.gith
     return io.github.ntvien.liquidglass.GlassDefaults.card().copy(
         blur = if (enableBlur) LocalGlassTint.current.body(dock).baseBlurDp.dp else 0.dp,
         lensHeight = 24.dp,
-        lensAmount = 64.dp,
-        chromaticAberration = false,
+        lensAmount = 64.dp * LocalGlassTint.current.refraction,
+        chromaticAberration = true,
         vibrancy = true,
         surface = glassSurfaceColor(dock),
         fallbackSurface = surface.copy(alpha = .86f),
@@ -122,6 +123,7 @@ fun Modifier.liquidGlassBubble(
     enableBlur: Boolean = true,
     isLiquidGlass: Boolean = false,
     dock: Boolean = false,
+    interaction: io.github.ntvien.liquidglass.GlassInteraction = io.github.ntvien.liquidglass.rememberGlassInteraction(),
 ): Modifier {
     val isPureMy = LocalPureMaterialYou.current
     val useGlass = !isPureMy && isLiquidGlass && isLiquidGlassSupported()
@@ -142,7 +144,7 @@ fun Modifier.liquidGlassBubble(
 
     if (useGlass && backdrop != null) {
         return this
-            .liquidGlass(shape = shape, hazeState = hazeState, enableBlur = effectiveBlur, dock = dock)
+            .liquidGlass(shape = shape, hazeState = hazeState, enableBlur = effectiveBlur, dock = dock, interaction = interaction)
     }
 
     val blurModifier = if (hazeState != null && effectiveBlur) {

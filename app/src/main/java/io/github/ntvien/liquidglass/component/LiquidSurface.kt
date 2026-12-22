@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.ntvien.liquidglass.GlassDefaults
+import io.github.ntvien.liquidglass.GlassInteraction
 import io.github.ntvien.liquidglass.GlassKind
 import io.github.ntvien.liquidglass.GlassStyle
 import io.github.ntvien.liquidglass.liquidGlass
@@ -41,6 +42,7 @@ import io.github.ntvien.liquidglass.rememberGlassInteraction
  * @param contentPadding padding inside the glass.
  * @param onClick makes the surface a button.
  * @param onClickLabel describes the click for accessibility services.
+ * @param interaction press state; pass your own when something drawn on the glass has to follow its stretch.
  */
 @Composable
 public fun LiquidSurface(
@@ -50,9 +52,9 @@ public fun LiquidSurface(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
+    interaction: GlassInteraction? = if (onClick != null) rememberGlassInteraction() else null,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val interaction = if (onClick != null) rememberGlassInteraction() else null
     Box(
         modifier = modifier
             .liquidGlass(style = style, shape = shape, interaction = interaction)

@@ -1,5 +1,6 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.ui.components.SmoothOutlinedTextField
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -271,7 +272,7 @@ internal fun ProfileScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .then(if (useLiquidGlass && !pureMaterialYou && com.lormusic.app.ui.components.isLiquidGlassSupported())
                     Modifier.systemLayerBackdrop(systemBackdrop) else Modifier)
-                .then(if (enableBlur && !pureMaterialYou) Modifier.hazeSource(systemHaze) else Modifier)
+                .then(if (enableBlur && !pureMaterialYou) Modifier.then(if (hazeState != null) Modifier.hazeSource(hazeState, zIndex = -1f) else Modifier) else Modifier)
                 .drawBehind {
                     drawRect(androidx.compose.ui.graphics.Brush.radialGradient(
                         colors = listOf(glow.copy(alpha = .58f), glow.copy(alpha = .21f), Color.Transparent),
@@ -1374,7 +1375,7 @@ internal fun ProfileScreen(
                     title = title,
                     onBack = { if (activeCategory != null) activeCategory = null else onBackToLibrary() },
                     onAction = { showBackupDialog = true },
-                    hazeState = if (plainHeader) systemHaze else hazeState, enableBlur = enableBlur,
+                    hazeState = hazeState, scrolledUnder = { scrollState.value / with(headerDensity) { 36.dp.toPx() } }, enableBlur = enableBlur,
                     useLiquidGlass = useLiquidGlass, plainHeader = plainHeader, actionIcon = categoryIcon,
                     buttonTint = if (plainHeader) glow else null
                 )
@@ -1753,7 +1754,7 @@ private fun BetaTesterPasswordDialog(onUnlock: (String) -> Boolean, onDismiss: (
         onConfirm = { submit() },
         onDismiss = onDismiss,
     ) {
-        OutlinedTextField(
+        SmoothOutlinedTextField(
             value = password,
             onValueChange = {
                 password = it

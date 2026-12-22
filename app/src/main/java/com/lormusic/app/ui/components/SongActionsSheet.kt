@@ -469,7 +469,7 @@ fun SongActionsBottomSheet(
                             .padding(horizontal = 20.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedTextField(
+                        SmoothOutlinedTextField(
                             value = newPlaylistName,
                             onValueChange = { newPlaylistName = it },
                             placeholder = { Text(if (createAsUnified) strings.unifiedPlaylist else strings.newPlaylistPlaceholder) },

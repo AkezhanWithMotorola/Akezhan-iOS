@@ -58,6 +58,7 @@ import com.lormusic.app.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.lormusic.app.ui.screens.*
 import com.lormusic.app.ui.theme.LorMusicTheme
 import com.lormusic.app.viewmodel.PlayerViewModel
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import dev.chrisbanes.haze.HazeState
@@ -84,7 +85,8 @@ class MainActivity : ComponentActivity() {
             LorMusicTheme(
                 darkTheme = darkTheme,
                 dynamicColor = useDynamicColor,
-                accentColor = accentColor
+                accentColor = accentColor,
+                blueControls = playerViewModel.useLiquidGlass.value && !playerViewModel.pureMaterialYou.value && isLiquidGlassSupported()
             ) {
                 LorMusicMainContent(playerViewModel)
             }
@@ -139,6 +141,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
     var settingsCategoryOpen by remember { mutableStateOf(false) }
     com.lormusic.app.ui.components.PlayerBetaPreferences()
     var showLorraine by rememberSaveable { mutableStateOf(false) }
+    var lorraineButton by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var systemDocument by rememberSaveable { mutableStateOf<com.lormusic.app.ui.components.SystemDocument?>(null) }
     var restoreSystemCategory by rememberSaveable { mutableStateOf(false) }
     var glassRequest by remember { mutableStateOf(false) }
@@ -316,34 +319,6 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
         return
     }
 
-    if (showLorraine) {
-    CompositionLocalProvider(LocalStrings provides currentStrings, LocalPureMaterialYou provides pureMaterialYou,
-        LocalGlassTint provides playerViewModel.glassTint.value) {
-    LorraineScreen(
-        language = appLanguage.contentLanguageCode,
-        enableBlur = effectiveEnableBlur,
-        useGlass = isGlassActive,
-        transparency = playerViewModel.glassTransparency.value,
-        materialArrows = playerViewModel.materialArrows.value,
-        close = { showLorraine = false },
-        glass = { glassRequest = true; selectedTab = LorTab.SETTINGS },
-        playlist = { artist ->
-            val search = artist.trim().replace("рамштайн", "rammstein", ignoreCase = true)
-            val local = if (search.isBlank()) emptyList() else (playerViewModel.allSongs.value + playerViewModel.savedYtSongs.value + playerViewModel.savedScSongs.value).distinctBy { it.id }.filter {
-                it.artist.replace("рамштайн", "rammstein", ignoreCase = true).contains(search, ignoreCase = true)
-            }.take(100)
-            val songs = if (local.isEmpty() && search.isNotBlank()) {
-                com.lormusic.app.data.YouTubeMusicRepository.searchYtMusic(search, 25)
-                    .filter { it.artist.contains(search, ignoreCase = true) }
-            } else local
-            if (songs.isNotEmpty()) playerViewModel.createPlaylist(artist, songs)
-            songs.size
-        }
-    )
-    }
-    return
-    }
-
     val snowing = playerViewModel.dockSnow.value && isGlassActive
     val snowfall = remember(snowing) { if (snowing) SnowfallState() else null }
     com.lormusic.app.ui.components.ModernGlassProviders(sourceKey=appBackdrop) {
@@ -364,6 +339,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
         Surface(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (showLorraine) Modifier.clearAndSetSemantics { } else Modifier)
                 .nestedScroll(navBarNestedScrollConnection)
                 .then(
                     if (showUpdateDialog && enableBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -580,7 +556,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                             },
                                             onToggleFavorite = playerViewModel::toggleFavorite,
                                             onSongMoreClick = { songForActionsSheet = it },
-                                            onOpenLorraine = { showLorraine = true },
+                                            onOpenLorraine = { button -> lorraineButton = button; showLorraine = true },
                                             onOpenTagFix = { showTagFixSheet = true },
                                             onOpenYtMusic = { playerViewModel.enterYtMusicMode() },
                                             onOpenSoundCloud = { playerViewModel.enterSoundCloudMode() }
@@ -811,6 +787,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .onSizeChanged { size -> bottomControlsHeight = with(bottomDensity) { size.height.toDp() } }
+                            .imePadding() // The dock and the player ride on top of the keyboard.
                             .navigationBarsPadding()
                             .padding(bottom = if (selectedArtist != null) 6.dp else navBarBottomExtraPadding)
                     ) {
@@ -901,6 +878,8 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                         val circle = androidx.compose.foundation.shape.CircleShape
+                                        val homePress = io.github.ntvien.liquidglass.rememberGlassInteraction()
+                                        val searchPress = io.github.ntvien.liquidglass.rememberGlassInteraction()
                                         IconButton(onClick = {
                                             isNavBarHidden = false
                                             when {
@@ -909,7 +888,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                                 !isYtMusicMode && !isSoundCloudMode && isBottomLocalSearchActive -> isBottomLocalSearchActive = false
                                             }
                                         },
-                                            modifier = Modifier.size(48.dp).dockBounds("tabs").snowDrift("tabs").liquidGlassBubble(circle, hazeState, effectiveEnableBlur, effectiveUseLiquidGlass, dock = true)) {
+                                            modifier = Modifier.size(48.dp).dockBounds("tabs").snowDrift("tabs", homePress).liquidGlassBubble(circle, hazeState, effectiveEnableBlur, effectiveUseLiquidGlass, dock = true, interaction = homePress)) {
                                             val icon = when {
                                                 isYtMusicMode -> if (activeYtTab == YtMusicTab.SEARCH) Icons.Filled.Home else activeYtTab.filled
                                                 isSoundCloudMode -> if (activeScTab == ScTab.SEARCH) Icons.Filled.Home else activeScTab.filled
@@ -950,7 +929,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                                     isBottomLocalSearchActive = true
                                                 }
                                             }
-                                        }, modifier = Modifier.size(48.dp).snowDrift("search").liquidGlassBubble(circle, hazeState, effectiveEnableBlur, effectiveUseLiquidGlass, dock = true)) {
+                                        }, modifier = Modifier.size(48.dp).snowDrift("search", searchPress).liquidGlassBubble(circle, hazeState, effectiveEnableBlur, effectiveUseLiquidGlass, dock = true, interaction = searchPress)) {
                                             Icon(Icons.Filled.Search, currentStrings.searchTitle, tint = MaterialTheme.colorScheme.onSurface)
                                         }
                                     }
@@ -1049,7 +1028,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                     }
                 }
 
-                snowfall?.let { SnowfallOverlay(it, Modifier.matchParentSize(), running = !showNowPlaying) }
+                snowfall?.let { SnowfallOverlay(it, Modifier.matchParentSize(), running = !showNowPlaying && !showLorraine) }
 
                 AnimatedVisibility(
                     visible = showNowPlaying && currentSong != null,
@@ -1319,6 +1298,37 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                     playerViewModel.setOnboardingCompleted(true)
                 }
             )
+        }
+
+        // Grows out of its button in the header. It has its own glass scene, so the page's one is hidden from it.
+        com.lormusic.app.ui.components.ExpandingWindow(showLorraine, lorraineButton) {
+            CompositionLocalProvider(
+                LocalAppBackdrop provides null,
+                LocalLiquidGlassEnabled provides false,
+                LocalSnowfall provides null,
+            ) {
+                LorraineScreen(
+                    language = appLanguage.contentLanguageCode,
+                    enableBlur = effectiveEnableBlur,
+                    useGlass = isGlassActive,
+                    transparency = playerViewModel.glassTransparency.value,
+                    materialArrows = playerViewModel.materialArrows.value,
+                    close = { showLorraine = false },
+                    glass = { glassRequest = true; selectedTab = LorTab.SETTINGS },
+                    playlist = { artist ->
+                        val search = artist.trim().replace("рамштайн", "rammstein", ignoreCase = true)
+                        val local = if (search.isBlank()) emptyList() else (playerViewModel.allSongs.value + playerViewModel.savedYtSongs.value + playerViewModel.savedScSongs.value).distinctBy { it.id }.filter {
+                            it.artist.replace("рамштайн", "rammstein", ignoreCase = true).contains(search, ignoreCase = true)
+                        }.take(100)
+                        val songs = if (local.isEmpty() && search.isNotBlank()) {
+                            com.lormusic.app.data.YouTubeMusicRepository.searchYtMusic(search, 25)
+                                .filter { it.artist.contains(search, ignoreCase = true) }
+                        } else local
+                        if (songs.isNotEmpty()) playerViewModel.createPlaylist(artist, songs)
+                        songs.size
+                    }
+                )
+            }
         }
     }
     }

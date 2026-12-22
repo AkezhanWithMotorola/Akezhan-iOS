@@ -1,5 +1,7 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.ui.components.SmoothTextField
+import com.lormusic.app.ui.components.SmoothOutlinedTextField
 import com.lormusic.app.ui.components.topBackdropBlur
 import com.lormusic.app.ui.components.LocalBottomControlsHeight
 import com.lormusic.app.ui.components.BetaTesterJoke
@@ -15,7 +17,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -48,6 +49,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -105,7 +107,7 @@ fun LibraryScreen(
     showBackupNotice: Boolean = false,
     onDismissBackupNotice: () -> Unit = {},
     onExportBackup: () -> Unit = {},
-    onOpenLorraine: () -> Unit = {},
+    onOpenLorraine: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     onOpenTagFix: () -> Unit,
     onOpenYtMusic: () -> Unit = {},
     onOpenSoundCloud: () -> Unit = {},
@@ -643,7 +645,9 @@ fun LibraryScreen(
                     Column(Modifier.width(44.dp).then(bubbleModifier(stackShape)).clip(stackShape),
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         MoreButtonBubble()
-                        Box(Modifier.size(44.dp, 38.dp).clickable(onClick = onOpenLorraine), contentAlignment = Alignment.Center) {
+                        var lorraineBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+                        Box(Modifier.size(44.dp, 38.dp).onGloballyPositioned { lorraineBounds = it.boundsInRoot() }
+                            .clickable { onOpenLorraine(lorraineBounds) }, contentAlignment = Alignment.Center) {
                             Icon(androidx.compose.ui.res.painterResource(com.lormusic.app.R.drawable.ic_lorraine), "Lorraine", Modifier.size(22.dp))
                         }
                     }
@@ -702,16 +706,14 @@ fun LibraryScreen(
                                             searchFocus.requestFocus()
                                             keyboard?.show()
                                         }
-                                        BasicTextField(
+                                        SmoothTextField(
                                             value = searchQuery,
                                             onValueChange = { searchQuery = it },
                                             singleLine = true,
                                             textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             ),
-                                            cursorBrush = androidx.compose.ui.graphics.SolidColor(
-                                                MaterialTheme.colorScheme.primary
-                                            ),
+                                            cursorColor = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .focusRequester(searchFocus),
@@ -759,7 +761,7 @@ fun LibraryScreen(
                 AnimatedVisibility(visible = isSearchVisible && !betaExpandingSearch) {
                     Column {
                         Spacer(Modifier.height(14.dp))
-                        OutlinedTextField(
+                        SmoothOutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
                             placeholder = { Text(strings.searchPlaceholder, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) },

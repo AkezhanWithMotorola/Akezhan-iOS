@@ -1,5 +1,7 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.ui.components.SmoothTextField
+import com.lormusic.app.ui.components.SmoothOutlinedTextField
 import com.lormusic.app.ui.components.LocalDialogBottomInset
 import com.lormusic.app.ui.components.LocalDialogTopInset
 
@@ -58,7 +60,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.lormusic.app.R
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import com.lormusic.app.model.LocalStrings
 import com.lormusic.app.model.PlaybackContext
@@ -405,7 +406,7 @@ fun PlaylistsScreen(
         ) {
 
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
+                    SmoothOutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
                         label = { Text(strings.playlistNameLabel) },
@@ -1264,7 +1265,7 @@ private fun PlaylistDetailContent(
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Spacer(Modifier.width(10.dp))
-                                        BasicTextField(
+                                        SmoothTextField(
                                             value = searchQuery,
                                             onValueChange = { searchQuery = it },
                                             singleLine = true,
@@ -1272,7 +1273,7 @@ private fun PlaylistDetailContent(
                                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             ),
-                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                            cursorColor = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.weight(1f),
                                             decorationBox = { inner ->
                                                 if (searchQuery.isEmpty()) {
@@ -1456,7 +1457,7 @@ private fun PlaylistDetailContent(
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Spacer(Modifier.width(10.dp))
-                                        BasicTextField(
+                                        SmoothTextField(
                                             value = searchQuery,
                                             onValueChange = { searchQuery = it },
                                             singleLine = true,
@@ -1464,7 +1465,7 @@ private fun PlaylistDetailContent(
                                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             ),
-                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                            cursorColor = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.weight(1f),
                                             decorationBox = { inner ->
                                                 if (searchQuery.isEmpty()) {

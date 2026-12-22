@@ -1,5 +1,6 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.ui.components.SmoothOutlinedTextField
 import androidx.compose.material3.Slider
 
 import android.content.ClipData
@@ -1079,7 +1080,7 @@ private fun AddToPlaylistOrFavoritesSheet(
                 newPlaylistName = ""
             },
         ) {
-            OutlinedTextField(
+            SmoothOutlinedTextField(
                 value = newPlaylistName,
                 onValueChange = { newPlaylistName = it },
                 label = { Text(strings.playlistNameLabel) },

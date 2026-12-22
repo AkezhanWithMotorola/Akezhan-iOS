@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -42,7 +43,9 @@ val LocalMaterialArrows = staticCompositionLocalOf { false }
 fun LegacyScreenHeader(title: String, onBack: () -> Unit, onAction: () -> Unit,
     hazeState: HazeState?, enableBlur: Boolean, useLiquidGlass: Boolean,
     actionIcon: ImageVector = Icons.Filled.MoreVert, actionLabel: String = LocalStrings.current.actions,
-    applyStatusInsets: Boolean = true, plainHeader: Boolean = false, buttonTint: Color? = null) {
+    applyStatusInsets: Boolean = true, plainHeader: Boolean = false, buttonTint: Color? = null,
+    /** With [plainHeader]: 0 at the top of the page, 1 once content has scrolled under the header. */
+    scrolledUnder: () -> Float = { 0f }) {
     val topScrimColor = MaterialTheme.colorScheme.background
     val pureMy = LocalPureMaterialYou.current
     @Composable
@@ -71,6 +74,19 @@ fun LegacyScreenHeader(title: String, onBack: () -> Unit, onAction: () -> Unit,
                                 Color.Transparent
                             )
                         )
+                    )
+            )
+        }
+        if (plainHeader) {
+            // The page is tinted, so what scrolls under the title melts into that tint, not into the plain background.
+            val tint = buttonTint?.let { lerp(topScrimColor, it, .42f) } ?: topScrimColor
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer { alpha = scrolledUnder().coerceIn(0f, 1f) }
+                    .then(
+                        if (enableBlur && !pureMy && hazeState != null) Modifier.topBackdropBlur(hazeState, tint)
+                        else Modifier.background(Brush.verticalGradient(0f to tint, .7f to tint.copy(alpha = .94f), 1f to Color.Transparent))
                     )
             )
         }

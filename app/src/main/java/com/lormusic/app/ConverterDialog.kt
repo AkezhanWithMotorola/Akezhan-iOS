@@ -1,5 +1,6 @@
 package com.lormusic.app
 
+import com.lormusic.app.ui.components.SmoothOutlinedTextField
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -95,7 +96,7 @@ fun ConverterDialog(close: () -> Unit) {
                                 Text(if (cover == null) beta190Text("Добавить обложку", "Add artwork", "Додати обкладинку", "Cover hinzufügen", "Dodaj okładkę") else beta190Text("Заменить обложку", "Replace artwork", "Замінити обкладинку", "Cover ersetzen", "Zmień okładkę"))
                             }
                             fields.forEachIndexed { i, field ->
-                                OutlinedTextField(values[i], { text -> values = values.copyOf().also { it[i] = text } },
+                                SmoothOutlinedTextField(values[i], { text -> values = values.copyOf().also { it[i] = text } },
                                     modifier = Modifier.fillMaxWidth(), label = { Text(field.second) }, enabled = !busy)
                             }
                         }

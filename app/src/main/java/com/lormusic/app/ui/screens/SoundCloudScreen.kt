@@ -1,5 +1,7 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.ui.components.SmoothTextField
+import com.lormusic.app.ui.components.SmoothOutlinedTextField
 import com.lormusic.app.ui.components.topBackdropBlur
 import com.lormusic.app.ui.components.ServiceScreenShell
 import com.lormusic.app.ui.components.LocalPureMaterialYou
@@ -507,7 +509,7 @@ fun SoundCloudScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    OutlinedTextField(
+                    SmoothOutlinedTextField(
                         value = forceTokenInput,
                         onValueChange = {
                             forceTokenInput = it
@@ -1327,7 +1329,7 @@ private fun ScLibrariesTab(
             onDismiss = { showCreateDialog = false },
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+                SmoothOutlinedTextField(
                     value = newPlaylistName,
                     onValueChange = { newPlaylistName = it },
                     label = { Text(strings.playlistNameLabel) },
@@ -1388,12 +1390,12 @@ private fun ScSearchTab(
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                androidx.compose.foundation.text.BasicTextField(
+                SmoothTextField(
                     value = query,
                     onValueChange = { query = it; onSearch(it) },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                    cursorColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.Center) {

@@ -1,5 +1,6 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.ui.components.SmoothTextField
 import com.lormusic.app.ui.components.topBackdropBlur
 import com.lormusic.app.ui.components.LocalDialogBottomInset
 
@@ -18,7 +19,6 @@ import android.view.ViewGroup
 import com.lormusic.app.data.mergeYouTubeSessionCookies
 import com.lormusic.app.data.isYouTubeMusicPage
 import com.lormusic.app.model.betaText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
@@ -2256,9 +2256,9 @@ private fun YtLibrariesTab(
                 }
             }
         ) {
-            BasicTextField(value = newPlaylistName, onValueChange = { newPlaylistName = it }, singleLine = true,
+            SmoothTextField(value = newPlaylistName, onValueChange = { newPlaylistName = it }, singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                cursorColor = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 12.dp, vertical = 10.dp),
                 decorationBox = { inner ->
@@ -2859,7 +2859,7 @@ private fun YtSearchTab(
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Search, null) }
-                androidx.compose.foundation.text.BasicTextField(
+                SmoothTextField(
                     value = query,
                     onValueChange = { query = it; onSearch(it) },
                     singleLine = true,
@@ -2867,7 +2867,7 @@ private fun YtSearchTab(
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     ),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                    cursorColor = MaterialTheme.colorScheme.primary,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onSearch(query); focusManager.clearFocus() }),
                     modifier = Modifier.weight(1f),

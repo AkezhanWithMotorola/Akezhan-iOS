@@ -125,7 +125,7 @@ public fun Modifier.liquidGlass(
                 if (style.surface.alpha > 0f) drawRect(style.surface)
             },
         )
-        .then(if (interaction != null) Modifier.clip(shape).then(interaction.highlightModifier) else Modifier)
+        .then(if (interaction != null) Modifier.clip(shape).then(interaction.highlightModifier).then(interaction.rainbowModifier(shape)) else Modifier)
 }
 
 /** Diagonal sheen from the top-left corner, faking glass light when real glass is not drawn. Cached per size. */

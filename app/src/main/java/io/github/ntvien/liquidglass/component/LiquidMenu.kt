@@ -220,7 +220,7 @@ private fun MenuOverlay(state: LiquidMenuState, menuWidth: Dp, textStyle: TextSt
     val neutral = themeSurface.red * .2126f + themeSurface.green * .7152f + themeSurface.blue * .0722f
     val surface = androidx.compose.ui.graphics.Color(neutral, neutral, neutral)
     val menuStyle = GlassDefaults.chrome().copy(
-        chromaticAberration = false,
+        chromaticAberration = true,
         blur = 28.dp,
         surface = surface.copy(alpha = MENU_TINT),
         fallbackSurface = surface,

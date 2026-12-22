@@ -1,5 +1,6 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.ui.components.SmoothOutlinedTextField
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -66,7 +67,7 @@ fun SearchScreen(
         )
         Spacer(Modifier.height(12.dp))
 
-        OutlinedTextField(
+        SmoothOutlinedTextField(
             value = query,
             onValueChange = { query = it },
             placeholder = { Text(strings.searchPlaceholder) },

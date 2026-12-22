@@ -3,6 +3,7 @@ package com.lormusic.app.data
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -70,6 +71,40 @@ class SnowDrift {
         }
     }
 
+    /**
+     * Knocks snow loose: [everywhere] is the share lost along the whole drift, [near] the extra share around [x].
+     * [onLoose] gets the column and the area in square dp that came off it.
+     */
+    inline fun loosen(everywhere: Float, near: Float, x: Float, onLoose: (Float, Float) -> Unit) {
+        if (width <= 0f) return
+        val step = width / (COLUMNS - 1)
+        for (i in 0 until COLUMNS) {
+            val column = columnX(i)
+            val distance = (column - x) / TOUCH_REACH
+            val share = (everywhere + near * exp(-distance * distance)).coerceIn(0f, 1f)
+            val lost = heights[i] * share
+            if (lost <= 0f) continue
+            heights[i] -= lost
+            onLoose(column, lost * step)
+        }
+    }
+
+    /** Moves the snow along the edge by [shift] dp; whatever slides onto the steep shoulders falls off. */
+    inline fun slide(shift: Float, onLoose: (Float, Float) -> Unit) {
+        if (width <= 0f || shift == 0f) return
+        val step = width / (COLUMNS - 1)
+        val before = heights.copyOf()
+        for (i in 0 until COLUMNS) {
+            val from = i - shift / step
+            val left = floor(from).toInt()
+            val a = before.getOrElse(left) { 0f }
+            val moved = a + (before.getOrElse(left + 1) { 0f } - a) * (from - left)
+            val room = capacity(columnX(i))
+            heights[i] = moved.coerceIn(0f, room)
+            if (moved > room) onLoose(columnX(i), (moved - room) * step)
+        }
+    }
+
     /** Ready-made snow for when animations are switched off. */
     fun fill() { for (i in 0 until COLUMNS) heights[i] = capacity(columnX(i)) * .7f }
 
@@ -79,6 +114,7 @@ class SnowDrift {
     companion object {
         const val COLUMNS = 72
         const val MAX_DEPTH = 8.5f
+        const val TOUCH_REACH = 26f
         private const val SPREAD = 9f
     }
 }
@@ -99,6 +135,17 @@ class Snowflake {
     var landedX = 0f
 }
 
+/** A clump of snow knocked off an element. It falls freely in front of everything and never lands. */
+class Crumb {
+    var x = 0f
+    var y = 0f
+    var velocityX = 0f
+    var velocityY = 0f
+    var radius = 0f
+    var age = 0f
+    val alive get() = radius > 0f
+}
+
 /** Flakes fall over the whole screen and turn into drifts on the registered elements. */
 class SnowSimulation(seed: Int = 27) {
     class Surface(val left: Float, val top: Float)
@@ -110,13 +157,58 @@ class SnowSimulation(seed: Int = 27) {
     private var time = 0f
     private var width = 0f
     private var height = 0f
+    val crumbs = List(MAX_CRUMBS) { Crumb() }
+    private var nextCrumb = 0
+    private var loose = 0f
     var flakes: List<Snowflake> = emptyList(); private set
 
     /** Drifts outlive their element, so the snow is still there when the dock comes back. */
     fun drift(name: String): SnowDrift = drifts.getOrPut(name) { SnowDrift() }
 
     fun place(name: String, left: Float, top: Float) {
-        if (surfaces.put(name, Surface(left, top)) == null) names += name
+        val before = surfaces.put(name, Surface(left, top))
+        if (before == null) { names += name; return }
+        // The element itself travels, for example the dock rising with the keyboard. Longer jumps are layout changes.
+        val dx = left - before.left
+        val dy = top - before.top
+        if (abs(dx) + abs(dy) in .2f..40f) shake(name, drift(name).width / 2f, dx * .3f, dy * .3f, touched = false)
+    }
+
+    /** A finger lands on the element: a little snow jumps off next to it. */
+    fun tap(name: String, x: Float) {
+        val drift = drift(name)
+        drift.loosen(.02f, .22f, x) { at, area -> crumble(name, drift, at, area, 0f, -26f) }
+    }
+
+    /**
+     * The element, or a finger on it at [x], moved by [dx], [dy] dp. Pulling down leaves the snow without support and
+     * it falls; moving sideways makes it lag behind and spill over the end.
+     */
+    fun shake(name: String, x: Float, dx: Float, dy: Float, touched: Boolean = true) {
+        val drift = drift(name)
+        val throwX = (dx * 9f).coerceIn(-90f, 90f)
+        val throwY = (dy * 7f).coerceIn(-70f, 90f)
+        drift.slide(-dx * .35f) { at, area -> crumble(name, drift, at, area, -throwX * .3f, 0f) }
+        val share = 1f - exp(-(abs(dx) * .006f + dy.coerceAtLeast(0f) * .03f + (-dy).coerceAtLeast(0f) * .008f))
+        drift.loosen(share, if (touched) share * 1.6f else 0f, x) { at, area -> crumble(name, drift, at, area, throwX, throwY) }
+    }
+
+    private fun crumble(name: String, drift: SnowDrift, x: Float, area: Float, vx: Float, vy: Float) {
+        val surface = surfaces[name] ?: return
+        // Tiny amounts add up until they make a visible clump.
+        loose += area
+        while (loose >= CRUMB_AREA) {
+            val crumb = crumbs[nextCrumb]
+            nextCrumb = (nextCrumb + 1) % crumbs.size
+            val size = .8f + 1.5f * random.nextFloat() * random.nextFloat()
+            loose -= CRUMB_AREA * size
+            crumb.x = surface.left + x + (random.nextFloat() - .5f) * 6f
+            crumb.y = surface.top + drift.edge(x) - drift.height(x) * random.nextFloat()
+            crumb.velocityX = vx * (.4f + .6f * random.nextFloat()) + (random.nextFloat() - .5f) * 26f
+            crumb.velocityY = vy * (.4f + .6f * random.nextFloat()) - 12f * random.nextFloat()
+            crumb.radius = size
+            crumb.age = 0f
+        }
     }
 
     fun remove(name: String) { surfaces.remove(name); names.remove(name) }
@@ -133,7 +225,17 @@ class SnowSimulation(seed: Int = 27) {
         val dt = seconds.coerceIn(0f, .1f)
         time += dt
         flakes.forEach { move(it, dt) }
+        crumbs.forEach { if (it.alive) fall(it, dt) }
         names.forEach { drift(it).relax(dt) }
+    }
+
+    private fun fall(crumb: Crumb, dt: Float) {
+        crumb.age += dt
+        crumb.velocityY = (crumb.velocityY + GRAVITY * dt).coerceAtMost(420f)
+        crumb.velocityX *= 1f - (1.8f * dt).coerceAtMost(1f)
+        crumb.x += crumb.velocityX * dt
+        crumb.y += crumb.velocityY * dt
+        if (crumb.y > height + 6f || crumb.age > 3f) crumb.radius = 0f
     }
 
     private fun move(flake: Snowflake, dt: Float) {
@@ -192,6 +294,9 @@ class SnowSimulation(seed: Int = 27) {
     }
 
     companion object {
+        const val MAX_CRUMBS = 140
+        private const val GRAVITY = 520f
+        private const val CRUMB_AREA = 7f
         private const val LANDING_SECONDS = .7f
         private const val FLAKE_AREA = 7f
     }

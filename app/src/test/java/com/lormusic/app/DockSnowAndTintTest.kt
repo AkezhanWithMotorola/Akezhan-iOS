@@ -18,7 +18,7 @@ class DockSnowAndTintTest {
         assertEquals(GlassTint.of(0), GlassTint.of(-5))
         assertEquals(GlassTint.of(100), GlassTint.of(500))
         assertEquals(GlassTint.DEFAULT, GlassTint.of(GlassTint.DEFAULT_LEVEL))
-        assertEquals(.28f, GlassTint.DEFAULT.dock.surfaceAlpha(light = false, strength = 0f), .001f)
+        assertEquals(.20f, GlassTint.DEFAULT.dock.surfaceAlpha(light = false, strength = 0f), .001f)
     }
 
     private fun simulation() = SnowSimulation().apply {
@@ -53,6 +53,53 @@ class DockSnowAndTintTest {
         snow.run(30)
         assertEquals(depth, snow.drift("tabs").heights.average(), .001)
         assertTrue(snow.flakes.isNotEmpty() && snow.flakes.all { it.y <= 804f && it.landing == 0f })
+    }
+
+    private fun SnowSimulation.falling() = crumbs.count { it.alive }
+
+    @Test
+    fun pullingAnElementDownKnocksItsSnowOffAndTheSnowFalls() {
+        val snow = simulation()
+        snow.run(120)
+        val before = snow.drift("tabs").heights.average()
+        val other = snow.drift("player").heights.average()
+        repeat(20) { snow.shake("tabs", 150f, 0f, 3f) }
+        assertTrue(snow.drift("tabs").heights.average() < before * .3)
+        assertEquals(other, snow.drift("player").heights.average(), .001)
+        assertTrue(snow.falling() > 20)
+        val start = snow.crumbs.filter { it.alive }.map { it.y }.average()
+        repeat(10) { snow.step(1f / 60f) }
+        assertTrue(snow.crumbs.filter { it.alive }.map { it.y }.average() > start)
+        snow.run(4)
+        assertEquals(0, snow.falling())
+    }
+
+    @Test
+    fun sidewaysMotionAndTapsOnlyDisturbTheSnow() {
+        val snow = simulation()
+        snow.run(120)
+        val drift = snow.drift("tabs")
+        val before = drift.heights.copyOf()
+        snow.tap("tabs", 150f)
+        val middle = drift.heights.indices.minBy { kotlin.math.abs(drift.columnX(it) - 150f) }
+        val far = drift.heights.indices.minBy { kotlin.math.abs(drift.columnX(it) - 250f) }
+        assertTrue(before[middle] - drift.heights[middle] > before[far] - drift.heights[far])
+        repeat(20) { snow.shake("tabs", 150f, 3f, 0f); snow.shake("tabs", 150f, -3f, 0f) }
+        assertTrue(drift.heights.average() in before.average() * .1..before.average())
+        assertTrue(drift.heights.indices.all { drift.heights[it] in 0f..drift.capacity(drift.columnX(it)) + .001f })
+        assertTrue(snow.falling() > 0)
+    }
+
+    @Test
+    fun snowSpillsWhenTheDockRisesButNotOnLayoutJumps() {
+        val snow = simulation()
+        snow.run(120)
+        val before = snow.drift("tabs").heights.average()
+        snow.place("tabs", 14f, 300f)
+        assertEquals(before, snow.drift("tabs").heights.average(), .0001)
+        repeat(15) { snow.place("tabs", 14f, 300f + 20f * it) }
+        assertTrue(snow.drift("tabs").heights.average() < before)
+        snow.shake("nothing here", 0f, 5f, 5f)
     }
 
     @Test

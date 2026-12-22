@@ -106,8 +106,8 @@ fun <T> ModernGlassNavigation(
             onTabSelected = { latest(items[it.coerceIn(items.indices)]) },
             backdrop = backdrop,
             tabsCount = items.size,
-            modifier = Modifier.weight(1f).height(64.dp),
-            overlayModifier = Modifier.snowDrift("tabs"),
+            modifier = Modifier.weight(1f).height(64.dp).snowTouch("tabs"),
+            overlayModifier = Modifier.snowDrift("tabs", touch = false),
         ) {
             items.forEach { item ->
                 LiquidBottomTab(
@@ -131,10 +131,12 @@ fun <T> ModernGlassNavigation(
                 }
             }
         }
-        if (showSearch)
+        if (showSearch) {
+            val searchPress = io.github.ntvien.liquidglass.rememberGlassInteraction()
             LiquidSurface(
+                interaction = searchPress,
                 modifier =
-                    Modifier.size(64.dp).snowDrift("search").semantics {
+                    Modifier.size(64.dp).snowDrift("search", searchPress).semantics {
                         contentDescription = "Search"
                         this.selected = searchActive
                     },
@@ -153,6 +155,7 @@ fun <T> ModernGlassNavigation(
                     )
                 }
             }
+        }
     }
 }
 

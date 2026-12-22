@@ -126,3 +126,37 @@ fun buildAccentColorScheme(accent: AppAccentColor, darkTheme: Boolean): ColorSch
         )
     }
 }
+
+/** Buttons, toggles and selections in iOS blue; backgrounds and text keep the chosen accent. */
+fun ColorScheme.withBlueControls(darkTheme: Boolean): ColorScheme =
+    if (darkTheme) copy(
+        primary = Color(0xFF0A84FF),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFF0B4A8F),
+        onPrimaryContainer = Color(0xFFD6EAFF),
+        inversePrimary = Color(0xFF007AFF),
+        secondary = Color(0xFF64B5FF),
+        onSecondary = Color(0xFF00213F),
+        secondaryContainer = Color(0xFF123A63),
+        onSecondaryContainer = Color(0xFFCFE6FF),
+        tertiary = Color(0xFF64D2FF),
+        onTertiary = Color(0xFF00212E),
+        tertiaryContainer = Color(0xFF0D4159),
+        onTertiaryContainer = Color(0xFFCDEFFF),
+        surfaceTint = Color(0xFF0A84FF),
+    ) else copy(
+        primary = Color(0xFF007AFF),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFCCE4FF),
+        onPrimaryContainer = Color(0xFF00305F),
+        inversePrimary = Color(0xFF64B5FF),
+        secondary = Color(0xFF2B7CD3),
+        onSecondary = Color.White,
+        secondaryContainer = Color(0xFFDCEDFF),
+        onSecondaryContainer = Color(0xFF00305F),
+        tertiary = Color(0xFF0089B8),
+        onTertiary = Color.White,
+        tertiaryContainer = Color(0xFFD3F1FF),
+        onTertiaryContainer = Color(0xFF003549),
+        surfaceTint = Color(0xFF007AFF),
+    )

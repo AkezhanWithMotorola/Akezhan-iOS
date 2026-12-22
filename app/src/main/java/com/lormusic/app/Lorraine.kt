@@ -1,5 +1,7 @@
 package com.lormusic.app
 
+import com.lormusic.app.ui.components.SmoothTextField
+import com.lormusic.app.ui.components.SmoothOutlinedTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -8,7 +10,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import android.Manifest
 import android.content.ClipData
@@ -495,7 +496,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                         Icon(Icons.Filled.Search, if (language == "ru") "Поиск по чатам" else "Search chats", tint = colors.onSurface)
                                     }
                                 }
-                                if (searchChats) OutlinedTextField(chatQuery, { chatQuery = it }, Modifier.fillMaxWidth(),
+                                if (searchChats) SmoothOutlinedTextField(chatQuery, { chatQuery = it }, Modifier.fillMaxWidth(),
                                     singleLine = true, placeholder = { Text(if (language == "ru") "Поиск по сообщениям" else "Search messages") })
                                 FilledTonalButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
                                     chatId = LorraineThread().id
@@ -686,9 +687,9 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                             })
                                     }
                                 }
-                                BasicTextField(input, { input = it.take(2000) }, Modifier.weight(1f).padding(end = 4.dp),
+                                SmoothTextField(input, { input = it.take(2000) }, Modifier.weight(1f).padding(end = 4.dp),
                                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
-                                    cursorBrush = SolidColor(colors.primary), maxLines = 4,
+                                    cursorColor = colors.primary, maxLines = 4,
                                     decorationBox = { field ->
                                         Box {
                                             field()

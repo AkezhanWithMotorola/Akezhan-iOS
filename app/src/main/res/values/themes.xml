@@ -14,4 +14,8 @@
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowDisablePreview">true</item>
     </style>
+    <style name="LorAlertAnimation">
+        <item name="android:windowEnterAnimation">@anim/lor_alert_in</item>
+        <item name="android:windowExitAnimation">@anim/lor_alert_out</item>
+    </style>
 </resources>

@@ -147,7 +147,8 @@ half4 main(float2 coord) {
     float2 grad = normalizedOrZero(gradSdRoundedRect(centeredCoord, halfSize, gradRadius) + depthEffect * normalizedOrZero(centeredCoord));
     
     float2 refractedCoord = coord + d * grad;
-    float dispersionIntensity = chromaticAberration * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
+    // liquid-glass change: the rim splits light evenly on every side instead of only in the corners.
+    float dispersionIntensity = chromaticAberration * 0.4;
     float2 dispersedCoord = d * grad * dispersionIntensity;
     
     half4 color = half4(0.0);

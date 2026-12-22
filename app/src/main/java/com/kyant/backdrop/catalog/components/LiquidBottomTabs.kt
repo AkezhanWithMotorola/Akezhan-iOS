@@ -170,7 +170,7 @@ fun LiquidBottomTabs(
                     effects = {
                         vibrancy()
                         blur(blurRadius.toPx())
-                        lens(24f.dp.toPx(), 48f.dp.toPx())
+                        lens(24f.dp.toPx(), 48f.dp.toPx(), chromaticAberration = true)
                     },
                     layerBlock = {
                         val progress = dampedDragAnimation.pressProgress

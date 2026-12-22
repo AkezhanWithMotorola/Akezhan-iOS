@@ -19,20 +19,26 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastFirstOrNull
@@ -43,6 +49,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.tanh
+
+/** Spectrum around the rim; ends with the first color so that the sweep has no seam. */
+private val RainbowRim = listOf(
+    Color(0xFF5AC8FA), Color(0xFF7D7AFF), Color(0xFFFF6BD6), Color(0xFFFF8A65),
+    Color(0xFFFFE066), Color(0xFF6BF0A0), Color(0xFF5AC8FA),
+)
 
 /**
  * Press state of a glass element: it swells when pressed, tilts toward the finger while dragged and glints at the
@@ -96,17 +108,46 @@ half4 main(float2 coord) {
                     shape.bottomEnd.toPx(size, this), shape.bottomStart.toPx(size, this),
                 )
             ) return@stretch
+            val stretch = stretch(size, this)
+            translationX = stretch.shift.x
+            translationY = stretch.shift.y
+            scaleX = stretch.scaleX
+            scaleY = stretch.scaleY
+        }
+    }
+
+    internal class Stretch(val shift: Offset, val scaleX: Float, val scaleY: Float)
+
+    /** Current deformation of an element of this size; whatever sits on the glass applies the same one. */
+    internal fun stretch(size: Size, density: Density): Stretch = with(density) {
+        val progress = press.value.coerceIn(0f, 1f)
+        if (progress == 0f || size.minDimension <= 1f) return Stretch(Offset.Zero, 1f, 1f)
+        val drag = dragOffset / size.minDimension
+        val x = tanh(drag.x * 2f)
+        val y = tanh(drag.y * 2f)
+        val shift = 7.dp.toPx() * progress
+        val swell = 6.dp.toPx() * progress
+        val pull = 8.dp.toPx() * progress
+        Stretch(
+            Offset(shift * x, shift * y),
+            1f + (swell + pull * abs(x)) / size.width,
+            1f + (swell + pull * abs(y)) / size.height,
+        )
+    }
+
+    /** The rim splits light into a rainbow while the glass is pressed. */
+    internal fun rainbowModifier(shape: Shape): Modifier = Modifier.drawWithCache {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val brush = Brush.sweepGradient(RainbowRim)
+        val wide = Stroke(5.dp.toPx())
+        val thin = Stroke(2.dp.toPx())
+        onDrawWithContent {
+            drawContent()
             val progress = press.value.coerceIn(0f, 1f)
-            val drag = dragOffset / size.minDimension
-            val x = tanh(drag.x * 2f)
-            val y = tanh(drag.y * 2f)
-            val shift = 7.dp.toPx() * progress
-            val swell = 6.dp.toPx() * progress
-            val pull = 8.dp.toPx() * progress
-            translationX = shift * x
-            translationY = shift * y
-            scaleX = 1f + (swell + pull * abs(x)) / size.width
-            scaleY = 1f + (swell + pull * abs(y)) / size.height
+            if (progress > 0f) {
+                drawOutline(outline, brush, alpha = .22f * progress, style = wide)
+                drawOutline(outline, brush, alpha = .75f * progress, style = thin)
+            }
         }
     }
 

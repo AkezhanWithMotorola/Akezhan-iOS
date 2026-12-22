@@ -95,7 +95,7 @@ fun BackupDialogs(onExport: () -> String, onImport: (String) -> Boolean, onDismi
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (textMode) {
-                    OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("JSON") },
+                    SmoothOutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("JSON") },
                         modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp), enabled = !busy)
                     TextButton(onClick = { clipboard.getText()?.text?.let { text = it } }, enabled = !busy) { Text(strings.betaText("paste")) }
                     Button(onClick = { validate(text) }, enabled = !busy && text.isNotBlank()) { Text(strings.betaText("validate")) }
