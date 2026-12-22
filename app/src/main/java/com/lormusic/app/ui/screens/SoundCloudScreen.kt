@@ -1,5 +1,6 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.ui.components.BlurredAlertDialog as AlertDialog
 import com.lormusic.app.ui.components.topBackdropBlur
 import com.lormusic.app.ui.components.ServiceScreenShell
 import com.lormusic.app.ui.components.LocalPureMaterialYou

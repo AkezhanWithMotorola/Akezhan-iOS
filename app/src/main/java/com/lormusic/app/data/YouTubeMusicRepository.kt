@@ -93,7 +93,7 @@ object YouTubeMusicRepository {
     var currentLanguage: String = java.util.Locale.getDefault().language
 
     @Volatile
-    var currentClientVersion: String = "1.20250219.01.00"
+    var currentClientVersion: String = "1.20260301.01.00"
 
     @Volatile
     var cachedWebViewProfile: GoogleAccountProfile? = null
@@ -164,12 +164,25 @@ object YouTubeMusicRepository {
     }
 
     private fun buildSapisidHashHeader(cookie: String, origin: String = YTM_ORIGIN): String? {
-        val sapisid = extractSapisid(cookie) ?: return null
+        val values = cookie.split(';').mapNotNull { part ->
+            val split = part.indexOf('=')
+            if (split > 0) part.substring(0, split).trim() to part.substring(split + 1).trim() else null
+        }.toMap()
         val timestampSec = System.currentTimeMillis() / 1000L
-        val input = "$timestampSec $sapisid $origin"
-        val digest = MessageDigest.getInstance("SHA-1").digest(input.toByteArray(StandardCharsets.UTF_8))
-        val sha1Hex = digest.joinToString("") { "%02x".format(it) }
-        return "SAPISIDHASH ${timestampSec}_$sha1Hex"
+        fun hash(secret: String): String {
+            val input = "$timestampSec $secret $origin"
+            val digest = MessageDigest.getInstance("SHA-1").digest(input.toByteArray(StandardCharsets.UTF_8))
+            return "${timestampSec}_" + digest.joinToString("") { "%02x".format(it) }
+        }
+        val parts = mutableListOf<String>()
+        val base = values["SAPISID"]?.takeIf { it.isNotBlank() }
+            ?: values["__Secure-3PAPISID"]?.takeIf { it.isNotBlank() }
+            ?: values["__Secure-1PAPISID"]?.takeIf { it.isNotBlank() }
+            ?: return null
+        parts.add("SAPISIDHASH ${hash(base)}")
+        values["__Secure-1PAPISID"]?.takeIf { it.isNotBlank() }?.let { parts.add("SAPISID1PHASH ${hash(it)}") }
+        values["__Secure-3PAPISID"]?.takeIf { it.isNotBlank() }?.let { parts.add("SAPISID3PHASH ${hash(it)}") }
+        return parts.joinToString(" ")
     }
 
     private fun buildWebRemixContextJson(includePageId: Boolean = false): JSONObject {
@@ -221,10 +234,13 @@ object YouTubeMusicRepository {
                 setRequestProperty("X-Goog-AuthUser", currentAuthUser.ifBlank { "0" })
                 setRequestProperty("X-YouTube-Client-Name", "67")
                 setRequestProperty("X-YouTube-Client-Version", currentClientVersion)
+                (currentVisitorData ?: cachedVisitorData)?.takeIf { it.isNotBlank() }?.let {
+                    setRequestProperty("X-Goog-Visitor-Id", it)
+                }
                 pageIdHeader?.takeIf { it.isNotBlank() }?.let { setRequestProperty("X-Goog-PageId", it) }
                 setRequestProperty(
                     "User-Agent",
-                    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
                 )
                 if (!cookie.isNullOrBlank()) {
                     setRequestProperty("Cookie", cookie)
@@ -1809,23 +1825,79 @@ object YouTubeMusicRepository {
             val tempAudioOut = File(context.cacheDir, "yt_audio_${System.currentTimeMillis()}.m4a")
 
             try {
-                val audioConn = (URL(streamUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 10000
-                    readTimeout = 25000
-                    setRequestProperty("User-Agent", ANDROID_USER_AGENT)
+                val isHlsUrl = streamUrl.contains(".m3u8", ignoreCase = true) ||
+                    streamUrl.contains("manifest.googlevideo.com", ignoreCase = true) ||
+                    streamUrl.contains("/hls_playlist/", ignoreCase = true)
+
+                fun openDownloadConn(targetUrl: String, range: HlsByteRange? = null): HttpURLConnection {
+                    val ua = if (targetUrl.contains("ios", ignoreCase = true) || isHlsUrl) {
+                        "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1 like Mac OS X; en_US)"
+                    } else {
+                        ANDROID_USER_AGENT
+                    }
+                    return (URL(targetUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 12000
+                        readTimeout = 25000
+                        setRequestProperty("User-Agent", ua)
+                        if (range != null) {
+                            setRequestProperty("Range", "bytes=${range.offset}-${range.offset + range.length - 1}")
+                        }
+                    }
                 }
-                val contentLength = audioConn.contentLengthLong
-                audioConn.inputStream.use { input ->
+
+                fun downloadHlsToFile(playlistUrl: String, playlistText: String? = null) {
+                    var currentUrl = playlistUrl
+                    var currentText = playlistText ?: openDownloadConn(currentUrl).inputStream.bufferedReader().use { it.readText() }
+                    var parsed = HlsAudioPlaylist.parse(currentUrl, currentText)
+                    if (parsed.childPlaylist != null) {
+                        currentUrl = parsed.childPlaylist!!
+                        currentText = openDownloadConn(currentUrl).inputStream.bufferedReader().use { it.readText() }
+                        parsed = HlsAudioPlaylist.parse(currentUrl, currentText)
+                    }
+                    val totalParts = parsed.parts.size.coerceAtLeast(1)
                     FileOutputStream(tempInput).use { output ->
                         val buffer = ByteArray(16384)
-                        var bytesRead: Int
-                        var totalBytes = 0L
-                        while (input.read(buffer).also { bytesRead = it } != -1) {
-                            output.write(buffer, 0, bytesRead)
-                            totalBytes += bytesRead
-                            if (contentLength > 0L) {
-                                val progress = (totalBytes.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
-                                onProgress?.invoke(progress)
+                        parsed.parts.forEachIndexed { idx, part ->
+                            openDownloadConn(part.url, part.range).inputStream.use { input ->
+                                var bytesRead: Int
+                                while (input.read(buffer).also { bytesRead = it } != -1) {
+                                    output.write(buffer, 0, bytesRead)
+                                }
+                            }
+                            onProgress?.invoke(((idx + 1).toFloat() / totalParts.toFloat()).coerceIn(0f, 1f))
+                        }
+                    }
+                }
+
+                if (isHlsUrl) {
+                    downloadHlsToFile(streamUrl)
+                } else {
+                    val audioConn = openDownloadConn(streamUrl)
+                    val contentLength = audioConn.contentLengthLong
+                    val contentType = audioConn.contentType.orEmpty()
+                    if (contentType.contains("mpegurl", ignoreCase = true)) {
+                        val text = audioConn.inputStream.bufferedReader().use { it.readText() }
+                        downloadHlsToFile(streamUrl, text)
+                    } else {
+                        audioConn.inputStream.use { input ->
+                            FileOutputStream(tempInput).use { output ->
+                                val buffer = ByteArray(16384)
+                                var bytesRead: Int
+                                var totalBytes = 0L
+                                while (input.read(buffer).also { bytesRead = it } != -1) {
+                                    output.write(buffer, 0, bytesRead)
+                                    totalBytes += bytesRead
+                                    if (contentLength > 0L) {
+                                        val progress = (totalBytes.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
+                                        onProgress?.invoke(progress)
+                                    }
+                                }
+                            }
+                        }
+                        if (tempInput.length() < 128 * 1024L) {
+                            val head = runCatching { tempInput.readText().trimStart() }.getOrNull().orEmpty()
+                            if (head.startsWith("#EXTM3U")) {
+                                downloadHlsToFile(streamUrl, head)
                             }
                         }
                     }

@@ -2,6 +2,7 @@
 
 package com.lormusic.app
 
+import com.lormusic.app.ui.components.BlurredAlertDialog as AlertDialog
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
@@ -290,60 +291,27 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
         }
     }
 
-    systemDocument?.let { document ->
-        val closeDocument = { systemDocument = null }
-        var docBackProgress by remember { mutableFloatStateOf(0f) }
-        BackHandler(previewOverride = { docBackProgress = it }, onBack = closeDocument)
-        CompositionLocalProvider(
-            LocalStrings provides currentStrings,
-            LocalMaterialArrows provides playerViewModel.materialArrows.value,
-            LocalPureMaterialYou provides pureMaterialYou,
-            LocalLiquidGlassTransparency provides playerViewModel.glassTransparency.value
-        ) {
-            com.lormusic.app.ui.components.ModernGlassProviders {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .backPreviewTransform { docBackProgress }
-                ) {
-                    com.lormusic.app.ui.components.SystemDocumentScreen(
-                        document, selectedAppIcon, appLanguage.contentLanguageCode, closeDocument
-                    )
-                }
-            }
-        }
-        return
-    }
-
-    if (showLorraine) {
-    CompositionLocalProvider(LocalStrings provides currentStrings, LocalPureMaterialYou provides pureMaterialYou) {
-    LorraineScreen(
-        language = appLanguage.contentLanguageCode,
-        enableBlur = effectiveEnableBlur,
-        useGlass = isGlassActive,
-        transparency = playerViewModel.glassTransparency.value,
-        materialArrows = playerViewModel.materialArrows.value,
-        close = { showLorraine = false },
-        glass = { glassRequest = true; selectedTab = LorTab.SETTINGS },
-        playlist = { artist ->
-            val search = artist.trim().replace("рамштайн", "rammstein", ignoreCase = true)
-            val local = if (search.isBlank()) emptyList() else (playerViewModel.allSongs.value + playerViewModel.savedYtSongs.value + playerViewModel.savedScSongs.value).distinctBy { it.id }.filter {
-                it.artist.replace("рамштайн", "rammstein", ignoreCase = true).contains(search, ignoreCase = true)
-            }.take(100)
-            val songs = if (local.isEmpty() && search.isNotBlank()) {
-                com.lormusic.app.data.YouTubeMusicRepository.searchYtMusic(search, 25)
-                    .filter { it.artist.contains(search, ignoreCase = true) }
-            } else local
-            if (songs.isNotEmpty()) playerViewModel.createPlaylist(artist, songs)
-            songs.size
-        }
+    val dialogBlurCount = remember { mutableIntStateOf(0) }
+    val dialogBlurRadius by animateDpAsState(
+        targetValue = if (dialogBlurCount.intValue > 0 && effectiveEnableBlur) 14.dp else 0.dp,
+        animationSpec = tween(180),
+        label = "dialogBlur"
     )
-    }
-    return
-    }
+
+    val newYearMode by remember(context) { com.lormusic.app.ui.components.newYearModePreference(context) }
+    val snowMode by remember(context) { com.lormusic.app.ui.components.snowModePreference(context) }
+    val legacyDesign by remember(context) { com.lormusic.app.ui.components.legacyDesignPreference(context) }
+    val dialogOverlayHost = remember { com.lormusic.app.ui.components.DialogOverlayHost() }
 
     com.lormusic.app.ui.components.ModernGlassProviders(sourceKey=appBackdrop) {
     CompositionLocalProvider(
+        com.lormusic.app.ui.components.LocalNewYearMode provides newYearMode,
+        com.lormusic.app.ui.components.LocalSnowMode provides snowMode,
+        com.lormusic.app.ui.components.LocalLegacyDesign provides legacyDesign,
+        com.lormusic.app.ui.components.LocalDialogOverlayHost provides dialogOverlayHost,
+        com.lormusic.app.ui.components.LocalAppHazeState provides hazeState,
+        com.lormusic.app.ui.components.LocalAppBlurEnabled provides effectiveEnableBlur,
+        com.lormusic.app.ui.components.LocalDialogBlurCount provides dialogBlurCount,
         com.lormusic.app.ui.components.LocalBackPreview provides { backProgress = it },
         LocalAppBackdrop provides appBackdrop,
         LocalLiquidGlassEnabled provides isGlassActive,
@@ -353,10 +321,11 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
         LocalMaterialArrows provides playerViewModel.materialArrows.value,
         LocalStrings provides currentStrings
     ) {
-    Box(Modifier.fillMaxSize().backPreviewTransform { backProgress }) {
+    Box(Modifier.fillMaxSize()) {
         Surface(
             modifier = Modifier
                 .fillMaxSize()
+                .backPreviewTransform { backProgress }
                 .nestedScroll(navBarNestedScrollConnection)
                 .then(
                     if (showUpdateDialog && enableBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1050,7 +1019,15 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                     ) + fadeOut(tween(200))
                 ) {
                     currentSong?.let { song ->
-                        Surface(modifier = Modifier.fillMaxSize()) {
+                        var nowPlayingBackProgress by remember { mutableFloatStateOf(0f) }
+                        CompositionLocalProvider(
+                            com.lormusic.app.ui.components.LocalBackPreview provides { nowPlayingBackProgress = it }
+                        ) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .backPreviewTransform { nowPlayingBackProgress }
+                        ) {
                             NowPlayingScreen(
                                 song = song,
                                 isPlaying = isPlaying,
@@ -1105,6 +1082,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                 onRefreshLyrics = { playerViewModel.loadLyricsFor(song) },
                                 onTranslateLyrics = {
                                     val target = when (appLanguage) {
+                                        AppLanguage.KK -> "kk"
                                         AppLanguage.UK -> "uk"
                                         AppLanguage.EN -> "en"
                                         AppLanguage.PL -> "pl"
@@ -1121,6 +1099,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                 onSelectAudioDevice = playerViewModel::setPreferredAudioDevice,
                                 onClose = { showNowPlaying = false }
                             )
+                        }
                         }
                     }
                 }
@@ -1353,11 +1332,155 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                 onToggleDynamicPlayerColors = playerViewModel::setUseDynamicPlayerColors,
                 onToggleBetaDynamicPlaybackContext = playerViewModel::setBetaDynamicPlaybackContext,
                 onOpenEqualizer = { showEqualizerSheet = true },
+                fullSettingsContent = { finishOnboarding ->
+                    ProfileScreen(
+                        onboardingMode = true,
+                        onFinishOnboarding = finishOnboarding,
+                        restoreSystemCategory = restoreSystemCategory,
+                        onSystemCategoryRestored = { restoreSystemCategory = false },
+                        onOpenSystemDocument = { document ->
+                            restoreSystemCategory = true
+                            systemDocument = document
+                        },
+                        openLiquidGlass = glassRequest,
+                        onLiquidGlassOpened = { glassRequest = false },
+                        expressiveHeader = playerViewModel.expressiveHeader.value,
+                        materialArrows = playerViewModel.materialArrows.value,
+                        onToggleExpressiveHeader = playerViewModel::setExpressiveHeader,
+                        onToggleMaterialArrows = playerViewModel::setMaterialArrows,
+                        expressiveNavigation = playerViewModel.expressiveNavigation.value,
+                        onToggleExpressiveNavigation = playerViewModel::setExpressiveNavigation,
+                        navTabOrder = playerViewModel.navTabOrder.value,
+                        ytNavTabOrder = playerViewModel.ytNavTabOrder.value,
+                        scNavTabOrder = playerViewModel.scNavTabOrder.value,
+                        onUpdateYtNavTabOrder = playerViewModel::setYtNavTabOrder,
+                        onUpdateScNavTabOrder = playerViewModel::setScNavTabOrder,
+                        onUpdateNavTabOrder = playerViewModel::setNavTabOrder,
+                        totalSongsCount = playerViewModel.allSongs.value.size,
+                        localSongsCount = playerViewModel.allSongs.value.size,
+                        favoritesCount = favoriteIds.size,
+                        playlistsCount = playlists.size,
+                        themeMode = themeMode,
+                        accentColor = playerViewModel.accentColor.value,
+                        useDynamicColor = useDynamicColor,
+                        useSquigglySlider = useSquigglySlider,
+                        enableBlur = enableBlur,
+                        pureMaterialYou = pureMaterialYou,
+                        showNavBarLabels = playerViewModel.showNavBarLabels.value,
+                        useLiquidGlass = playerViewModel.useLiquidGlass.value,
+                        glassTransparency = playerViewModel.glassTransparency.value,
+                        onGlassTransparencyChange = playerViewModel::setGlassTransparency,
+                        hazeState = hazeState,
+                        useDynamicPlayerColors = playerViewModel.useDynamicPlayerColors.value,
+                        enableBetaUpdates = playerViewModel.enableBetaUpdates.value,
+                        betaExpandingSearch = playerViewModel.betaExpandingSearch.value,
+                        betaSeparateHeaderBubbles = playerViewModel.betaSeparateHeaderBubbles.value,
+                        betaDynamicPlaybackContext = playerViewModel.betaDynamicPlaybackContext.value,
+                        betaAutoHideNavBar = betaAutoHideNavBar,
+                        betaTesterJokes = playerViewModel.betaTesterJokes.value,
+                        betaTesterJokesUnlocked = playerViewModel.betaTesterJokesUnlocked.value,
+                        onUnlockBetaTesterJokes = playerViewModel::unlockBetaTesterJokes,
+                        onToggleBetaTesterJokes = playerViewModel::setBetaTesterJokes,
+                        betaHideDividers = playerViewModel.betaHideDividers.value,
+                        useAlbumArtGradient = playerViewModel.useAlbumArtGradient.value,
+                        useMyWaveCoverGradient = playerViewModel.useMyWaveCoverGradient.value,
+                        autoTagFixEnabled = playerViewModel.autoTagFixEnabled.value,
+                        appLanguage = appLanguage,
+                        enablePlayerSwipe = enablePlayerSwipe,
+                        hideDemoTracks = hideDemoTracks,
+                        selectedAppIcon = selectedAppIcon,
+                        playbackSpeed = playbackSpeed,
+                        sleepTimerRemainingSec = sleepTimerRemainingSec,
+                        onChangeThemeMode = playerViewModel::setThemeMode,
+                        onChangeAccentColor = playerViewModel::setAccentColor,
+                        onToggleDynamicColor = playerViewModel::setUseDynamicColor,
+                        onToggleSquigglySlider = playerViewModel::setUseSquigglySlider,
+                        onToggleBlur = playerViewModel::setEnableBlur,
+                        onTogglePureMaterialYou = playerViewModel::setPureMaterialYou,
+                        onToggleShowNavBarLabels = playerViewModel::setShowNavBarLabels,
+                        onToggleLiquidGlass = playerViewModel::setUseLiquidGlass,
+                        onToggleDynamicPlayerColors = playerViewModel::setUseDynamicPlayerColors,
+                        onToggleBetaUpdates = playerViewModel::setEnableBetaUpdates,
+                        onToggleBetaExpandingSearch = playerViewModel::setBetaExpandingSearch,
+                        onToggleBetaSeparateHeaderBubbles = playerViewModel::setBetaSeparateHeaderBubbles,
+                        onToggleBetaDynamicPlaybackContext = playerViewModel::setBetaDynamicPlaybackContext,
+                        onToggleBetaAutoHideNavBar = playerViewModel::setBetaAutoHideNavBar,
+                        onToggleBetaHideDividers = playerViewModel::setBetaHideDividers,
+                        onToggleAlbumArtGradient = playerViewModel::setUseAlbumArtGradient,
+                        onToggleMyWaveCoverGradient = playerViewModel::setUseMyWaveCoverGradient,
+                        onToggleAutoTagFix = playerViewModel::setAutoTagFixEnabled,
+                        onSelectLanguage = playerViewModel::setAppLanguage,
+                        onTogglePlayerSwipe = playerViewModel::setEnablePlayerSwipe,
+                        onToggleHideDemoTracks = playerViewModel::setHideDemoTracks,
+                        onSelectAppIcon = playerViewModel::setAppIconOption,
+                        onChangePlaybackSpeed = playerViewModel::setPlaybackSpeed,
+                        onSetSleepTimer = playerViewModel::setSleepTimer,
+                        onRescanLocalMusic = {
+                            if (hasStoragePermission) playerViewModel.rescanLocalMusic()
+                            else permissionLauncher.launch(requiredPermission)
+                        },
+                        onOpenTagFix = { showTagFixSheet = true },
+                        onExportBackup = playerViewModel::exportBackup,
+                        onImportBackup = playerViewModel::importBackup,
+                        onCheckForUpdates = { playerViewModel.checkForUpdates(silent = false) },
+                        onCategoryOpenChange = { settingsCategoryOpen = it },
+                        onBackToLibrary = finishOnboarding
+                    )
+                },
                 onFinishOnboarding = { _ ->
                     playerViewModel.setOnboardingCompleted(true)
                 }
             )
         }
+
+        if (showLorraine) {
+            LorraineScreen(
+                language = appLanguage.contentLanguageCode,
+                enableBlur = effectiveEnableBlur,
+                useGlass = isGlassActive,
+                transparency = playerViewModel.glassTransparency.value,
+                materialArrows = playerViewModel.materialArrows.value,
+                close = { showLorraine = false },
+                glass = { glassRequest = true; showLorraine = false; selectedTab = LorTab.SETTINGS },
+                playlist = { artist ->
+                    val search = artist.trim().replace("рамштайн", "rammstein", ignoreCase = true)
+                    val local = if (search.isBlank()) emptyList() else (playerViewModel.allSongs.value + playerViewModel.savedYtSongs.value + playerViewModel.savedScSongs.value).distinctBy { it.id }.filter {
+                        it.artist.replace("рамштайн", "rammstein", ignoreCase = true).contains(search, ignoreCase = true)
+                    }.take(100)
+                    val songs = if (local.isEmpty() && search.isNotBlank()) {
+                        com.lormusic.app.data.YouTubeMusicRepository.searchYtMusic(search, 25)
+                            .filter { it.artist.contains(search, ignoreCase = true) }
+                    } else local
+                    if (songs.isNotEmpty()) playerViewModel.createPlaylist(artist, songs)
+                    songs.size
+                }
+            )
+        }
+
+        systemDocument?.let { document ->
+            val closeDocument = { systemDocument = null }
+            var docBackProgress by remember { mutableFloatStateOf(0f) }
+            BackHandler(previewOverride = { docBackProgress = it }, onBack = closeDocument)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .backPreviewTransform { docBackProgress }
+            ) {
+                com.lormusic.app.ui.components.SystemDocumentScreen(
+                    document, selectedAppIcon, appLanguage.contentLanguageCode, closeDocument
+                )
+            }
+        }
+
+        com.lormusic.app.ui.components.NewYearGarland(
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
+        com.lormusic.app.ui.components.SnowfallOverlay(
+            modifier = Modifier.fillMaxSize()
+        )
+
+        com.lormusic.app.ui.components.DialogOverlayHostRenderer(dialogOverlayHost)
     }
     }
     }

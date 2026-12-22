@@ -1,5 +1,6 @@
 package com.lormusic.app
 
+import com.lormusic.app.ui.components.BlurredDialog as Dialog
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts

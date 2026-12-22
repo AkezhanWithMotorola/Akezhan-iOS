@@ -1,5 +1,6 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.ui.components.BlurredAlertDialog as AlertDialog
 import androidx.compose.material3.Slider
 
 import android.content.ClipData
@@ -392,11 +393,12 @@ fun NowPlayingScreen(
                     Spacer(Modifier.height(6.dp))
 
                     var coverDragX by remember { mutableFloatStateOf(0f) }
+                    var swipeDirection by remember { mutableIntStateOf(1) }
                     val animatedCoverDragX by animateFloatAsState(
                         targetValue = coverDragX,
                         animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium
+                            dampingRatio = Spring.DampingRatioLowBouncy,
+                            stiffness = Spring.StiffnessMediumLow
                         ),
                         label = "nowPlayingCoverSwipe"
                     )
@@ -420,12 +422,13 @@ fun NowPlayingScreen(
                                         totalDrag = 0f
                                     },
                                     onDragEnd = {
-                                        val threshold = 90f
-
+                                        val threshold = 85f
                                         if (totalDrag < -threshold) {
+                                            swipeDirection = 1
                                             view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                                             onNext()
                                         } else if (totalDrag > threshold) {
+                                            swipeDirection = -1
                                             view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                                             onPrevious()
                                         }
@@ -436,28 +439,58 @@ fun NowPlayingScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight(0.92f)
-                                .aspectRatio(1f)
-                                .graphicsLayer {
-                                    translationX = (animatedCoverDragX * 0.45f).coerceIn(-90f, 90f)
-                                    rotationZ = (animatedCoverDragX * 0.025f).coerceIn(-6f, 6f)
-                                }
-                                .scale(coverScale)
-                                .clip(RoundedCornerShape(30.dp))
-                                .clickable {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                    showLyrics = true
-                                }
-                        ) {
-                            SongArtwork(
-                                seed = song.coverColorSeed,
-                                albumArtUri = song.albumArtUri,
-                                songUri = song.uri,
-                                cornerRadius = 30.dp,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                        AnimatedContent(
+                            targetState = song,
+                            transitionSpec = {
+                                val dir = swipeDirection
+                                (slideInHorizontally(
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                ) { width -> (width * 0.42f * dir).toInt() } +
+                                    fadeIn(tween(220)) +
+                                    scaleIn(initialScale = 0.88f, animationSpec = tween(240)))
+                                    .togetherWith(
+                                        slideOutHorizontally(
+                                            animationSpec = tween(220, easing = FastOutSlowInEasing)
+                                        ) { width -> (-width * 0.42f * dir).toInt() } +
+                                            fadeOut(tween(180)) +
+                                            scaleOut(targetScale = 0.86f, animationSpec = tween(200))
+                                    )
+                            },
+                            label = "nowPlayingCoverTransition",
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) { targetSong ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight(0.92f)
+                                    .aspectRatio(1f)
+                                    .graphicsLayer {
+                                        val drag = animatedCoverDragX
+                                        translationX = (drag * 0.68f).coerceIn(-220f, 220f)
+                                        rotationZ = (drag * 0.032f).coerceIn(-9f, 9f)
+                                        val dragScale = 1f - (kotlin.math.abs(drag) / 1500f).coerceIn(0f, 0.08f)
+                                        scaleX = dragScale
+                                        scaleY = dragScale
+                                        alpha = 1f - (kotlin.math.abs(drag) / 950f).coerceIn(0f, 0.25f)
+                                    }
+                                    .scale(coverScale)
+                                    .clip(RoundedCornerShape(30.dp))
+                                    .clickable {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                        showLyrics = true
+                                    }
+                            ) {
+                                SongArtwork(
+                                    seed = targetSong.coverColorSeed,
+                                    albumArtUri = targetSong.albumArtUri,
+                                    songUri = targetSong.uri,
+                                    cornerRadius = 30.dp,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                         }
                     }
 
@@ -1622,6 +1655,133 @@ private fun FullScreenLyricsLayout(
                 LocalAppBackdrop provides lyricsBackdrop,
                 LocalLiquidGlassEnabled provides useLiquidGlass
             ) {
+                var showSourceMenu by remember { mutableStateOf(false) }
+                val currentLyricsSource by com.lormusic.app.data.LyricsRepository.preferredSource
+                val resolvedSource by com.lormusic.app.data.LyricsRepository.resolvedSource
+                val availableSources by com.lormusic.app.data.LyricsRepository.availableSources
+
+                LaunchedEffect(song.id) {
+                    com.lormusic.app.data.LyricsRepository.probeAvailableSources(song)
+                }
+
+                val activeDisplaySource = resolvedSource
+                    ?: currentLyricsSource.takeIf { it != com.lormusic.app.data.LyricsSource.AUTO }
+                val sourcePrefix = when (strings) {
+                    com.lormusic.app.model.StringsRu, com.lormusic.app.model.StringsRandom -> "Источник"
+                    com.lormusic.app.model.StringsKk -> "Дереккөз"
+                    com.lormusic.app.model.StringsUk -> "Джерело"
+                    com.lormusic.app.model.StringsDe -> "Quelle"
+                    com.lormusic.app.model.StringsPl -> "Źródło"
+                    else -> "Source"
+                }
+
+                if (showSourceMenu) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null
+                            ) { showSourceMenu = false }
+                    )
+                }
+
+                if (availableSources.isNotEmpty() || activeDisplaySource != null) {
+                    val menuItems = if (availableSources.isNotEmpty()) availableSources
+                    else listOfNotNull(activeDisplaySource)
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 12.dp, end = 12.dp),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .height(34.dp)
+                                .lyricsGlassBubble(
+                                    shape = CircleShape,
+                                    hazeState = lyricsHazeState,
+                                    enableBlur = enableBlur,
+                                    isLiquidGlass = useLiquidGlass
+                                )
+                                .clickable {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    showSourceMenu = !showSourceMenu
+                                }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "$sourcePrefix: ",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                            )
+                            Text(
+                                text = activeDisplaySource?.label ?: menuItems.first().label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = showSourceMenu,
+                            enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.92f, animationSpec = tween(150)),
+                            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.92f, animationSpec = tween(120))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .padding(top = 6.dp)
+                                    .widthIn(min = 165.dp, max = 210.dp)
+                                    .lyricsGlassBubble(
+                                        shape = RoundedCornerShape(20.dp),
+                                        hazeState = lyricsHazeState,
+                                        enableBlur = enableBlur,
+                                        isLiquidGlass = useLiquidGlass
+                                    )
+                                    .padding(vertical = 6.dp)
+                            ) {
+                                menuItems.forEach { src ->
+                                    val isCurrent = src == activeDisplaySource
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                showSourceMenu = false
+                                                com.lormusic.app.data.LyricsRepository.preferredSource.value = src
+                                                onRefresh()
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = src.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isCurrent) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (isCurrent) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -1631,58 +1791,63 @@ private fun FullScreenLyricsLayout(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     val isPlainMode = displayMode == LyricsDisplayMode.PLAIN
-                    Box(
+                    val hasTranslations = lyrics.any { it.isTranslation }
+                    Row(
                         modifier = Modifier
-                            .size(46.dp)
+                            .height(46.dp)
                             .lyricsGlassBubble(
                                 shape = CircleShape,
                                 hazeState = lyricsHazeState,
                                 enableBlur = enableBlur,
                                 isLiquidGlass = useLiquidGlass
-                            )
-                            .clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                if (isPlainMode) {
-                                    val plainText = lyrics
-                                        .filter { !it.isInstrumental && !it.isTranslation && it.content.isNotBlank() }
-                                        .joinToString("\n") { it.content }
-                                    if (plainText.isNotBlank()) {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        clipboard?.setPrimaryClip(ClipData.newPlainText("${song.artist} - ${song.title}", plainText))
-                                        Toast.makeText(context, strings.lyricsCopied, Toast.LENGTH_SHORT).show()
-                                    }
-                                } else {
-                                    onRefresh()
-                                }
-                            },
-                        contentAlignment = Alignment.Center
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = if (isPlainMode) Icons.Filled.ContentCopy else Icons.Filled.Refresh,
-                            contentDescription = if (isPlainMode) strings.copyLyrics else strings.refreshLyrics,
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    if (onTranslate != null) {
-                        val hasTranslations = lyrics.any { it.isTranslation }
                         Box(
                             modifier = Modifier
                                 .size(46.dp)
-                                .lyricsGlassBubble(
-                                    shape = CircleShape,
-                                    hazeState = lyricsHazeState,
-                                    enableBlur = enableBlur,
-                                    isLiquidGlass = useLiquidGlass
-                                )
-                                .clickable { onTranslate() },
+                                .clickable {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    if (isPlainMode) {
+                                        val plainText = lyrics
+                                            .filter { !it.isInstrumental && !it.isTranslation && it.content.isNotBlank() }
+                                            .joinToString("\n") { it.content }
+                                        if (plainText.isNotBlank()) {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            clipboard?.setPrimaryClip(ClipData.newPlainText("${song.artist} - ${song.title}", plainText))
+                                            Toast.makeText(context, strings.lyricsCopied, Toast.LENGTH_SHORT).show()
+                                        }
+                                    } else {
+                                        onRefresh()
+                                    }
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Translate,
-                                contentDescription = strings.translateLyrics,
-                                tint = if (hasTranslations) accentColor else MaterialTheme.colorScheme.onSurface
+                                imageVector = if (isPlainMode) Icons.Filled.ContentCopy else Icons.Filled.Refresh,
+                                contentDescription = if (isPlainMode) strings.copyLyrics else strings.refreshLyrics,
+                                tint = MaterialTheme.colorScheme.onSurface
                             )
+                        }
+                        if (onTranslate != null) {
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(22.dp)
+                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f))
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clickable { onTranslate() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Translate,
+                                    contentDescription = strings.translateLyrics,
+                                    tint = if (hasTranslations) accentColor else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
 

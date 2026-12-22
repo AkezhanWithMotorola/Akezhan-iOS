@@ -1,5 +1,6 @@
 package com.lormusic.app.ui.components
 
+import com.lormusic.app.ui.components.BlurredAlertDialog as AlertDialog
 import com.lormusic.app.model.betaText
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -100,26 +101,53 @@ fun BackupDialogs(onExport: () -> String, onImport: (String) -> Boolean, onDismi
                     TextButton(onClick = { clipboard.getText()?.text?.let { text = it } }, enabled = !busy) { Text(strings.betaText("paste")) }
                     Button(onClick = { validate(text) }, enabled = !busy && text.isNotBlank()) { Text(strings.betaText("validate")) }
                 } else {
-                    TextButton(onClick = {
-                        scope.launch {
-                            busy = true
-                            runCatching { withContext(Dispatchers.IO) { onExport() } }
-                                .onSuccess {
-                                    pendingExport = it
-                                    create.launch("LorMusic_Backup_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm")) + ".json")
-                                }.onFailure { message = strings.betaText("exportError") }
-                            busy = false
-                        }
-                    }, enabled = !busy) { Text(strings.betaText("createBackup")) }
-                    TextButton(onClick = { open.launch(arrayOf("application/json", "text/json", "text/plain", "application/octet-stream")) }, enabled = !busy) { Text(strings.betaText("restoreFile")) }
-                    TextButton(onClick = { textMode = true; message = null }, enabled = !busy) { Text(strings.betaText("restoreText")) }
+                    FilledTonalButton(
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                runCatching { withContext(Dispatchers.IO) { onExport() } }
+                                    .onSuccess {
+                                        pendingExport = it
+                                        create.launch("LorMusic_Backup_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm")) + ".json")
+                                    }.onFailure { message = strings.betaText("exportError") }
+                                busy = false
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        shape = RoundedCornerShape(23.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    ) { Text(strings.betaText("createBackup")) }
+                    FilledTonalButton(
+                        onClick = { open.launch(arrayOf("application/json", "text/json", "text/plain", "application/octet-stream")) },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        shape = RoundedCornerShape(23.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    ) { Text(strings.betaText("restoreFile")) }
+                    FilledTonalButton(
+                        onClick = { textMode = true; message = null },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        shape = RoundedCornerShape(23.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    ) { Text(strings.betaText("restoreText")) }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 message?.let { Text(it) }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(strings.betaText("close")) } },
-        dismissButton = { if (textMode) TextButton(onClick = { textMode = false }, enabled = !busy) { Text(strings.betaText("back")) } }
+        dismissButton = if (textMode) { { TextButton(onClick = { textMode = false }, enabled = !busy) { Text(strings.betaText("back")) } } } else null
     )
     validated?.let { payload ->
         AlertDialog(onDismissRequest = { validated = null }, shape = RoundedCornerShape(28.dp),

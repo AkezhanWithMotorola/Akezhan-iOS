@@ -389,7 +389,7 @@ fun Home(
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Discovery(
                     "YouTube Music",
-                    "Поиск, рекомендации и моя волна",
+                    "Поиск, рекомендации и поток",
                     Icons.Rounded.PlayCircle,
                     Modifier.weight(1f),
                 ) {

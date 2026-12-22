@@ -942,7 +942,7 @@ val StringsRu = AppStrings(
         betaDynamicPlaybackContextTitle = "Контекст воспроизведения",
         betaDynamicPlaybackContextDesc = "Отображать происхождение трека («Из альбома», «Из радио», «Сингл») вместо «Сейчас играет»",
         fromAlbum = "Из альбома",
-        fromMyWave = "Из Моей волны",
+        fromMyWave = "Из Потока",
         fromRadio = "Из радио",
         singleTrack = "Сингл",
         fromPlaylist = "Из плейлиста",
@@ -984,7 +984,7 @@ val StringsEn = AppStrings(
     searchTitle = "Search",
     signInGoogle = "Sign in with Google",
     googleRequiredTitle = "Google Sign-In Required",
-    googleRequiredDesc = "Sign in to your Google account to access recommendations, history, and My Wave.",
+    googleRequiredDesc = "Sign in to your Google account to access recommendations, history, and Flow.",
     backToLocal = "Back to local music",
     syncWithGoogle = "Sync with YouTube Music",
     switchAccount = "Switch account",
@@ -1309,7 +1309,7 @@ val StringsEn = AppStrings(
         betaDynamicPlaybackContextTitle = "Playback context",
         betaDynamicPlaybackContextDesc = "Display track origin (\"From album\", \"From radio\", \"Single\") instead of \"Now playing\"",
         fromAlbum = "From album",
-        fromMyWave = "From My Wave",
+        fromMyWave = "From Flow",
         fromRadio = "From radio",
         singleTrack = "Single",
         fromPlaylist = "From playlist",
@@ -2202,6 +2202,7 @@ fun resolveStrings(language: AppLanguage): AppStrings {
     return when (language) {
         AppLanguage.RANDOM -> StringsRandom
         AppLanguage.RU -> StringsRu
+        AppLanguage.KK -> StringsKk
         AppLanguage.EN -> StringsEn
         AppLanguage.UK -> StringsUk
         AppLanguage.PL -> StringsPl
@@ -2209,6 +2210,7 @@ fun resolveStrings(language: AppLanguage): AppStrings {
         AppLanguage.SYSTEM -> {
             val lang = Locale.getDefault().language.lowercase()
             when {
+                lang.startsWith("kk") -> StringsKk
                 lang.startsWith("uk") -> StringsUk
                 lang.startsWith("pl") -> StringsPl
                 lang.startsWith("de") -> StringsDe

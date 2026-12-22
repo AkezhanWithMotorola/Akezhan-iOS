@@ -115,6 +115,7 @@ fun UpdateDialog(
 ) {
     val strings = LocalStrings.current
     val targetLang = when (appLanguage) {
+        AppLanguage.KK -> "kk"
         AppLanguage.UK -> "uk"
         AppLanguage.PL -> "pl"
         AppLanguage.DE -> "de"

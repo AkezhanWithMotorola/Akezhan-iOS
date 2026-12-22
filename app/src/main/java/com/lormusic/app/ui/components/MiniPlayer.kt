@@ -55,7 +55,8 @@ fun MiniPlayer(
 ) {
     val view = LocalView.current
     val strings = com.lormusic.app.model.LocalStrings.current
-    val shape = RoundedCornerShape(26.dp)
+    val isLegacy = LocalLegacyDesign.current
+    val shape = if (isLegacy) RoundedCornerShape(26.dp) else CircleShape
     val baseSurface = MaterialTheme.colorScheme.surface
 
     var rawDragX by remember { mutableFloatStateOf(0f) }
@@ -102,8 +103,8 @@ fun MiniPlayer(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 4.dp)
-            .height(64.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = if (isLegacy) 4.dp else 6.dp)
+            .height(if (isLegacy) 64.dp else 54.dp)
             .graphicsLayer {
                 translationX = (animatedDragX * 0.35f).coerceIn(-48f, 48f)
             }
@@ -154,46 +155,47 @@ fun MiniPlayer(
             }
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SongArtwork(
-                    seed = song.coverColorSeed,
-                    albumArtUri = song.albumArtUri,
-                    songUri = song.uri,
-                    cornerRadius = 14.dp,
-                    showEqualizerOverlay = true,
-                    isPlaying = isPlaying,
-                    modifier = Modifier.size(44.dp)
-                )
-                Spacer(Modifier.width(10.dp))
-                Crossfade(
-                    targetState = song,
-                    modifier = Modifier.weight(1f),
-                    label = "miniPlayerSongText"
-                ) { targetSong ->
-                    Column {
-                        Text(
-                            text = targetSong.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
-                        )
-                        Text(
-                            text = targetSong.artist,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = if (isLegacy) 10.dp else 9.dp, vertical = if (isLegacy) 8.dp else 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SongArtwork(
+                seed = song.coverColorSeed,
+                albumArtUri = song.albumArtUri,
+                songUri = song.uri,
+                cornerRadius = if (isLegacy) 14.dp else 11.dp,
+                showEqualizerOverlay = true,
+                isPlaying = isPlaying,
+                modifier = Modifier.size(if (isLegacy) 44.dp else 38.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Crossfade(
+                targetState = song,
+                modifier = Modifier.weight(1f),
+                label = "miniPlayerSongText"
+            ) { targetSong ->
+                Column {
+                    Text(
+                        text = targetSong.title,
+                        style = if (isLegacy) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+                    )
+                    Text(
+                        text = targetSong.artist,
+                        style = if (isLegacy) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
+            }
+            if (isLegacy) {
                 IconButton(
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
@@ -208,42 +210,46 @@ fun MiniPlayer(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                IconButton(
-                    onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        onPrevious()
-                    },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipPrevious,
-                        contentDescription = strings.previousTrack,
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                Spacer(Modifier.width(2.dp))
-                WavyPlayPauseButton(
-                    isPlaying = isPlaying,
-                    onClick = onTogglePlay,
-                    size = 42.dp,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-                Spacer(Modifier.width(2.dp))
-                IconButton(
-                    onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        onNext()
-                    },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipNext,
-                        contentDescription = strings.nextTrack,
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
             }
+            IconButton(
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    onPrevious()
+                },
+                modifier = Modifier.size(if (isLegacy) 36.dp else 34.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SkipPrevious,
+                    contentDescription = strings.previousTrack,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(Modifier.width(2.dp))
+            WavyPlayPauseButton(
+                isPlaying = isPlaying,
+                onClick = onTogglePlay,
+                size = if (isLegacy) 42.dp else 36.dp,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
+            Spacer(Modifier.width(2.dp))
+            IconButton(
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    onNext()
+                },
+                modifier = Modifier.size(if (isLegacy) 36.dp else 34.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SkipNext,
+                    contentDescription = strings.nextTrack,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+        if (isLegacy) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -261,6 +267,7 @@ fun MiniPlayer(
                 )
             }
             Spacer(Modifier.height(2.dp))
+        }
         }
     }
 }

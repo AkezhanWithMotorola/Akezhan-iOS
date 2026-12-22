@@ -88,11 +88,16 @@ fun <T> ModernGlassNavigation(
     modifier: Modifier = Modifier,
 ) {
     val backdrop = LocalModernBackdrop.current ?: return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val joinedNav by remember(context) { liquidGlassJoinedNavPreference(context) }
+    val joinSearch = showSearch && joinedNav
     val latest by rememberUpdatedState(onSelect)
+    val latestSearch by rememberUpdatedState(onSearch)
     var lastIndex by remember(items) { mutableIntStateOf(items.indexOf(selected).coerceAtLeast(0)) }
     val selectedIndex = items.indexOf(selected)
     LaunchedEffect(selectedIndex) { if (selectedIndex >= 0) lastIndex = selectedIndex }
     val index = if (selectedIndex >= 0) selectedIndex else lastIndex
+    val activeTabIndex = if (joinSearch && searchActive) items.size else index
     Row(
         modifier
             .fillMaxWidth()
@@ -102,18 +107,22 @@ fun <T> ModernGlassNavigation(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         LiquidBottomTabs(
-            selectedTabIndex = { index },
-            onTabSelected = { latest(items[it.coerceIn(items.indices)]) },
+            selectedTabIndex = { activeTabIndex },
+            onTabSelected = { idx ->
+                if (joinSearch && idx == items.size) latestSearch()
+                else latest(items[idx.coerceIn(items.indices)])
+            },
             backdrop = backdrop,
-            tabsCount = items.size,
+            tabsCount = if (joinSearch) items.size + 1 else items.size,
             modifier = Modifier.weight(1f).height(64.dp),
         ) {
             items.forEach { item ->
+                val isItemSelected = item == selected && !(joinSearch && searchActive)
                 LiquidBottomTab(
                     onClick = { latest(item) },
                     modifier =
                         Modifier.semantics {
-                            this.selected = item == selected
+                            this.selected = isItemSelected
                             contentDescription = label(item)
                         },
                 ) {
@@ -122,15 +131,37 @@ fun <T> ModernGlassNavigation(
                         label(item),
                         Modifier.size(25.dp),
                         tint =
-                            if (item == selected) MaterialTheme.colorScheme.primary
+                            if (isItemSelected) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (showLabels)
                         Text(label(item), fontSize = 10.sp, maxLines = 1)
                 }
             }
+            if (joinSearch) {
+                val searchLabel = com.lormusic.app.model.LocalStrings.current.searchTitle
+                LiquidBottomTab(
+                    onClick = { latestSearch() },
+                    modifier =
+                        Modifier.semantics {
+                            this.selected = searchActive
+                            contentDescription = searchLabel
+                        },
+                ) {
+                    Icon(
+                        Icons.Default.Search,
+                        searchLabel,
+                        Modifier.size(25.dp),
+                        tint =
+                            if (searchActive) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (showLabels)
+                        Text(searchLabel, fontSize = 10.sp, maxLines = 1)
+                }
+            }
         }
-        if (showSearch)
+        if (showSearch && !joinSearch)
             LiquidSurface(
                 modifier =
                     Modifier.size(64.dp).semantics {

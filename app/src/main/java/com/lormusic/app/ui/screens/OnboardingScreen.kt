@@ -74,6 +74,7 @@ fun OnboardingScreen(
     onToggleDynamicPlayerColors: (Boolean) -> Unit,
     onToggleBetaDynamicPlaybackContext: (Boolean) -> Unit,
     onOpenEqualizer: () -> Unit,
+    fullSettingsContent: (@Composable (onFinish: () -> Unit) -> Unit)? = null,
     onFinishOnboarding: (configured: Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -180,28 +181,32 @@ fun OnboardingScreen(
                         )
                     }
                     OnboardingStep.QUICK_SETTINGS -> {
-                        QuickSettingsStepContent(
-                            themeMode = themeMode,
-                            useDynamicColor = useDynamicColor,
-                            pureMaterialYou = pureMaterialYou,
-                            enableBlur = enableBlur,
-                            useLiquidGlass = useLiquidGlass,
-                            showNavBarLabels = showNavBarLabels,
-                            useAlbumArtGradient = useAlbumArtGradient,
-                            useDynamicPlayerColors = useDynamicPlayerColors,
-                            betaDynamicPlaybackContext = betaDynamicPlaybackContext,
-                            onChangeThemeMode = onChangeThemeMode,
-                            onToggleDynamicColor = onToggleDynamicColor,
-                            onTogglePureMaterialYou = onTogglePureMaterialYou,
-                            onToggleBlur = onToggleBlur,
-                            onToggleLiquidGlass = onToggleLiquidGlass,
-                            onToggleShowNavBarLabels = onToggleShowNavBarLabels,
-                            onToggleAlbumArtGradient = onToggleAlbumArtGradient,
-                            onToggleDynamicPlayerColors = onToggleDynamicPlayerColors,
-                            onToggleBetaDynamicPlaybackContext = onToggleBetaDynamicPlaybackContext,
-                            onOpenEqualizer = onOpenEqualizer,
-                            onFinish = { isFinishing.value = true }
-                        )
+                        if (fullSettingsContent != null) {
+                            fullSettingsContent { isFinishing.value = true }
+                        } else {
+                            QuickSettingsStepContent(
+                                themeMode = themeMode,
+                                useDynamicColor = useDynamicColor,
+                                pureMaterialYou = pureMaterialYou,
+                                enableBlur = enableBlur,
+                                useLiquidGlass = useLiquidGlass,
+                                showNavBarLabels = showNavBarLabels,
+                                useAlbumArtGradient = useAlbumArtGradient,
+                                useDynamicPlayerColors = useDynamicPlayerColors,
+                                betaDynamicPlaybackContext = betaDynamicPlaybackContext,
+                                onChangeThemeMode = onChangeThemeMode,
+                                onToggleDynamicColor = onToggleDynamicColor,
+                                onTogglePureMaterialYou = onTogglePureMaterialYou,
+                                onToggleBlur = onToggleBlur,
+                                onToggleLiquidGlass = onToggleLiquidGlass,
+                                onToggleShowNavBarLabels = onToggleShowNavBarLabels,
+                                onToggleAlbumArtGradient = onToggleAlbumArtGradient,
+                                onToggleDynamicPlayerColors = onToggleDynamicPlayerColors,
+                                onToggleBetaDynamicPlaybackContext = onToggleBetaDynamicPlaybackContext,
+                                onOpenEqualizer = onOpenEqualizer,
+                                onFinish = { isFinishing.value = true }
+                            )
+                        }
                     }
                 }
             }
@@ -239,10 +244,9 @@ private fun WelcomeStepContent(onNext: () -> Unit) {
                 modifier = Modifier.size(136.dp),
                 contentAlignment = Alignment.Center
             ) {
-                androidx.compose.foundation.Image(
-                    painter = painterResource(id = R.drawable.ic_lor_logo_vector),
-                    contentDescription = null,
-                    modifier = Modifier.size(130.dp)
+                AppIconVectorPreview(
+                    option = AppIconOption.REGULAR,
+                    size = 124.dp
                 )
             }
 

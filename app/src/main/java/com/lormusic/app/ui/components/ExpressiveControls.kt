@@ -251,10 +251,11 @@ fun AppIconVectorPreview(
         contentAlignment = Alignment.Center
     ) {
         when (option) {
-            AppIconOption.WINTER, AppIconOption.VICE_CITY, AppIconOption.MINT -> {
+            AppIconOption.WINTER, AppIconOption.VICE_CITY, AppIconOption.MINT, AppIconOption.IOS_STYLE -> {
                 val resource = when (option) {
                     AppIconOption.WINTER -> R.drawable.icon_preview_winter
                     AppIconOption.VICE_CITY -> R.drawable.icon_preview_vice_city
+                    AppIconOption.IOS_STYLE -> R.drawable.icon_preview_ios_style
                     else -> R.drawable.icon_preview_mint
                 }
                 Image(painterResource(resource), option.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

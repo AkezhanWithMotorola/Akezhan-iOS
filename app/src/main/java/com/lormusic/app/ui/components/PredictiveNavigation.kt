@@ -38,10 +38,12 @@ internal fun PreviewBackHandler(enabled: Boolean = true, previewOverride: ((Floa
         }
         try {
             if (progress > 0f) {
-                Animatable(progress).animateTo(2f, tween(180)) { preview(value) }
+                Animatable(progress).animateTo(2f, tween(160)) { preview(value) }
             }
             commit()
-            if (progress > 0f) withFrameNanos { }
+            if (progress > 0f) {
+                repeat(3) { withFrameNanos { } }
+            }
         } finally {
             preview(0f)
         }
@@ -59,6 +61,7 @@ internal fun backPreferences(context: android.content.Context) =
 internal fun Modifier.backPreviewTransform(progress: () -> Float): Modifier = graphicsLayer {
     val amount = progress()
     translationX = backPreviewTranslation(amount, size.width, minOf(size.width * .16f, 56.dp.toPx()))
+    alpha = if (amount >= 1.98f) 0f else 1f
 }
 
 

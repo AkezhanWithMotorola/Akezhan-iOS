@@ -9,8 +9,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.google.gson.reflect.TypeToken
+import kotlin.math.cos
+import kotlin.math.sin
 
 val LocalLanguage = staticCompositionLocalOf { "ru" }
 private val dictionaries = mutableMapOf<String, Map<String, String>>()
@@ -67,6 +72,47 @@ fun Flag(code: String) {
                 drawRect(Color(0xFF222222))
                 drawRect(Color(0xFFC93E42), Offset(0f, h / 3), Size(w, h / 3))
                 drawRect(Color(0xFFF4CD48), Offset(0f, h * 2 / 3), Size(w, h / 3))
+            }
+            "kk" -> {
+                val gold = Color(0xFFFFC928)
+                drawRect(Color(0xFF00AFCA))
+                val ox = w * 0.10f
+                val step = h / 7f
+                for (i in 0 until 7) {
+                    val cy = step * (i + 0.5f)
+                    val d = Path().apply {
+                        moveTo(ox, cy - step * 0.36f)
+                        lineTo(ox + w * 0.036f, cy)
+                        lineTo(ox, cy + step * 0.36f)
+                        lineTo(ox - w * 0.036f, cy)
+                        close()
+                    }
+                    drawPath(d, gold)
+                }
+                val sx = w * 0.54f
+                val sy = h * 0.43f
+                val sr = h * 0.145f
+                val outerR = h * 0.255f
+                val rayStroke = (h * 0.032f).coerceAtLeast(1f)
+                for (i in 0 until 16) {
+                    val angle = i * (2.0 * Math.PI / 16.0)
+                    val c = cos(angle).toFloat()
+                    val s = sin(angle).toFloat()
+                    drawLine(
+                        gold,
+                        Offset(sx + c * (sr * 1.05f), sy + s * (sr * 1.05f)),
+                        Offset(sx + c * outerR, sy + s * outerR),
+                        strokeWidth = rayStroke,
+                        cap = StrokeCap.Round,
+                    )
+                }
+                drawCircle(gold, sr, Offset(sx, sy))
+                val wing = Path().apply {
+                    moveTo(sx - w * 0.20f, sy + h * 0.24f)
+                    quadraticBezierTo(sx - w * 0.07f, sy + h * 0.33f, sx, sy + h * 0.28f)
+                    quadraticBezierTo(sx + w * 0.07f, sy + h * 0.33f, sx + w * 0.20f, sy + h * 0.24f)
+                }
+                drawPath(wing, gold, style = Stroke(width = (h * 0.075f).coerceAtLeast(1.4f), cap = StrokeCap.Round))
             }
         }
     }

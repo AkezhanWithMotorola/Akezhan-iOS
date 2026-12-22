@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Image
@@ -36,7 +37,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -64,7 +70,7 @@ import javax.net.ssl.HttpsURLConnection
 
 private data class Command(val action: String, val argument: String = "", val reply: String = "")
 
-private suspend fun askLorraine(endpoint: String, history: List<Turn>, language: String): Command =
+private suspend fun askLorraine(endpoint: String, history: List<Turn>, language: String, imageDataUris: List<String> = emptyList()): Command =
     withContext(Dispatchers.IO) {
         val url = URL(endpoint)
         require(url.protocol == "https" && url.userInfo == null && url.host.isNotBlank())
@@ -73,7 +79,19 @@ private suspend fun askLorraine(endpoint: String, history: List<Turn>, language:
                 "{\"action\":\"chat|glass|playlist\",\"argument\":\"artist name for playlist\",\"reply\":\"response for chat\"}. " +
                 "Use glass only when the user asks to open or find Liquid Glass. Use playlist only when the user requests an artist playlist. " +
                 "Never claim an action happened. Format tables as Markdown. For a requested file, output its complete contents in a fenced code block with a language tag. No other actions exist."))
-        history.takeLast(12).forEach { messages.put(JSONObject().put("role", it.role).put("content", it.content.take(3000))) }
+        val slice = history.takeLast(12)
+        slice.forEachIndexed { idx, turn ->
+            if (idx == slice.lastIndex && turn.role == "user" && imageDataUris.isNotEmpty()) {
+                val parts = JSONArray()
+                    .put(JSONObject().put("type", "text").put("text", turn.content.take(3000)))
+                imageDataUris.forEach { imgUri ->
+                    parts.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", imgUri)))
+                }
+                messages.put(JSONObject().put("role", turn.role).put("content", parts))
+            } else {
+                messages.put(JSONObject().put("role", turn.role).put("content", turn.content.take(3000)))
+            }
+        }
         val request = JSONObject().put("model", "gpt-oss-120b").put("messages", messages).put("max_tokens", 1400)
         val connection = url.openConnection() as HttpsURLConnection
         try {
@@ -100,6 +118,7 @@ private suspend fun askLorraine(endpoint: String, history: List<Turn>, language:
 internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boolean, transparency: Int, materialArrows: Boolean, close: () -> Unit, glass: () -> Unit, playlist: suspend (String) -> Int) {
     val labels = when (language) {
         "ru" -> listOf("Назад","Настроить подключение","HTTPS-адрес Chat Completions","Сообщения отправляются на указанный сервер.","Сохранить","Сообщение","Отправить","Раздел Liquid Glass открыт.","Треки исполнителя не найдены в медиатеке.","Плейлист создан · %d","Не удалось получить ответ Lorraine.")
+        "kk" -> listOf("Артқа","Қосылымды баптау","HTTPS Chat Completions мекенжайы","Хабарламалар көрсетілген серверге жіберіледі.","Сақтау","Хабарлама","Жіберу","Liquid Glass бөлімі ашылды.","Медиатекада бұл орындаушының тректері табылмады.","Плейлист жасалды · %d","Lorraine жауап бере алмады.")
         "uk" -> listOf("Назад","Налаштувати підключення","HTTPS-адреса Chat Completions","Повідомлення надсилаються на вказаний сервер.","Зберегти","Повідомлення","Надіслати","Розділ Liquid Glass відкрито.","У медіатеці немає треків виконавця.","Плейліст створено · %d","Не вдалося отримати відповідь Lorraine.")
         "de" -> listOf("Zurück","Verbindung einrichten","HTTPS-Adresse für Chat Completions","Nachrichten werden an den angegebenen Server gesendet.","Speichern","Nachricht","Senden","Liquid Glass geöffnet.","Keine Titel dieses Interpreten in der Mediathek.","Playlist erstellt · %d","Lorraine konnte nicht antworten.")
         "pl" -> listOf("Wstecz","Ustaw połączenie","Adres HTTPS Chat Completions","Wiadomości trafiają na wskazany serwer.","Zapisz","Wiadomość","Wyślij","Otwarto Liquid Glass.","W bibliotece brak utworów tego wykonawcy.","Utworzono playlistę · %d","Lorraine nie udało się odpowiedzieć.")
@@ -107,6 +126,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     }
     val ui = when (language) {
         "ru" -> LorraineActions("Чаты", "Новый чат", "Экспорт чатов", "Импорт чатов", "Копировать", "Ответить заново", "Голосовой ввод", "Остановить запись", "Не удалось распознать речь", "Ошибка архива или сохранения", "Архив готов", "Чаты импортированы", "Нужен доступ к микрофону")
+        "kk" -> LorraineActions("Чаттар", "Жаңа чат", "Чаттарды экспорттау", "Чаттарды импорттау", "Көшіру", "Қайта жауап беру", "Дауыспен енгізу", "Жазуды тоқтату", "Сөйлеуді тану мүмкін болмады", "Мұрағат немесе сақтау қатесі", "Мұрағат дайын", "Чаттар импортталды", "Микрофонға рұқсат қажет")
         "uk" -> LorraineActions("Чати", "Новий чат", "Експорт чатів", "Імпорт чатів", "Копіювати", "Повторити відповідь", "Голосове введення", "Зупинити запис", "Не вдалося розпізнати мовлення", "Помилка архіву або збереження", "Архів готовий", "Чати імпортовано", "Потрібен доступ до мікрофона")
         "de" -> LorraineActions("Chats", "Neuer Chat", "Chats exportieren", "Chats importieren", "Kopieren", "Neu generieren", "Spracheingabe", "Aufnahme stoppen", "Sprache konnte nicht erkannt werden", "Archiv- oder Speicherfehler", "Archiv erstellt", "Chats importiert", "Mikrofonzugriff erforderlich")
         "pl" -> LorraineActions("Czaty", "Nowy czat", "Eksport czatów", "Import czatów", "Kopiuj", "Wygeneruj ponownie", "Wprowadzanie głosowe", "Zatrzymaj nagrywanie", "Nie udało się rozpoznać mowy", "Błąd archiwum lub zapisu", "Archiwum gotowe", "Zaimportowano czaty", "Wymagany dostęp do mikrofonu")
@@ -143,6 +163,18 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                 "Привет!" to "Чем займёмся сегодня?",
                 "С чего начнём?" to "Всё начинается с сообщения.",
                 "Новый разговор" to "Новые вопросы, новые идеи."
+            )
+            "kk" -> listOf(
+                "Қалай көмектесе аламын?" to "Кез келген нәрсені сұра.",
+                "Бастаймыз ба?" to "Алғашқы хабарламаңды жаз.",
+                "Идеялар бар ма?" to "Бірге талқылайық.",
+                "Не туралы сөйлесеміз?" to "Кез келген тақырыпты таңда.",
+                "Бүгін ойыңда не бар?" to "Сұрақ қой немесе идеяңмен бөліс.",
+                "Жаңа идеялар уақыты" to "Lorraine-мен әңгімені баста.",
+                "Не істейміз?" to "Қарапайым сұрақтардан күрделі міндеттерге дейін.",
+                "Сәлем!" to "Бүгін немен айналысамыз?",
+                "Неден бастаймыз?" to "Бәрі бір хабарламадан басталады.",
+                "Жаңа әңгіме" to "Жаңа сұрақтар, жаңа идеялар."
             )
             "uk" -> listOf(
                 "Чим можу допомогти?" to "Запитай про що завгодно.",
@@ -225,6 +257,9 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     }
 
     var attachment by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var attachedImages by remember { mutableStateOf<List<Triple<String, String, android.graphics.Bitmap?>>>(emptyList()) }
+    var encodingImage by remember { mutableStateOf(false) }
+    var showImagePicker by remember { mutableStateOf(false) }
     var fileMenu by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf<Float?>(null) }
     var exportText by remember { mutableStateOf<String?>(null) }
@@ -334,9 +369,19 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
         beta190Text("Спросить Lorraine", "Ask Lorraine", "Запитати Lorraine", "Lorraine fragen", "Zapytaj Lorraine")
         else beta190Text("Ответить Lorraine", "Reply to Lorraine", "Відповісти Lorraine", "Lorraine antworten", "Odpowiedz Lorraine")
 
-    fun generate(prompt: String, previous: List<Turn>, replaceIndex: Int? = null) {
-        if (busy || recording != null || prompt.isBlank()) return
-        val local = if (replaceIndex == null && attachment == null) localLorraine(prompt) else Command("chat")
+    fun generate(prompt: String, previous: List<Turn>, replaceIndex: Int? = null, imageDataUris: List<String> = emptyList()) {
+        if (busy || recording != null || (prompt.isBlank() && imageDataUris.isEmpty())) return
+        val effectivePrompt = prompt.ifBlank {
+            when (language) {
+                "ru" -> "Что на этом фото?"
+                "kk" -> "Бұл фотода не бар?"
+                "uk" -> "Що на цьому фото?"
+                "de" -> "Was ist auf diesem Foto?"
+                "pl" -> "Co jest na tym zdjęciu?"
+                else -> "What is in this photo?"
+            }
+        }
+        val local = if (replaceIndex == null && attachment == null && imageDataUris.isEmpty()) localLorraine(effectivePrompt) else Command("chat")
         if (local.action == "chat" && endpoint.isBlank()) {
             feedback = offlineMessage
             return
@@ -345,13 +390,29 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
         busy = true
         scope.launch {
             try {
-                val request = previous + Turn("user", prompt)
+                val savedImagePaths = if (replaceIndex == null && imageDataUris.isNotEmpty()) {
+                    withContext(Dispatchers.IO) {
+                        val dir = java.io.File(context.filesDir, "lorraine_imgs").apply { mkdirs() }
+                        imageDataUris.mapNotNull { dataUri ->
+                            runCatching {
+                                val b64 = dataUri.substringAfter("base64,", "")
+                                if (b64.isBlank()) return@runCatching null
+                                val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+                                val outFile = java.io.File(dir, "img_${java.util.UUID.randomUUID()}.jpg")
+                                outFile.writeBytes(bytes)
+                                outFile.absolutePath
+                            }.getOrNull()
+                        }
+                    }
+                } else emptyList()
+                val request = previous + Turn("user", effectivePrompt, images = savedImagePaths)
                 if (replaceIndex == null) {
                     saveTurns(request)
                     input = ""
                     attachment = null
+                    attachedImages = emptyList()
                 }
-                val answer = if (local.action != "chat") local else askLorraine(endpoint, request, language)
+                val answer = if (local.action != "chat") local else askLorraine(endpoint, request, language, imageDataUris)
                 if (answer.action == "glass" && replaceIndex == null) {
                     glass()
                     close()
@@ -487,65 +548,111 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                     drawerState = drawer,
                     gesturesEnabled = !busy && recording == null,
                     drawerContent = {
-                        ModalDrawerSheet(Modifier.widthIn(max = 320.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(ui.chats, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                                    IconButton({ searchChats = !searchChats; if (!searchChats) chatQuery = "" }) {
-                                        Icon(Icons.Filled.Search, if (language == "ru") "Поиск по чатам" else "Search chats", tint = colors.onSurface)
-                                    }
-                                }
-                                if (searchChats) OutlinedTextField(chatQuery, { chatQuery = it }, Modifier.fillMaxWidth(),
-                                    singleLine = true, placeholder = { Text(if (language == "ru") "Поиск по сообщениям" else "Search messages") })
-                                FilledTonalButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
-                                    chatId = LorraineThread().id
-                                    input = ""
-                                    feedback = null
-                                    scope.launch { drawer.close() }
-                                }, colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primary, contentColor = colors.onPrimary)) {
-                                    Icon(Icons.Filled.Add, null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(ui.newChat)
-                                }
-                                FilledTonalButton(modifier = Modifier.fillMaxWidth(), enabled = !busy && chats.isNotEmpty(),
-                                    onClick = { export.launch("Lorraine-chats.zip") }) { Icon(Icons.Filled.FileUpload, null); Spacer(Modifier.width(8.dp)); Text(ui.export) }
-                                FilledTonalButton(modifier = Modifier.fillMaxWidth(), enabled = !busy,
-                                    onClick = { import.launch(arrayOf("application/zip", "application/octet-stream")) }) { Icon(Icons.Filled.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(ui.importLabel) }
-                            }
-                            LazyColumn(contentPadding = PaddingValues(12.dp)) {
-                                val query = chatQuery.trim()
-                                items(chats.filter { chat ->
-                                    query.isEmpty() || chat.title.contains(query, ignoreCase = true) ||
-                                        chat.turns.any { it.content.contains(query, ignoreCase = true) }
-                                }, key = { it.id }) { chat ->
-                                    NavigationDrawerItem(
-                                        label = {
-                                            Column {
-                                                Text(chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                if (query.isNotEmpty()) chat.turns.firstOrNull {
-                                                    it.content.contains(query, ignoreCase = true)
-                                                }?.let { Text(it.content, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                                    style = MaterialTheme.typography.bodySmall) }
-                                            }
-                                        },
-                                        icon = { Icon(Icons.Outlined.ChatBubbleOutline, null) },
-                                        selected = chat.id == chatId,
-                                        colors = NavigationDrawerItemDefaults.colors(
-                                            unselectedContainerColor = colors.surfaceContainerHigh,
-                                            selectedContainerColor = androidx.compose.ui.graphics.lerp(colors.surfaceContainerHigh, colors.primary, .18f),
-                                            selectedTextColor = colors.onSurface,
-                                            selectedIconColor = colors.onSurface
-                                        ),
-                                        modifier = Modifier.padding(bottom = 4.dp),
-                                        onClick = {
-                                            if (!busy) {
-                                                chatId = chat.id
-                                                input = ""
-                                                feedback = null
-                                                scope.launch { drawer.close() }
+                        ModalDrawerSheet(
+                            modifier = Modifier.widthIn(max = 310.dp),
+                            drawerContainerColor = colors.surfaceContainerLowest
+                        ) {
+                            Box(Modifier.fillMaxSize()) {
+                                Column(Modifier.fillMaxSize()) {
+                                    Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 14.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(ui.chats, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                                            IconButton({ searchChats = !searchChats; if (!searchChats) chatQuery = "" }) {
+                                                Icon(Icons.Filled.Search, if (language == "ru") "Поиск по чатам" else "Search chats", tint = colors.onSurface)
                                             }
                                         }
-                                    )
+                                        if (searchChats) OutlinedTextField(chatQuery, { chatQuery = it }, Modifier.fillMaxWidth(),
+                                            singleLine = true, placeholder = { Text(if (language == "ru") "Поиск по сообщениям" else "Search messages") })
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceEvenly,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            TextButton(
+                                                enabled = !busy && chats.isNotEmpty(),
+                                                onClick = { export.launch("Lorraine-chats.zip") }
+                                            ) {
+                                                Icon(Icons.Filled.FileUpload, null, modifier = Modifier.size(18.dp), tint = colors.onSurface)
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(ui.export, color = colors.onSurface, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            TextButton(
+                                                enabled = !busy,
+                                                onClick = { import.launch(arrayOf("application/zip", "application/octet-stream")) }
+                                            ) {
+                                                Icon(Icons.Filled.FileDownload, null, modifier = Modifier.size(18.dp), tint = colors.onSurface)
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(ui.importLabel, color = colors.onSurface, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                    }
+                                    LazyColumn(
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 88.dp)
+                                    ) {
+                                        val query = chatQuery.trim()
+                                        items(chats.filter { chat ->
+                                            query.isEmpty() || chat.title.contains(query, ignoreCase = true) ||
+                                                chat.turns.any { it.content.contains(query, ignoreCase = true) }
+                                        }, key = { it.id }) { chat ->
+                                            NavigationDrawerItem(
+                                                label = {
+                                                    Column {
+                                                        Text(chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        if (query.isNotEmpty()) chat.turns.firstOrNull {
+                                                            it.content.contains(query, ignoreCase = true)
+                                                        }?.let { Text(it.content, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                                            style = MaterialTheme.typography.bodySmall) }
+                                                    }
+                                                },
+                                                icon = { Icon(Icons.Outlined.ChatBubbleOutline, null, modifier = Modifier.size(20.dp)) },
+                                                selected = chat.id == chatId,
+                                                shape = RoundedCornerShape(14.dp),
+                                                colors = NavigationDrawerItemDefaults.colors(
+                                                    unselectedContainerColor = Color.Transparent,
+                                                    selectedContainerColor = colors.surfaceContainerHigh,
+                                                    selectedTextColor = colors.onSurface,
+                                                    selectedIconColor = colors.onSurface,
+                                                    unselectedTextColor = colors.onSurface.copy(alpha = 0.88f),
+                                                    unselectedIconColor = colors.onSurfaceVariant
+                                                ),
+                                                modifier = Modifier.padding(vertical = 2.dp),
+                                                onClick = {
+                                                    if (!busy) {
+                                                        chatId = chat.id
+                                                        input = ""
+                                                        feedback = null
+                                                        scope.launch { drawer.close() }
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                                Button(
+                                    enabled = !busy,
+                                    onClick = {
+                                        chatId = LorraineThread().id
+                                        input = ""
+                                        feedback = null
+                                        attachedImages = emptyList()
+                                        attachment = null
+                                        scope.launch { drawer.close() }
+                                    },
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color.White,
+                                        contentColor = Color.Black
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .navigationBarsPadding()
+                                        .padding(end = 16.dp, bottom = 14.dp)
+                                ) {
+                                    Icon(Icons.Filled.Add, null, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(ui.newChat, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -558,40 +665,103 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                             .hazeSource(haze)) {
                             Box(Modifier.matchParentSize()
                                 .background(Brush.verticalGradient(listOf(colors.background, colors.surfaceContainerLowest, colors.background))))
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .height(250.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0.0f to Color.Transparent,
+                                            0.30f to Color.White.copy(alpha = 0.14f),
+                                            0.65f to Color.White.copy(alpha = 0.34f),
+                                            1.0f to Color.White.copy(alpha = 0.56f)
+                                        )
+                                    )
+                            )
                             if (turns.isEmpty()) {
-                                Column(Modifier.align(Alignment.Center).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(painterResource(R.drawable.ic_lorraine), null, Modifier.size(60.dp), tint = colors.onSurface)
-                                    Spacer(Modifier.height(22.dp))
-                                    Text(greeting?.first ?: emptyTitle, color = colors.onBackground, style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(greeting?.second ?: emptySubtitle, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                                        .padding(
+                                            top = statusTop + 68.dp,
+                                            bottom = with(density) { composerHeight.toDp() } + 16.dp
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(painterResource(R.drawable.ic_lorraine), null, Modifier.size(60.dp), tint = colors.onSurface)
+                                        Spacer(Modifier.height(20.dp))
+                                        Text(greeting?.first ?: emptyTitle, color = colors.onBackground, style = MaterialTheme.typography.headlineSmall,
+                                            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(greeting?.second ?: emptySubtitle, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                                    }
                                 }
                             } else {
-                                LazyColumn(Modifier.fillMaxSize(), state = scroll,
+                                LazyColumn(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .windowInsetsPadding(WindowInsets.ime),
+                                    state = scroll,
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = statusTop + 68.dp,
-                                        bottom = with(density) { composerHeight.toDp() } + 20.dp)) {
+                                        bottom = with(density) { composerHeight.toDp() } + 24.dp)
+                                ) {
                                     items(turns.size) { index ->
                                         val turn = turns[index]
                                         val own = turn.role == "user"
                                         Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
                                             if (own) {
                                                 var showActions by remember(turn.content) { mutableStateOf(false) }
-                                                BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                                                    val bubbleWidth = maxWidth * .86f
-                                                    Box(Modifier.widthIn(max = bubbleWidth)
-                                                        .background(colors.primary, RoundedCornerShape(22.dp))
-                                                        .combinedClickable(onClick = {}, onLongClickLabel = ui.copy,
-                                                            onLongClick = { showActions = true })
-                                                        .padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                                        Text(turn.content, color = colors.onPrimary)
-                                                        DropdownMenu(showActions, { showActions = false }) {
-                                                            DropdownMenuItem(text = { Text(ui.copy) }, onClick = {
-                                                                context.getSystemService(ClipboardManager::class.java)
-                                                                    .setPrimaryClip(ClipData.newPlainText("Lorraine", turn.content))
-                                                                showActions = false
-                                                            })
+                                                Column(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalAlignment = Alignment.End,
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    if (turn.images.isNotEmpty()) {
+                                                        Row(
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        ) {
+                                                            turn.images.forEach { path ->
+                                                                val bmp by produceState<android.graphics.Bitmap?>(null, path) {
+                                                                    value = withContext(Dispatchers.IO) {
+                                                                        runCatching {
+                                                                            val f = java.io.File(path)
+                                                                            if (f.exists()) android.graphics.BitmapFactory.decodeFile(path) else null
+                                                                        }.getOrNull()
+                                                                    }
+                                                                }
+                                                                bmp?.let { bitmap ->
+                                                                    Image(
+                                                                        bitmap = bitmap.asImageBitmap(),
+                                                                        contentDescription = null,
+                                                                        contentScale = ContentScale.Crop,
+                                                                        modifier = Modifier
+                                                                            .sizeIn(maxWidth = 220.dp, maxHeight = 220.dp)
+                                                                            .clip(RoundedCornerShape(18.dp))
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                                                        val bubbleWidth = maxWidth * .86f
+                                                        Box(Modifier.widthIn(max = bubbleWidth)
+                                                            .background(colors.primary, RoundedCornerShape(22.dp))
+                                                            .combinedClickable(onClick = {}, onLongClickLabel = ui.copy,
+                                                                onLongClick = { showActions = true })
+                                                            .padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                                            Text(turn.content, color = colors.onPrimary)
+                                                            DropdownMenu(showActions, { showActions = false }) {
+                                                                DropdownMenuItem(text = { Text(ui.copy) }, onClick = {
+                                                                    context.getSystemService(ClipboardManager::class.java)
+                                                                        .setPrimaryClip(ClipData.newPlainText("Lorraine", turn.content))
+                                                                    showActions = false
+                                                                })
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -640,85 +810,216 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                     IosBackChevron(color = colors.onBackground)
                                 }
                             }
-                            IconButton(enabled = !busy && recording == null, onClick = { scope.launch { drawer.open() } },
-                                modifier = Modifier.align(Alignment.CenterEnd).bubble(CircleShape)) {
-                                Icon(Icons.Filled.MoreHoriz, ui.chats, Modifier.size(28.dp), tint = colors.onBackground)
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .height(46.dp)
+                                    .bubble(CircleShape),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    enabled = !busy && recording == null,
+                                    onClick = {
+                                        chatId = LorraineThread().id
+                                        input = ""
+                                        feedback = null
+                                        attachment = null
+                                        attachedImages = emptyList()
+                                    },
+                                    modifier = Modifier.size(46.dp)
+                                ) {
+                                    NewChatIcon(color = colors.onBackground, modifier = Modifier.size(21.dp))
+                                }
+                                Box(
+                                    Modifier
+                                        .width(1.dp)
+                                        .height(22.dp)
+                                        .background(colors.onBackground.copy(alpha = 0.18f))
+                                )
+                                IconButton(
+                                    enabled = !busy && recording == null,
+                                    onClick = { scope.launch { drawer.open() } },
+                                    modifier = Modifier.size(46.dp)
+                                ) {
+                                    Icon(Icons.Filled.MoreHoriz, ui.chats, Modifier.size(24.dp), tint = colors.onBackground)
+                                }
                             }
                         }
                         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(horizontal = 16.dp)
                             .padding(bottom = 10.dp).onSizeChanged { composerHeight = it.height }) {
                             feedback?.let { Text(it, Modifier.background(colors.surface, RoundedCornerShape(8.dp)).padding(6.dp),
                                 color = colors.onSurface, style = MaterialTheme.typography.bodySmall) }
+                            if (attachedImages.isNotEmpty() || encodingImage) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    attachedImages.forEachIndexed { idx, (name, _, thumb) ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = 96.dp, height = 64.dp)
+                                                .clip(RoundedCornerShape(20.dp))
+                                                .background(colors.surfaceContainerHigh)
+                                        ) {
+                                            if (thumb != null) {
+                                                Image(
+                                                    bitmap = thumb.asImageBitmap(),
+                                                    contentDescription = name,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            } else {
+                                                Icon(
+                                                    Icons.Filled.Image,
+                                                    contentDescription = name,
+                                                    tint = colors.onSurfaceVariant,
+                                                    modifier = Modifier.align(Alignment.Center).size(26.dp)
+                                                )
+                                            }
+                                            Surface(
+                                                onClick = {
+                                                    if (!busy) {
+                                                        attachedImages = attachedImages.filterIndexed { i, _ -> i != idx }
+                                                    }
+                                                },
+                                                shape = CircleShape,
+                                                color = Color.White,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(6.dp)
+                                                    .size(24.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text("×", color = Color.Black, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (encodingImage) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = 96.dp, height = 64.dp)
+                                                .clip(RoundedCornerShape(20.dp))
+                                                .background(colors.surfaceContainerHigh),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                                        }
+                                    }
+                                }
+                            }
                             attachment?.let { (name, _) ->
                                 InputChip(true, { attachment = null }, { Text(name, maxLines = 1) },
                                     trailingIcon = { Text("×") }, enabled = !busy)
                             }
-                            if (photoNoticeShown) Text(photoNotice, Modifier.padding(6.dp), color = colors.onSurface)
                             downloadProgress?.let { WavyLinearProgressIndicator(it, Modifier.fillMaxWidth().height(14.dp)) }
                             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                            Row(Modifier.fillMaxWidth().bubble(RoundedCornerShape(30.dp))
-                                .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                val fileLabel = beta190Text("Выбрать файл", "Choose file", "Вибрати файл", "Datei auswählen", "Wybierz plik")
-                                val photoLabel = beta190Text("Выбрать фото", "Choose photo", "Вибрати фото", "Foto auswählen", "Wybierz zdjęcie")
-                                val chooseFile = { pickFile.launch(arrayOf("text/plain", "text/markdown", "text/csv", "application/json")) }
-                                if (useGlass && !busy && !LocalPureMaterialYou.current) {
-                                    io.github.ntvien.liquidglass.component.LiquidMenuButton(
-                                        items = listOf(
-                                            io.github.ntvien.liquidglass.component.LiquidMenuItem(fileLabel, Icons.Filled.AttachFile) { chooseFile() },
-                                            io.github.ntvien.liquidglass.component.LiquidMenuItem(photoLabel, Icons.Filled.Image) { photoNoticeShown = true }
-                                        ),
-                                        contentDescription = fileLabel,
-                                        modifier = Modifier.size(44.dp),
-                                        drawTriggerGlass = false
-                                    ) { Icon(Icons.Filled.Add, null, tint = colors.onSurface) }
-                                } else Box {
-                                    IconButton({ fileMenu = true }, enabled = !busy) { Icon(Icons.Filled.Add, fileLabel, tint = colors.onSurface) }
-                                    AnchoredBubbleMenu(fileMenu, { fileMenu = false }, shape = RoundedCornerShape(24.dp)) {
-                                        DropdownMenuItem(text = { Text(fileLabel) }, leadingIcon = { Icon(Icons.Filled.AttachFile, null) }, onClick = {
-                                            fileMenu = false
-                                            chooseFile()
-                                        })
-                                        DropdownMenuItem(text = { Text(photoLabel, color = colors.onSurfaceVariant) },
-                                            leadingIcon = { Icon(Icons.Filled.Image, null, tint = colors.onSurfaceVariant) }, onClick = {
+                            val fileLabel = beta190Text("Выбрать файл", "Choose file", "Вибрати файл", "Datei auswählen", "Wybierz plik")
+                            val photoLabel = beta190Text("Выбрать фото", "Choose photo", "Вибрати фото", "Foto auswählen", "Wybierz zdjęcie")
+                            val chooseFile = { pickFile.launch(arrayOf("text/plain", "text/markdown", "text/csv", "application/json")) }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .bubble(CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (useGlass && !busy && !LocalPureMaterialYou.current) {
+                                        io.github.ntvien.liquidglass.component.LiquidMenuButton(
+                                            items = listOf(
+                                                io.github.ntvien.liquidglass.component.LiquidMenuItem(photoLabel, Icons.Filled.Image) { showImagePicker = true },
+                                                io.github.ntvien.liquidglass.component.LiquidMenuItem(fileLabel, Icons.Filled.AttachFile) { chooseFile() }
+                                            ),
+                                            contentDescription = fileLabel,
+                                            modifier = Modifier.size(50.dp),
+                                            drawTriggerGlass = false
+                                        ) { Icon(Icons.Filled.Add, null, tint = colors.onSurface) }
+                                    } else {
+                                        IconButton({ fileMenu = true }, enabled = !busy, modifier = Modifier.size(50.dp)) {
+                                            Icon(Icons.Filled.Add, fileLabel, tint = colors.onSurface)
+                                        }
+                                        AnchoredBubbleMenu(fileMenu, { fileMenu = false }, shape = RoundedCornerShape(24.dp)) {
+                                            DropdownMenuItem(text = { Text(photoLabel) }, leadingIcon = { Icon(Icons.Filled.Image, null) }, onClick = {
                                                 fileMenu = false
-                                                photoNoticeShown = true
+                                                showImagePicker = true
                                             })
+                                            DropdownMenuItem(text = { Text(fileLabel) }, leadingIcon = { Icon(Icons.Filled.AttachFile, null) }, onClick = {
+                                                fileMenu = false
+                                                chooseFile()
+                                            })
+                                        }
                                     }
                                 }
-                                BasicTextField(input, { input = it.take(2000) }, Modifier.weight(1f).padding(end = 4.dp),
-                                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
-                                    cursorBrush = SolidColor(colors.primary), maxLines = 4,
-                                    decorationBox = { field ->
-                                        Box {
-                                            field()
-                                            if (input.isEmpty()) Text(placeholder, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                    })
-                                IconButton(enabled = !busy, onClick = {
-                                    if (recording != null) finishVoice()
-                                    else if (endpoint.isBlank()) feedback = offlineMessage
-                                    else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                        startVoice()
-                                    } else microphone.launch(Manifest.permission.RECORD_AUDIO)
-                                }) {
-                                    if (recording == null) Icon(Icons.Filled.Mic, ui.voice, tint = colors.onSurface)
-                                    else Icon(Icons.Filled.Stop, ui.stop, tint = colors.error)
+                                Row(
+                                    Modifier
+                                        .weight(1f)
+                                        .bubble(RoundedCornerShape(30.dp))
+                                        .padding(start = 18.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    BasicTextField(input, { input = it.take(2000) }, Modifier.weight(1f).padding(end = 4.dp),
+                                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                                        cursorBrush = SolidColor(colors.primary), maxLines = 4,
+                                        decorationBox = { field ->
+                                            Box {
+                                                field()
+                                                if (input.isEmpty()) Text(placeholder, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        })
+                                    IconButton(enabled = !busy, onClick = {
+                                        if (recording != null) finishVoice()
+                                        else if (endpoint.isBlank()) feedback = offlineMessage
+                                        else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                            startVoice()
+                                        } else microphone.launch(Manifest.permission.RECORD_AUDIO)
+                                    }) {
+                                        if (recording == null) Icon(Icons.Filled.Mic, ui.voice, tint = colors.onSurface)
+                                        else Icon(Icons.Filled.Stop, ui.stop, tint = colors.error)
+                                    }
+                                    FilledIconButton(
+                                        onClick = {
+                                            val file = attachment
+                                            val imgs = attachedImages.map { it.second }
+                                            val prompt = if (file == null) input.trim() else
+                                                (input.trim().take(280) + "\n\nAttached file: " + file.first + "\n" + file.second).take(3000)
+                                            generate(prompt, turns, imageDataUris = imgs)
+                                        },
+                                        enabled = (input.isNotBlank() || attachment != null || attachedImages.isNotEmpty()) && !busy && !encodingImage && recording == null,
+                                        modifier = Modifier.size(44.dp),
+                                        colors = IconButtonDefaults.filledIconButtonColors(
+                                            containerColor = colors.primary, contentColor = colors.onPrimary
+                                        )
+                                    ) { Icon(Icons.Filled.ArrowUpward, labels[6]) }
                                 }
-                                FilledIconButton(
-                                    onClick = {
-                                        val file = attachment
-                                        val prompt = if (file == null) input.trim() else
-                                            (input.trim().take(280) + "\n\nAttached file: " + file.first + "\n" + file.second).take(3000)
-                                        generate(prompt, turns)
-                                    },
-                                    enabled = (input.isNotBlank() || attachment != null) && !busy && recording == null,
-                                    modifier = Modifier.size(46.dp),
-                                    colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = colors.primary, contentColor = colors.onPrimary
-                                    )
-                                ) { Icon(Icons.Filled.ArrowUpward, labels[6]) }
                             }
+                        }
+                        if (showImagePicker) {
+                            ImagePicker(
+                                language = language,
+                                close = { showImagePicker = false },
+                                choose = { uri, name ->
+                                    showImagePicker = false
+                                    scope.launch {
+                                        encodingImage = true
+                                        try {
+                                            val encoded = encodeImageToDataUri(context, uri)
+                                            val thumb = decodeThumbnailBitmap(context, uri)
+                                            if (encoded != null) {
+                                                attachedImages = (attachedImages + Triple(name, encoded, thumb)).takeLast(3)
+                                            }
+                                        } finally {
+                                            encodingImage = false
+                                        }
+                                    }
+                                }
+                            )
                         }
                     }
                 }
@@ -766,4 +1067,37 @@ private fun localLorraine(text: String): Command {
         RegexOption.IGNORE_CASE
     ).find(query)?.groupValues?.get(1)?.trim(' ', '.', '!', '?').orEmpty()
     return if (artist.isNotBlank()) Command("playlist", artist.take(100)) else Command("chat")
+}
+
+@Composable
+private fun NewChatIcon(color: Color, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = size.minDimension * 0.095f,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round
+        )
+        val pad = size.minDimension * 0.14f
+        val left = pad
+        val top = pad + size.height * 0.06f
+        val right = size.width - pad - size.width * 0.06f
+        val bottom = size.height - pad
+        val r = size.minDimension * 0.20f
+
+        val boxPath = androidx.compose.ui.graphics.Path().apply {
+            moveTo(left + (right - left) * 0.56f, top)
+            lineTo(left + r, top)
+            quadraticTo(left, top, left, top + r)
+            lineTo(left, bottom - r)
+            quadraticTo(left, bottom, left + r, bottom)
+            lineTo(right - r, bottom)
+            quadraticTo(right, bottom, right, bottom - r)
+            lineTo(right, top + (bottom - top) * 0.44f)
+        }
+        drawPath(boxPath, color = color, style = stroke)
+
+        val penStart = androidx.compose.ui.geometry.Offset(size.width * 0.44f, size.height * 0.56f)
+        val penEnd = androidx.compose.ui.geometry.Offset(size.width * 0.86f, size.height * 0.14f)
+        drawLine(color = color, start = penStart, end = penEnd, strokeWidth = stroke.width, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+    }
 }

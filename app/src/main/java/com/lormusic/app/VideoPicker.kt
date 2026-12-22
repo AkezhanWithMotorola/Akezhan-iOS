@@ -1,5 +1,6 @@
 package com.lormusic.app
 
+import com.lormusic.app.ui.components.BlurredDialog as Dialog
 import android.Manifest
 import android.content.ContentUris
 import android.os.Build
@@ -17,7 +18,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.*
 import androidx.compose.runtime.*

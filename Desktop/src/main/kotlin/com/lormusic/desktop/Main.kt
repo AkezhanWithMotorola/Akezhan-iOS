@@ -46,6 +46,7 @@ val accents =
         Color(0xFFB65D70),
         Color(0xFF6469AD),
         Color(0xFFC48250),
+        Color(0xFF805477),
     )
 
 fun clock(ms: Long): String {
@@ -548,7 +549,7 @@ fun LorMusic(a: Actions, snackbar: SnackbarHostState) {
                                                 ->
                                                 AssistChip(
                                                     onClick = {
-                                                        a.work("Готовлю вашу волну…") {
+                                                        a.work("Готовлю ваш поток…") {
                                                             a.remote =
                                                                 YouTubeMusicRepository
                                                                     .loadMyWaveTracks(
@@ -1154,7 +1155,16 @@ fun SidePanel(
     var lyrics by remember(p.song?.id) { mutableStateOf<List<LyricLine>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var translate by remember { mutableStateOf(false) }
-    LaunchedEffect(p.song?.id, tab, translate) {
+    val preferredSource by LyricsRepository.preferredSource
+    val resolvedSource by LyricsRepository.resolvedSource
+    val availableSources by LyricsRepository.availableSources
+    var showSourceMenu by remember { mutableStateOf(false) }
+    LaunchedEffect(p.song?.id) {
+        LyricsRepository.preferredSource.value = LyricsSource.AUTO
+        LyricsRepository.resolvedSource.value = null
+        LyricsRepository.availableSources.value = emptyList()
+    }
+    LaunchedEffect(p.song?.id, tab, translate, preferredSource) {
         if (tab == "Текст") {
             loading = true
             lyrics =
@@ -1165,6 +1175,9 @@ fun SidePanel(
                     runCatching { LyricsRepository.translateLyricLines(lyrics, a.state.language) }
                         .getOrDefault(lyrics)
             loading = false
+            p.song?.let { song ->
+                launch { runCatching { LyricsRepository.probeAvailableSources(song) } }
+            }
         }
     }
     Column(
@@ -1246,9 +1259,34 @@ fun SidePanel(
                 }
             }
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            val activeSource = if (preferredSource == LyricsSource.AUTO) resolvedSource else preferredSource
+            val menuSources = availableSources.ifEmpty { listOfNotNull(activeSource) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(t("Перевод"), modifier = Modifier.weight(1f), fontSize = 12.sp)
                 Switch(translate, { translate = it })
+            }
+            if (activeSource != null || menuSources.isNotEmpty()) {
+                Box(Modifier.padding(bottom = 6.dp)) {
+                    AssistChip(
+                        onClick = { if (menuSources.isNotEmpty()) showSourceMenu = true },
+                        label = { Text(activeSource?.label ?: t("Источник текста"), fontSize = 12.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.LibraryMusic, null, Modifier.size(15.dp)) },
+                    )
+                    DropdownMenu(showSourceMenu, { showSourceMenu = false }) {
+                        menuSources.forEach { src ->
+                            DropdownMenuItem(
+                                text = { Text(src.label) },
+                                trailingIcon = if (src == activeSource) {
+                                    { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }
+                                } else null,
+                                onClick = {
+                                    showSourceMenu = false
+                                    LyricsRepository.preferredSource.value = src
+                                },
+                            )
+                        }
+                    }
+                }
             }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             else if (lyrics.isEmpty())
