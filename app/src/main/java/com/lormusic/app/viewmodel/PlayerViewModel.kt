@@ -122,6 +122,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         glassTransparency.value = bounded
         prefs.saveGlassTransparency(bounded)
     }
+    val glassTint = mutableStateOf(prefs.getGlassTint())
+    fun setGlassTint(tint: com.lormusic.app.data.GlassTint) { prefs.saveGlassTint(tint); glassTint.value = tint }
+    val dockSnow = mutableStateOf(prefs.getDockSnow())
+    fun setDockSnow(enabled: Boolean) { prefs.saveDockSnow(enabled); dockSnow.value = enabled }
     val enableBetaUpdates = mutableStateOf(prefs.getEnableBetaUpdates())
     val expressiveHeader = mutableStateOf(prefs.getExpressiveHeader())
     fun setExpressiveHeader(enabled: Boolean) { prefs.saveExpressiveHeader(enabled); expressiveHeader.value = enabled }
@@ -1893,6 +1897,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         pureMaterialYou.value = prefs.getPureMaterialYou()
         useLiquidGlass.value = prefs.getUseLiquidGlass()
         glassTransparency.value = prefs.getGlassTransparency()
+        glassTint.value = prefs.getGlassTint()
+        dockSnow.value = prefs.getDockSnow()
         classicLibraryDesign.value = prefs.getClassicLibraryDesign()
         useDynamicPlayerColors.value = prefs.getUseDynamicPlayerColors()
         enableBetaUpdates.value = prefs.getEnableBetaUpdates()

@@ -77,9 +77,8 @@ fun LiquidBottomTabs(
     val isLightTheme = colorScheme.background.luminance() > .5f
     val accentColor =
         androidx.compose.material3.MaterialTheme.colorScheme.primary
-    val containerColor =
-        if (isLightTheme) colorScheme.surface.copy(alpha = .62f)
-        else colorScheme.surface.copy(alpha = .40f)
+    val containerColor = com.lormusic.app.ui.components.glassSurfaceColor()
+    val blurRadius = com.lormusic.app.ui.components.LocalGlassTint.current.blurDp(strength).dp
 
     val tabsBackdrop = rememberLayerBackdrop()
 
@@ -166,8 +165,8 @@ fun LiquidBottomTabs(
                     shape = { Capsule() },
                     effects = {
                         vibrancy()
-                        blur((6f + 10f * strength).dp.toPx())
-                        lens(24f.dp.toPx(), 24f.dp.toPx())
+                        blur(blurRadius.toPx())
+                        lens(24f.dp.toPx(), 48f.dp.toPx())
                     },
                     layerBlock = {
                         val progress = dampedDragAnimation.pressProgress
@@ -204,7 +203,7 @@ fun LiquidBottomTabs(
                         effects = {
                             val progress = dampedDragAnimation.pressProgress
                             vibrancy()
-                            blur((6f + 10f * strength).dp.toPx())
+                            blur(blurRadius.toPx())
                             lens(
                                 24f.dp.toPx() * progress,
                                 24f.dp.toPx() * progress

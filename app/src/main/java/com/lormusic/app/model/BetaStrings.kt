@@ -2,6 +2,12 @@ package com.lormusic.app.model
 
 /** All beta UI strings follow the selected in-app language, including System. */
 private val betaTranslations = mapOf(
+    "glassTint" to listOf("Вид стекла", "Glass look", "Вигляд скла", "Wygląd szkła"),
+    "glassTintClear" to listOf("Прозрачнее", "Clearer", "Прозоріше", "Jaśniejsze"),
+    "glassTintDefault" to listOf("Обычное", "Default", "Звичайне", "Domyślne"),
+    "glassTintTinted" to listOf("Плотнее", "Tinted", "Щільніше", "Gęstsze"),
+    "dockSnow" to listOf("Снег в доке", "Snow in the dock", "Сніг у доку", "Śnieg w doku"),
+    "dockSnowDesc" to listOf("Снежинки в навигации и мини-плеере при включённом Liquid Glass", "Snowflakes in the navigation bar and mini player when Liquid Glass is on", "Сніжинки в навігації та мініплеєрі, коли Liquid Glass увімкнено", "Płatki śniegu w nawigacji i miniodtwarzaczu przy włączonym Liquid Glass"),
     "glassPowerDesc" to listOf("Больше — сильнее размытие и преломление. Настройка применяется ко всему Liquid Glass.", "Higher values increase blur and refraction across Liquid Glass.", "Більше — сильніше розмиття й заломлення в усьому Liquid Glass.", "Wyższa wartość zwiększa rozmycie i załamanie światła w Liquid Glass."),
     "glassSelectedLabel" to listOf("Выбранная вкладка", "Selected tab", "Вибрана вкладка", "Wybrana karta"),
     "glassAllLabels" to listOf("Все подписи", "All labels", "Усі підписи", "Wszystkie podpisy"),
@@ -83,6 +89,12 @@ private val betaTranslations = mapOf(
 )
 
 private val germanBetaTranslations = mapOf(
+    "glassTint" to "Glas-Optik",
+    "glassTintClear" to "Klarer",
+    "glassTintDefault" to "Standard",
+    "glassTintTinted" to "Getönt",
+    "dockSnow" to "Schnee im Dock",
+    "dockSnowDesc" to "Schneeflocken in Navigation und Mini-Player bei aktiviertem Liquid Glass",
     "glassPowerDesc" to "Höhere Werte verstärken Unschärfe und Lichtbrechung in Liquid Glass.",
     "glassSelectedLabel" to "Ausgewählter Tab",
     "glassAllLabels" to "Alle Beschriftungen",

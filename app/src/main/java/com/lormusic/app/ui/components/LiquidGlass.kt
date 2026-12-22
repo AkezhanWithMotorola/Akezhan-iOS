@@ -15,6 +15,7 @@ import io.github.ntvien.liquidglass.liquidGlass as modernLiquidGlass
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -32,6 +33,18 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 
 val LocalLiquidGlassTransparency = compositionLocalOf { com.lormusic.app.data.GlassStrength.DEFAULT_TRANSPARENCY }
+
+val LocalGlassTint = compositionLocalOf { com.lormusic.app.data.GlassTint.DEFAULT }
+
+/** Body color shared by the dock, mini player and header glass: milky in light theme, smoky gray in dark. */
+@Composable
+fun glassSurfaceColor(): Color {
+    val surface = MaterialTheme.colorScheme.surface
+    val light = surface.luminance() > .5f
+    val strength = 1f - LocalLiquidGlassTransparency.current.coerceIn(0, 100) / 100f
+    return lerp(surface, Color.White, if (light) .6f else .16f)
+        .copy(alpha = LocalGlassTint.current.surfaceAlpha(light, strength))
+}
 
 internal fun glassBlurDp(percent: Int): Float = 80f * (1f - percent.coerceIn(0, 100) / 100f)
 internal fun glassTintAlpha(percent: Int): Float = .02f + .70f * (1f - percent.coerceIn(0, 100) / 100f)
@@ -87,18 +100,17 @@ fun Modifier.liquidGlass(
 @Composable
 fun headerGlassStyle(enableBlur: Boolean = true): io.github.ntvien.liquidglass.GlassStyle {
     val surface = MaterialTheme.colorScheme.surface
-    val power = 1f - LocalLiquidGlassTransparency.current.coerceIn(0, 100) / 100f
     return io.github.ntvien.liquidglass.GlassDefaults.card().copy(
-        blur = if (enableBlur) 36.dp else 0.dp,
+        blur = if (enableBlur) LocalGlassTint.current.baseBlurDp.dp else 0.dp,
         lensHeight = 24.dp,
         lensAmount = 64.dp,
         chromaticAberration = false,
-        vibrancy = false,
-        surface = surface.copy(alpha = .04f + .12f * power),
+        vibrancy = true,
+        surface = glassSurfaceColor(),
         fallbackSurface = surface.copy(alpha = .86f),
         shadowRadius = 0.dp,
-        highlightWidth = .65.dp,
-        highlightAlpha = .65f,
+        highlightWidth = 1.dp,
+        highlightAlpha = .85f,
     )
 }
 

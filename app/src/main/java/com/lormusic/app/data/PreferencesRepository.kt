@@ -51,6 +51,8 @@ class PreferencesRepository(context: Context) {
         KEY_CUSTOM_PLAYLISTS to "String",
         KEY_LIQUID_GLASS to "Boolean",
         KEY_GLASS_TRANSPARENCY to "Int",
+        KEY_GLASS_TINT to "String",
+        KEY_DOCK_SNOW to "Boolean",
         KEY_BETA_UPDATES to "Boolean",
         KEY_BETA_SEPARATE_HEADER_BUBBLES to "Boolean",
         KEY_BETA_DYNAMIC_PLAYBACK_CONTEXT to "Boolean",
@@ -677,6 +679,12 @@ class PreferencesRepository(context: Context) {
         prefs.edit().putInt(KEY_GLASS_STRENGTH, GlassStrength.transparency(percent)).apply()
     }
 
+    fun getGlassTint(): GlassTint = GlassTint.fromCode(prefs.getString(KEY_GLASS_TINT, null))
+    fun saveGlassTint(tint: GlassTint) = prefs.edit().putString(KEY_GLASS_TINT, tint.code).apply()
+
+    fun getDockSnow(): Boolean = prefs.getBoolean(KEY_DOCK_SNOW, true)
+    fun saveDockSnow(enabled: Boolean) = prefs.edit().putBoolean(KEY_DOCK_SNOW, enabled).apply()
+
     fun getUseLiquidGlass(): Boolean {
         return prefs.getBoolean(KEY_LIQUID_GLASS, false)
     }
@@ -1126,6 +1134,8 @@ class PreferencesRepository(context: Context) {
         private const val KEY_CUSTOM_PLAYLISTS = "custom_playlists_json"
         private const val KEY_LIQUID_GLASS = "use_liquid_glass"
         private const val KEY_GLASS_STRENGTH = "liquid_glass_strength"
+        private const val KEY_GLASS_TINT = "liquid_glass_tint"
+        private const val KEY_DOCK_SNOW = "dock_snow"
         private const val KEY_GLASS_TRANSPARENCY = "liquid_glass_transparency"
         private const val KEY_BETA_UPDATES = "enable_beta_updates"
         private const val KEY_ALBUM_ART_GRADIENT = "use_album_art_gradient_v2"

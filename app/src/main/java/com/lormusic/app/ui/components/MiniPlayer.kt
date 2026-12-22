@@ -55,7 +55,9 @@ fun MiniPlayer(
 ) {
     val view = LocalView.current
     val strings = com.lormusic.app.model.LocalStrings.current
-    val shape = RoundedCornerShape(26.dp)
+    val isPureMy = LocalPureMaterialYou.current
+    val glass = useLiquidGlass && !isPureMy && isLiquidGlassSupported()
+    val shape = RoundedCornerShape(if (glass) 32.dp else 26.dp)
     val baseSurface = MaterialTheme.colorScheme.surface
 
     var rawDragX by remember { mutableFloatStateOf(0f) }
@@ -79,12 +81,11 @@ fun MiniPlayer(
         Modifier.background(baseSurface.copy(alpha = 0.96f))
     }
 
-    val isPureMy = LocalPureMaterialYou.current
     val glassMod = if (isPureMy) {
         Modifier
             .background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape)
-    } else if (useLiquidGlass && isLiquidGlassSupported()) {
+    } else if (glass) {
         Modifier.liquidGlass(shape, hazeState = hazeState, enableBlur = enableBlur)
     } else {
         blurModifier.border(
@@ -114,9 +115,10 @@ fun MiniPlayer(
                 spotColor = Color.Black.copy(alpha = 0.55f)
             )
             .clip(shape)
-            .background(baseSurface.copy(alpha = 0.92f), shape)
+            .then(if (glass) Modifier else Modifier.background(baseSurface.copy(alpha = 0.92f), shape))
             .then(glassMod)
-            .background(baseSurface.copy(alpha = if (isPureMy) 0f else 0.30f), shape)
+            .then(if (glass) Modifier.dockSnow(shape, SNOW_BEHIND_TEXT)
+                else Modifier.background(baseSurface.copy(alpha = if (isPureMy) 0f else 0.30f), shape))
             .pointerInput(enableSwipe) {
                 if (!enableSwipe) return@pointerInput
                 var totalDrag = 0f
@@ -247,7 +249,7 @@ fun MiniPlayer(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
+                    .padding(horizontal = if (glass) 28.dp else 14.dp)
                     .height(2.5.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))

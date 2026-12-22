@@ -298,6 +298,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
             LocalStrings provides currentStrings,
             LocalMaterialArrows provides playerViewModel.materialArrows.value,
             LocalPureMaterialYou provides pureMaterialYou,
+            LocalGlassTint provides playerViewModel.glassTint.value,
             LocalLiquidGlassTransparency provides playerViewModel.glassTransparency.value
         ) {
             com.lormusic.app.ui.components.ModernGlassProviders {
@@ -316,7 +317,8 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
     }
 
     if (showLorraine) {
-    CompositionLocalProvider(LocalStrings provides currentStrings, LocalPureMaterialYou provides pureMaterialYou) {
+    CompositionLocalProvider(LocalStrings provides currentStrings, LocalPureMaterialYou provides pureMaterialYou,
+        LocalGlassTint provides playerViewModel.glassTint.value) {
     LorraineScreen(
         language = appLanguage.contentLanguageCode,
         enableBlur = effectiveEnableBlur,
@@ -349,6 +351,8 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
         LocalLiquidGlassEnabled provides isGlassActive,
         LocalBottomControlsHeight provides bottomControlsHeight,
         LocalLiquidGlassTransparency provides playerViewModel.glassTransparency.value,
+        LocalGlassTint provides playerViewModel.glassTint.value,
+        LocalDockSnow provides playerViewModel.dockSnow.value,
         LocalPureMaterialYou provides pureMaterialYou,
         LocalMaterialArrows provides playerViewModel.materialArrows.value,
         LocalStrings provides currentStrings
@@ -651,6 +655,10 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                                 useLiquidGlass = playerViewModel.useLiquidGlass.value,
                                                 glassTransparency = playerViewModel.glassTransparency.value,
                                                 onGlassTransparencyChange = playerViewModel::setGlassTransparency,
+                                                glassTint = playerViewModel.glassTint.value,
+                                                onGlassTintChange = playerViewModel::setGlassTint,
+                                                dockSnow = playerViewModel.dockSnow.value,
+                                                onDockSnowChange = playerViewModel::setDockSnow,
                                                 hazeState = hazeState,
                                                 useDynamicPlayerColors = playerViewModel.useDynamicPlayerColors.value,
                                                 enableBetaUpdates = playerViewModel.enableBetaUpdates.value,
@@ -886,6 +894,9 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                 @Composable
                                 fun Modifier.dockBounds(key: String): Modifier =
                                     sharedBounds(rememberSharedContentState(key), visibility)
+                                @Composable
+                                fun dockSnowModifier(shape: androidx.compose.ui.graphics.Shape, intensity: Float = 1f): Modifier =
+                                    if (isGlassActive) Modifier.dockSnow(shape, intensity) else Modifier
                                 if (inline) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -898,7 +909,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                                 !isYtMusicMode && !isSoundCloudMode && isBottomLocalSearchActive -> isBottomLocalSearchActive = false
                                             }
                                         },
-                                            modifier = Modifier.size(48.dp).dockBounds("tabs").liquidGlassBubble(circle, hazeState, effectiveEnableBlur, effectiveUseLiquidGlass)) {
+                                            modifier = Modifier.size(48.dp).dockBounds("tabs").liquidGlassBubble(circle, hazeState, effectiveEnableBlur, effectiveUseLiquidGlass).then(dockSnowModifier(circle))) {
                                             val icon = when {
                                                 isYtMusicMode -> if (activeYtTab == YtMusicTab.SEARCH) Icons.Filled.Home else activeYtTab.filled
                                                 isSoundCloudMode -> if (activeScTab == ScTab.SEARCH) Icons.Filled.Home else activeScTab.filled
@@ -910,7 +921,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                         }
                                         Row(Modifier.weight(1f).height(48.dp).dockBounds("accessory").liquidGlassBubble(
                                             RoundedCornerShape(24.dp), hazeState, effectiveEnableBlur, effectiveUseLiquidGlass
-                                        ).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        ).then(dockSnowModifier(RoundedCornerShape(24.dp), SNOW_BEHIND_TEXT)).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                             currentSong?.let { song ->
                                                 SongArtwork(song.coverColorSeed, Modifier.size(34.dp), song.albumArtUri,
                                                     song.uri, cornerRadius = 7.dp)
@@ -939,7 +950,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                                     isBottomLocalSearchActive = true
                                                 }
                                             }
-                                        }, modifier = Modifier.size(48.dp).liquidGlassBubble(circle, hazeState, effectiveEnableBlur, effectiveUseLiquidGlass)) {
+                                        }, modifier = Modifier.size(48.dp).liquidGlassBubble(circle, hazeState, effectiveEnableBlur, effectiveUseLiquidGlass).then(dockSnowModifier(circle))) {
                                             Icon(Icons.Filled.Search, currentStrings.searchTitle, tint = MaterialTheme.colorScheme.onSurface)
                                         }
                                     }

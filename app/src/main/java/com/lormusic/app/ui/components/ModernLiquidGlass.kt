@@ -101,12 +101,13 @@ fun <T> ModernGlassNavigation(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        Box(Modifier.weight(1f).height(64.dp)) {
         LiquidBottomTabs(
             selectedTabIndex = { index },
             onTabSelected = { latest(items[it.coerceIn(items.indices)]) },
             backdrop = backdrop,
             tabsCount = items.size,
-            modifier = Modifier.weight(1f).height(64.dp),
+            modifier = Modifier.fillMaxSize(),
         ) {
             items.forEach { item ->
                 LiquidBottomTab(
@@ -130,6 +131,9 @@ fun <T> ModernGlassNavigation(
                 }
             }
         }
+            // Drawn above the glass; it has no pointer input, so taps and drags still reach the tabs.
+            Spacer(Modifier.matchParentSize().dockSnow(CircleShape))
+        }
         if (showSearch)
             LiquidSurface(
                 modifier =
@@ -137,12 +141,12 @@ fun <T> ModernGlassNavigation(
                         contentDescription = "Search"
                         this.selected = searchActive
                     },
-                style = headerGlassStyle().copy(surface = MaterialTheme.colorScheme.surface.let { it.copy(alpha = if (it.luminance() > .5f) .42f else .09f) }),
+                style = headerGlassStyle(),
                 shape = CircleShape,
                 contentPadding = PaddingValues(0.dp),
                 onClick = onSearch,
             ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().dockSnow(CircleShape), contentAlignment = Alignment.Center) {
                     Icon(
                         Icons.Default.Search,
                         null,

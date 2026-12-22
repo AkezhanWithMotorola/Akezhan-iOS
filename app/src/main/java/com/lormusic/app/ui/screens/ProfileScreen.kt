@@ -130,6 +130,10 @@ internal fun ProfileScreen(
     useLiquidGlass: Boolean = false,
     glassTransparency: Int = GlassStrength.DEFAULT_TRANSPARENCY,
     onGlassTransparencyChange: (Int) -> Unit = {},
+    glassTint: com.lormusic.app.data.GlassTint = com.lormusic.app.data.GlassTint.DEFAULT,
+    onGlassTintChange: (com.lormusic.app.data.GlassTint) -> Unit = {},
+    dockSnow: Boolean = true,
+    onDockSnowChange: (Boolean) -> Unit = {},
     hazeState: HazeState? = null,
     enableBetaUpdates: Boolean = false,
     betaExpandingSearch: Boolean = true,
@@ -941,6 +945,10 @@ internal fun ProfileScreen(
                     com.lormusic.app.ui.components.GlassTransparencySettings(
                         percent = glassTransparency,
                         onPercentChange = onGlassTransparencyChange,
+                        tint = glassTint,
+                        onTintChange = onGlassTintChange,
+                        snow = dockSnow,
+                        onSnowChange = onDockSnowChange,
                         tabOrder = navTabOrder,
                         showLabels = showNavBarLabels,
                         showSearchButton = true
