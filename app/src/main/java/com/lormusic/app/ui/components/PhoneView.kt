@@ -47,7 +47,7 @@ internal class PhoneView(
         val running = thread ?: return true
         thread = null
         running.running = false
-        return false
+        return !running.isAlive
     }
 
     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
