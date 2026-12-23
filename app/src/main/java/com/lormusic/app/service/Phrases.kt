@@ -109,8 +109,9 @@ internal fun colourOf(bands: List<FloatArray>, sound: FloatArray, rate: Double, 
  * @property first the time of the first bar, in milliseconds of the track.
  * @property sure how certain the first beat of the bars is, 0 to 1.
  * @property news how much every bar sounds like the beginning of a new part; about 0 for most of them, 1 and more for a clear one.
+ * @property onBeat how certain it is that the beats are not taken for what is between them.
  */
-internal class Phrases(val first: Double, val sure: Double, val news: DoubleArray)
+internal class Phrases(val first: Double, val sure: Double, val news: DoubleArray, val onBeat: Double = 1.0)
 
 /** Where bars and phrases begin. Learned from Beat This! and CUE-DETR; see tools/automix/phrases.py. */
 internal class PhraseModel(json: JSONObject) {
@@ -170,7 +171,7 @@ internal fun PhraseModel.hear(ear: Ear, tempo: Tempo, begins: Double): Pair<Temp
     val grid = if (best < 4) beats else between
     val first = grid.first + best % 4 * tempo.period
     val groove = grooveOf(ear.bands.map { it.copyOf(ear.count) }, (first - begins) / 5, tempo.period / 5, 5.0)
-    return Tempo(tempo.period, first, tempo.strength, groove) to Phrases(first, chances[best], news(grid.looks, best % 4))
+    return Tempo(tempo.period, first, tempo.strength, groove) to Phrases(first, chances[best], news(grid.looks, best % 4), chances.slice(if (best < 4) 0..3 else 4..7).sum())
 }
 
 /** What is different at the beginning of every bar: 1, 4 and 8 bars after it against those before it. The same as in phrases.py. */

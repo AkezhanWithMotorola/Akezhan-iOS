@@ -6,6 +6,9 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -15,18 +18,20 @@ import kotlin.math.sqrt
 
 internal data class TrackEdge(val rms: Double, val edgeRms: Double, val beatMs: Int?, val sound: EdgeSound? = null)
 
-/** Decodes parts of files on the phone. Nothing of it happens on the playback thread. */
+/** Listens to parts of tracks in advance. Nothing of it happens on the thread of the player which is heard. */
+@OptIn(UnstableApi::class)
 internal class TrackAnalyzer(private val context: Context) {
     private val cache = android.util.LruCache<String, TrackEdge>(64)
 
-    /** What was heard of a file. @property begins where the hearing began, in milliseconds of the track. */
-    private class Heard(val ear: Ear, val begins: Double)
-
-    suspend fun measure(uri: Uri, ending: Boolean, model: MixModel?): TrackEdge? = withContext(Dispatchers.IO) {
-        val key = "${stamp(uri) ?: return@withContext null}:$ending"
-        cache.get(key)?.let { return@withContext it }
-        val heard = listen(uri, 60, model != null) { if (ending) (it - 60_000_000L).coerceAtLeast(0) else 0L } ?: return@withContext null
-        edgeOf(heard.ear, heard.begins, ending, model)?.also { cache.put(key, it) }
+    /** Any track, from the network too. @param length of the track, in milliseconds. */
+    suspend fun measure(item: MediaItem, length: Long, ending: Boolean, model: MixModel?): TrackEdge? {
+        val uri = item.localConfiguration?.uri ?: return null
+        val key = "${stamp(uri) ?: uri}:$ending"
+        cache.get(key)?.let { return it }
+        if (ending && length <= 0) return null
+        val seconds = if (ending) ENDING else BEGINNING
+        val heard = hear(context, item, seconds, if (ending) (length - seconds * 1000L).coerceAtLeast(0) else 0L) ?: return null
+        return withContext(Dispatchers.Default) { edgeOf(heard.ear, heard.begins, ending, model) }?.also { cache.put(key, it) }
     }
 
     /** Tempo and key of a whole song by forty seconds from its middle. Remembered for good: a song does not change. */
@@ -41,7 +46,7 @@ internal class TrackAnalyzer(private val context: Context) {
 
     private val tones = context.getSharedPreferences("mix_tones", Context.MODE_PRIVATE)
 
-    /** Only files on the phone can be heard in advance. */
+    /** Files on the phone; a whole queue of streams would be too much to load for choosing one song. */
     private fun stamp(uri: Uri): String? = when (uri.scheme) {
         "file" -> "$uri:${uri.path?.let { java.io.File(it).lastModified() }}"
         "content" -> "$uri"
@@ -123,6 +128,12 @@ internal class TrackAnalyzer(private val context: Context) {
     }
 }
 
+/** How much of the ends of a track is listened to, in seconds. */
+private const val ENDING = 110
+private const val BEGINNING = 60
+/** A step of [EdgeSound.loud], in milliseconds. */
+internal const val LOUD = 250
+
 /** Sums up one end of a track. @param begins where [ear] began to listen, in milliseconds of the track. */
 internal fun edgeOf(ear: Ear, begins: Double, ending: Boolean, model: MixModel? = null): TrackEdge? {
     val count = ear.count
@@ -135,9 +146,26 @@ internal fun edgeOf(ear: Ear, begins: Double, ending: Boolean, model: MixModel? 
     fun sounds(i: Int) = (i until minOf(i + 10, count)).sumOf { energy[it].toDouble() } / 10 > maxOf(.003, rms * .08)
     val from = (0 until count step 10).firstOrNull(::sounds) ?: 0
     val until = (0 until count step 10).lastOrNull(::sounds)?.plus(10) ?: count
-    val tempo = ear.tempo(begins)
-    val bars = tempo?.let { model?.phrases?.hear(ear, it, begins) }
-    val sound = EdgeSound(bars?.first ?: tempo, (begins + from * 5).toLong(), (begins + until * 5).toLong(), bars?.second)
+    val step = LOUD / 5
+    val loud = FloatArray(count / step) { i -> var sum = 0.0; for (j in i * step until (i + 1) * step) sum += energy[j].toDouble() * energy[j]; sqrt(sum / step).toFloat() }
+    // Four seconds at a time: a kick and the silence after it are both parts of a loud song.
+    val spell = minOf(16, loud.size)
+    val smooth = DoubleArray(loud.size - spell + 1) { i -> (i until i + spell).sumOf { loud[it].toDouble() } / spell }
+    val level = smooth.sortedArray()[(smooth.size - 1) * 8 / 10]
+    // Songs die away, or go on with one instrument. The mix has to happen before that.
+    val strong = if (ending) (smooth.indices.reversed().firstOrNull { smooth[it] > level * .75 }?.let { (it + spell) * step } ?: until).coerceAtMost(until) else until
+    // Where the track first plays at full strength, for want of a beat to go by.
+    val first = (from until count - 100).firstOrNull { i -> energy[i] > level * .5 && (i until i + 100).sumOf { energy[it].toDouble() } / 100 > level * .5 }
+    // People do not play like machines: the beat is only sure to be the same near the place where it is needed.
+    val part = if (ending) minOf(strong, until - leaves(begins + until * 5).toInt() / 5).coerceIn(minOf(8000, count), count) + 200 else count
+    val start = if (ending) (part - 12_000).coerceAtLeast(0) else 0
+    val piece = if (start == 0 && part >= count) ear else ear.part(start, part.coerceAtMost(count))
+    val there = begins + start * 5
+    val tempo = piece.tempo(there)
+    val bars = tempo?.let { model?.phrases?.hear(piece, it, there) }
+    val key = piece.notes()?.let { model?.key?.tell(it) }
+    val sound = EdgeSound(bars?.first ?: tempo, (begins + from * 5).toLong(), (begins + until * 5).toLong(), bars?.second, (begins + strong * 5).toLong(),
+        loud, begins, level, first?.let { (begins + it * 5).toLong() }, key?.first, key?.second ?: 0.0)
     val edge = if (ending) frames.takeLast(40) else frames.take(40)
     return TrackEdge(frames.average(), edge.average(), beatPeriod(frames), sound)
 }

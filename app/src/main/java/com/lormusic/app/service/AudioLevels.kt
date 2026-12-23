@@ -163,11 +163,11 @@ internal object AudioLevels : TeeAudioProcessor.AudioBufferSink, Player.Listener
         if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) timeline.clear()
     }
 
-    /** Renderers which let the sound pass by here on its way to the speaker, unchanged. */
-    fun renderers(context: Context, bass: BassCut, watched: Boolean) = object : DefaultRenderersFactory(context) {
+    /** Renderers which let the sound pass by here on its way to the speaker, and [sound] change it during a transition. */
+    fun renderers(context: Context, sound: MixSound, watched: Boolean) = object : DefaultRenderersFactory(context) {
         override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-            DefaultAudioSink.Builder(context).setEnableFloatOutput(enableFloatOutput)
+            TimedSink(DefaultAudioSink.Builder(context).setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setAudioProcessors(if (watched) arrayOf<AudioProcessor>(bass, TeeAudioProcessor(this@AudioLevels)) else arrayOf<AudioProcessor>(bass)).build()
+                .setAudioProcessors(if (watched) arrayOf<AudioProcessor>(sound, TeeAudioProcessor(this@AudioLevels)) else arrayOf<AudioProcessor>(sound)).build(), sound)
     }
 }

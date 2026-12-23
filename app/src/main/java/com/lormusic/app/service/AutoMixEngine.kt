@@ -14,10 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.*
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.pow
-import kotlin.math.sin
+import kotlin.math.abs
 
 internal var autoMixActive by mutableStateOf(false)
     private set
@@ -44,21 +41,29 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
     private var index = C.INDEX_UNSET
     private val model = runCatching { MixModel(org.json.JSONObject(context.assets.open(MixModel.FILE).bufferedReader().use { it.readText() })) }
         .onFailure { android.util.Log.w("AutoMix", "No model, tracks only fade", it) }.getOrNull()
-    private val outgoingBass = SharedPlayerHolder.bass
-    private var incomingBass = BassCut()
+    private val outgoing = SharedPlayerHolder.sound
+    private var coming = MixSound()
     private var plan: MixPlan? = null
     /** Looks for the song to follow the one which plays now. */
     private var picking: Job? = null
     private var pickedFor: String? = null
     private var clash = false
-    private var start = 0L
+    /** The next track plays already, without being heard yet. */
+    private var running = false
+    private var stalledAt = 0L
     /** When to look again whether the beats fall together, and until when the next track is hurried or held back. */
     private var checkAt = 0L
     private var nudgeUntil = 0L
     private var wait = 180L
     private var baseVolume = 1f
-    private var levelMatch = 1.0
     private var handoff = false
+    /** The main player takes the next track over: where it was sent, when, how long it usually takes to begin, and when to look how far apart they are. */
+    private var sentTo = 0L
+    private var sentAt = 0L
+    private var lag = 150L
+    private var tries = 0
+    private var lookAt = 0L
+    private var swapAt = 0L
     private val tick = object : Runnable {
         override fun run() {
             wait = 0
@@ -73,15 +78,20 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
         handler.post(tick)
     }
 
+    /** A stream which tells more about itself while it loads is still the same queue. */
+    private var queueChanged = false
+    override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) queueChanged = true }
+
     override fun onEvents(player: Player, events: Player.Events) {
+        val queue = queueChanged
+        queueChanged = false
         if (handoff) {
-            if (!primary.playWhenReady || events.containsAny(Player.EVENT_TIMELINE_CHANGED,
-                Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED,
-                Player.EVENT_PLAYBACK_PARAMETERS_CHANGED)) reset()
+            if (!primary.playWhenReady || queue || events.containsAny(
+                Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED)) reset()
             return
         }
-        if (events.containsAny(
-                Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
+        if (queue || events.containsAny(
+                Player.EVENT_MEDIA_ITEM_TRANSITION,
                 Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
                 Player.EVENT_REPEAT_MODE_CHANGED, Player.EVENT_PLAYBACK_PARAMETERS_CHANGED
             )) {
@@ -89,6 +99,11 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
             cancelAnalysis()
             reset()
         } else if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && !primary.isPlaying) reset()
+    }
+
+    override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+        // The listener moved the slider while the players changed places: nothing is to be put right any more.
+        if (handoff && reason == Player.DISCONTINUITY_REASON_SEEK && new.positionMs != sentTo) reset()
     }
 
     private fun update() {
@@ -111,23 +126,26 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
         if (picking?.isActive == true) return
         val currentUri = primary.currentMediaItem?.localConfiguration?.uri
         val nextUri = primary.getMediaItemAt(next).localConfiguration?.uri
-        if (remaining in 0..80_000 && currentUri != null && nextUri != null && analyzedPair != (currentUri to nextUri)) {
+        if (remaining in 0..LISTEN && currentUri != null && nextUri != null && analyzedPair != (currentUri to nextUri)) {
             cancelAnalysis()
             analyzedPair = currentUri to nextUri
+            val now = primary.currentMediaItem!!; val then = primary.getMediaItemAt(next)
             analysis = analysisScope.launch {
-                val both = analyzer.measure(currentUri, true, model) to analyzer.measure(nextUri, false, model)
-                val keys = model?.let { listOf(analyzer.tone(currentUri, it), analyzer.tone(nextUri, it)) }.orEmpty().filterNotNull().filter { it.known }
+                val both = analyzer.measure(now, duration, true, model) to analyzer.measure(then, 0, false, model)
+                val keys = listOfNotNull(both.first?.sound, both.second?.sound).filter { it.key != null && it.sure >= .5 }
                 clash = keys.size == 2 && !keys[0].key!!.near(keys[1].key!!)
                 // Too late for a new plan: the next track is already coming in.
                 if (!autoMixActive) { edges = both; plan = null }
             }
         }
-        val position = primary.currentPosition
+        // While the tracks are still being listened to there is nothing to go by, unless the end is near.
+        if (analysis?.isActive == true && remaining > 20_000) return
+        val position = primary.currentPosition + outgoing.shift
         if (!autoMixActive) {
             val nextDuration = primary.currentTimeline.getWindow(next, androidx.media3.common.Timeline.Window()).durationMs
-            var wanted = plan ?: planMix(duration, nextDuration, edges, model, clash)
-            // Someone moved the slider past the beginning: the tracks still fade into each other.
-            if (wanted.matched && position > wanted.start + 300) wanted = planMix(duration, nextDuration, edges, null)
+            var wanted = plan ?: planMix(duration, nextDuration, edges, model, clash, position + READY)
+            // Someone moved the slider past the beginning, or the next track was not ready in time.
+            if (position > wanted.start + 300 && (wanted.style != null || incoming == null)) wanted = planMix(duration, nextDuration, edges, model, clash, position + READY)
             if (incoming != null && wanted != plan) {
                 // The next track was made ready for another beginning.
                 reset()
@@ -136,19 +154,24 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
             plan = wanted
         }
         val mix = plan ?: return
-        if (!autoMixActive && position < mix.start - 5000 || remaining < 0) {
+        if (!autoMixActive && position < mix.start - 12_000 || remaining < 0) {
             reset()
             return
         }
         if (incoming == null && transitionAttempted) return
+        // It starts silent and early: players do not start at once, and never equally late.
+        val lead = minOf(LEAD, (mix.cue / mix.speed).toLong())
+        val outRms = edges?.first?.let { it.sound?.level ?: it.rms }; val inRms = edges?.second?.let { it.sound?.level ?: it.rms }
+        val match = if (outRms != null && inRms != null && outRms > .005 && inRms > .005) (outRms / inRms).coerceIn(.70, 1.35) else 1.0
         val secondary = incoming ?: run {
             transitionAttempted = true
             index = next
-            incomingBass = BassCut().apply { if (mix.matched) amount = 1f }
-            SharedPlayerHolder.newPlayer(context, false, incomingBass).also {
+            running = false
+            coming = MixSound().apply { script = mix.next(match) }
+            SharedPlayerHolder.newPlayer(context, false, coming).also {
                 incoming = it
-                it.volume = 0f
-                it.setMediaItem(primary.getMediaItemAt(next), mix.cue)
+                it.volume = primary.volume
+                it.setMediaItem(primary.getMediaItemAt(next), mix.cue - (lead * mix.speed).toLong())
                 it.setPlaybackSpeed(mix.speed)
                 it.prepare()
             }
@@ -157,58 +180,53 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
             reset()
             return
         }
-        if (!autoMixActive) {
+        if (!running) {
             if (remaining < 550 || secondary.playbackState != Player.STATE_READY) return
-            val early = mix.start - position
+            val early = mix.start + mix.enter - lead - position
             if (early > 5) { wait = early.coerceAtMost(35); return }
-            baseVolume = primary.volume
-            val outgoingRms = edges?.first?.rms
-            val incomingRms = edges?.second?.rms
-            levelMatch = if (outgoingRms != null && incomingRms != null && outgoingRms > .005 && incomingRms > .005) {
-                (outgoingRms / incomingRms).coerceIn(.70, 1.35)
-            } else 1.0
-            // With beats to match the count goes from the beat, not from the moment the timer fired.
-            start = if (mix.matched) mix.start else position
+            running = true
+            // The sound of the next second is made now, so its knobs have to be known before it is heard.
+            outgoing.script = mix.ending(match)
             checkAt = position + 450
             nudgeUntil = 0
-            autoMixActive = true
             secondary.play()
         }
         if (!secondary.isPlaying) {
-            if (remaining < 240) reset()
+            // It does not play and the ending track is about to be taken away: better no transition than a hole.
+            if (stalledAt == 0L) stalledAt = position
+            if (remaining < 240 || position - stalledAt > 1200) reset()
             return
         }
-        val length = if (mix.matched) mix.overlap else (mix.start + mix.overlap - start).coerceAtMost(duration - start - 180)
-        val fraction = ((position - start).toDouble() / length.coerceAtLeast(1)).coerceIn(0.0, 1.0)
-        if (mix.matched) {
-            keepTogether(secondary, mix, position, fraction)
+        stalledAt = 0
+        if (!autoMixActive) {
+            if (position < mix.start) { if (mix.style != null) keepTogether(secondary, mix, position); return }
+            baseVolume = primary.volume
+            autoMixActive = true
         }
-        val quarter = PI / 2
-        val style = mix.style
-        val faders = style?.at(fraction)
-        if (faders != null) {
-            outgoingBass.amount = (1 - faders.outBass).toFloat()
-            incomingBass.amount = (1 - faders.inBass).toFloat()
-        }
-        val fadeOut = faders?.out ?: cos(fraction * quarter)
-        val fadeIn = (faders?.into ?: sin(fraction * quarter)) * (1.0 + (levelMatch - 1.0) * (1.0 - fraction))
-        // Two tracks at once are louder than one. A plain fade never exceeds the volume of the player; when the beats are
-        // matched only one bass is left, so a little more is safe.
-        val headroom = (fadeOut + fadeIn).coerceAtLeast(1.0).let { if (style != null) it.pow(.8) else it }
-        primary.volume = (baseVolume * fadeOut / headroom).toFloat()
-        secondary.volume = (baseVolume * fadeIn / headroom).toFloat()
-        if (fraction >= 1.0) {
-            val target = secondary.currentPosition
+        if (mix.style != null) keepTogether(secondary, mix, position)
+        if (position >= mix.start + mix.overlap || remaining < 120) {
             handoff = true
-            try {
-                // The ending track is silent by now, and the next one must have its bass from the first sample.
-                outgoingBass.amount = 0f
-                primary.seekTo(next, target)
-                // Keep the prebuffered decoder playing while the session decoder seeks.
-                handler.postDelayed(handoffTick, 35)
-            } catch (error: RuntimeException) {
-                reset()
-            }
+            tries = 0
+            sendPrimary(secondary)
+        }
+    }
+
+    /** Puts the main player, silent, where the next track is going to be when it has found the place. */
+    private fun sendPrimary(secondary: ExoPlayer) {
+        val shift = coming.shift
+        secondary.setPlaybackSpeed(1f)
+        try {
+            primary.volume = 0f
+            outgoing.script = null
+            sentTo = (secondary.currentPosition + shift + lag).coerceAtLeast(0)
+            sentAt = android.os.SystemClock.elapsedRealtime()
+            lookAt = 0
+            swapAt = 0
+            primary.seekTo(index, sentTo)
+            handler.removeCallbacks(handoffTick)
+            handler.postDelayed(handoffTick, 35)
+        } catch (_: RuntimeException) {
+            reset()
         }
     }
 
@@ -223,12 +241,12 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
         pickedFor = current.mediaId
         picking?.cancel()
         // Too late to change anything calmly, or the listener has chosen the next song.
-        if (remaining < 45_000 || primary.getMediaItemAt(primary.nextMediaItemIndex).mediaId in SharedPlayerHolder.chosen) return
+        if (remaining < LISTEN || primary.getMediaItemAt(primary.nextMediaItemIndex).mediaId in SharedPlayerHolder.chosen) return
         val first = primary.currentMediaItemIndex + 1
         val songs = (first until minOf(primary.mediaItemCount, first + 60)).map { primary.getMediaItemAt(it) }.filter { it.mediaId != current.mediaId }
         if (songs.size < 2) return
         // Only while there is time: the edges of the pair are to be measured after that.
-        val until = android.os.SystemClock.elapsedRealtime() + remaining - 85_000
+        val until = android.os.SystemClock.elapsedRealtime() + remaining - LISTEN - 5000
         val tones = arrayOfNulls<TrackTone>(songs.size)
         picking = analysisScope.launch {
             val now = analyzer.tone(current.localConfiguration?.uri ?: return@launch, network)?.takeIf { it.known } ?: return@launch
@@ -246,46 +264,84 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
         }
     }
 
-    /** Players do not start at once, and never equally late. While the next track is still quiet it is hurried or held back. */
-    private fun keepTogether(secondary: ExoPlayer, mix: MixPlan, position: Long, fraction: Double) {
+    /** Hurries the next track or holds it back until its beats fall on those of the ending one. */
+    private fun keepTogether(secondary: ExoPlayer, mix: MixPlan, position: Long) {
+        val fraction = (position - mix.start).toDouble() / mix.overlap
+        val silent = position < mix.start + mix.enter - 300
         // At the end the next track returns to its own tempo in small steps.
-        val calm = if (fraction < .8) mix.speed else mix.speed + (1f - mix.speed) * (((fraction - .8) * 5 * 6).toInt() / 6f).coerceIn(0f, 1f)
+        val calm = if (fraction < .88) mix.speed else mix.speed + (1f - mix.speed) * (((fraction - .88) / .12 * 6).toInt() / 6f).coerceIn(0f, 1f)
         if (position < nudgeUntil) return
-        if (position >= checkAt && fraction < .6) {
+        if (position >= checkAt && fraction < .8) {
             checkAt = position + 1600
-            val late = mixDrift(secondary.currentPosition, position, start, mix)
-            if (kotlin.math.abs(late) > 12) {
-                val push = (late / 700.0).coerceIn(-.05, .05)
+            val late = mixDrift(secondary.currentPosition + coming.shift, position, mix.start, mix)
+            if (abs(late) > 10) {
+                // Nobody hears it yet: it can be done quickly.
+                val most = if (silent) .25 else .04
+                val push = (late / 500.0).coerceIn(-most, most)
                 nudgeUntil = position + (late / push).toLong()
                 checkAt = nudgeUntil + 900
                 secondary.setPlaybackSpeed((mix.speed * (1 + push)).toFloat())
                 return
             }
         }
-        if (kotlin.math.abs(secondary.playbackParameters.speed - calm) > .0005f) secondary.setPlaybackSpeed(calm)
+        if (abs(secondary.playbackParameters.speed - calm) > .0005f) secondary.setPlaybackSpeed(calm)
     }
 
+    /** The next track goes on in the second player until the main one plays the very same moment of it. */
     private val handoffTick = object : Runnable {
-        private var attempts = 0
         override fun run() {
-            if (!handoff) { attempts = 0; return }
-            if (!primary.playWhenReady || primary.currentMediaItemIndex != index || primary.isPlaying || ++attempts >= 30) {
-                attempts = 0
-                transitionAttempted = false
-                cancelAnalysis()
-                reset()
-            } else handler.postDelayed(this, 35)
+            if (!handoff) return
+            val secondary = incoming
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (secondary == null || !primary.playWhenReady || primary.currentMediaItemIndex != index || primary.playerError != null || secondary.playerError != null || now - sentAt > 12_000) return finish()
+            if (swapAt > 0) {
+                val share = ((now - swapAt) / 60f).coerceIn(0f, 1f)
+                primary.volume = baseVolume * share
+                secondary.volume = baseVolume * (1 - share)
+                if (share >= 1f) finish() else handler.postDelayed(this, 12)
+                return
+            }
+            if (!primary.isPlaying) lookAt = 0
+            // The clock of a player is only right some time after it has begun, and a change of speed is heard only after what is in its buffer.
+            else if (lookAt == 0L) lookAt = now + 400
+            else if (now >= lookAt) {
+                if (primary.playbackParameters.speed != 1f) { primary.setPlaybackSpeed(1f); lookAt = now + 900 }
+                else {
+                    val ahead = primary.currentPosition + outgoing.shift - secondary.currentPosition - coming.shift
+                    if (tries == 0) lag = (lag - ahead).coerceIn(0, 1500)
+                    if (abs(ahead) <= 8 || tries >= 4 || !secondary.isPlaying) swapAt = now
+                    else if (abs(ahead) > 500) { tries++; return sendPrimary(secondary) }
+                    else {
+                        // Still silent, so it may run faster or slower for a moment.
+                        tries++
+                        val time = maxOf(300L, abs(ahead) * 5)
+                        primary.setPlaybackSpeed(1f - ahead / time.toFloat())
+                        lookAt = now + time
+                    }
+                }
+            }
+            handler.postDelayed(this, 35)
+        }
+
+        private fun finish() {
+            transitionAttempted = false
+            cancelAnalysis()
+            reset()
         }
     }
 
     private fun reset() {
         handler.removeCallbacks(handoffTick)
+        val changing = handoff
         handoff = false
         incoming?.release()
         incoming = null
         index = C.INDEX_UNSET
         if (autoMixActive) primary.volume = baseVolume
-        outgoingBass.amount = 0f
+        if (changing && primary.playbackParameters.speed != 1f) primary.setPlaybackSpeed(1f)
+        outgoing.script = null
+        running = false
+        stalledAt = 0
         autoMixActive = false
     }
 
@@ -295,6 +351,15 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
         analyzedPair = null
         edges = null
         plan = null
+    }
+
+    private companion object {
+        /** How long before its end a track and the one after it are listened to, in milliseconds. */
+        const val LISTEN = 110_000L
+        /** The next track plays unheard for so long before it comes in. */
+        const val LEAD = 4000L
+        /** The least time to prepare another transition. */
+        const val READY = 6500L
     }
 
     fun close() {

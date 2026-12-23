@@ -56,9 +56,23 @@ answers of the large models, not by people:
 | news: the right phase of the eight-bar phrases (487 ends, by CUE-DETR) | | **0.57** | 0.13 |
 | style: the nearest song is nearer than ... of the others (874 songs, by CLAP) | | **0.78** | 0.50 |
 
-On 39 pairs of songs from the Free Music Archive, mixed by the code of the app, the hits of both fall together within 30 ms in 67% (56% before).
+**The mix** itself, planned by the code of the app for 1790 pairs from the Free Music Archive, with a copy of the model which never saw any of these songs, against the beats
+of Beat This!. When it is not certain enough that both are heard on the beat (a quarter of these pairs), the app does not lay the drums over each other:
 
-**styles** (`chosen/styles.json`) were read off the curves on the screen of the videos.
+| | all pairs matched | only when certain |
+|---|---|---|
+| beats fall on beats | 0.78 | **0.87** |
+| half a beat off | 0.21 | **0.13** |
+| the first beats of the bars fall together | 0.57 | **0.64** |
+
+## How it mixes
+
+The end of a song is not waited for: the app looks for the place until which the song plays at full strength and leaves it before that, at the beginning of a part.
+There are three ways (`chosen/styles.json`; the lengths and the change of the basses were read off the videos, the filter and the echo were added by hand):
+
+* **blend** - the next song comes in thin, without its bass; in the middle the basses change places, and the ending song is filtered out and goes with an echo.
+* **takeover** - the next song is loud at once: it takes the bass on the first beat.
+* **drop** - the tempos are too far apart, or a beat is not certain: the ending song is filtered into an echo, and the next one comes in at full strength on its first beat.
 
 ## Training
 

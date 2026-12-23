@@ -77,6 +77,19 @@ internal class Ear(private val rate: Int, seconds: Int, private val melody: Bool
         }
     }
 
+    /** A part of what was heard, from and to in steps of five milliseconds. */
+    fun part(from: Int, to: Int): Ear {
+        val result = Ear(rate, ((to - from) + 199) / 200, melody)
+        val end = minOf(to, count)
+        for (i in 0..2) bands[i].copyInto(result.bands[i], 0, from, end)
+        result.count = end - from
+        if (melody) {
+            val a = (from.toLong() * rate / 200 / every).toInt(); val b = minOf(heard, a + result.sound.size)
+            if (b > a) { sound.copyInto(result.sound, 0, a, b); result.heard = b - a }
+        }
+        return result
+    }
+
     fun tempo(begins: Double) = findTempo(bands.map { it.copyOf(count) }, 5.0, begins)
     fun notes() = sheetOf(sound.copyOf(heard), rate.toDouble() / every)
     /** What every beat of [tempo] sounds like; [begins] as it was for the tempo. */
