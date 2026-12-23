@@ -21,6 +21,8 @@ internal class MixModel(json: JSONObject) {
         Layer(layer.getJSONArray("w").let { w -> Array(w.length()) { w.getJSONArray(it).numbers() } }, layer.getJSONArray("b").numbers())
     } }
     private val lengths = json.getJSONArray("lengths").numbers()
+    val key = KeyModel(json.getJSONObject("key"))
+    val styles = json.getJSONArray("styles").let { all -> List(all.length()) { MixStyle(all.getJSONObject(it)) } }
 
     /** @property fits how much the pair looks like neighbours in a DJ set, 0 to 1. @property beats how long a DJ would overlap them. */
     class Opinion(val fits: Double, val lengths: DoubleArray, val beats: Double)
@@ -50,15 +52,40 @@ internal class MixModel(json: JSONObject) {
     }
 }
 
+/** How a DJ moved the faders during a transition: points of time and position, both 0 to 1. */
+internal class MixStyle(json: JSONObject) {
+    private class Curve(points: JSONArray) {
+        private val at = List(points.length()) { points.getJSONArray(it).let { p -> p.getDouble(0) to p.getDouble(1) } }
+        operator fun invoke(time: Double): Double {
+            val next = at.indexOfFirst { it.first > time }
+            if (next < 0) return at.last().second
+            if (next == 0) return at.first().second
+            val (a, b) = at[next - 1] to at[next]
+            return b.second + (a.second - b.second) * (b.first - time) / (b.first - a.first)
+        }
+    }
+    val name: String = json.getString("name")
+    private val curves = listOf("out", "outBass", "in", "inBass").map { Curve(json.getJSONArray(it)) }
+
+    /** @property out volume of the ending track. @property outBass how much of its bass is left. The same for the next one. */
+    class Faders(val out: Double, val outBass: Double, val into: Double, val inBass: Double)
+
+    fun at(time: Double) = Faders(curves[0](time), curves[1](time), curves[2](time), curves[3](time))
+}
+
 /** Where the music of one end of a track lies. Times are in milliseconds of the track. */
 internal data class EdgeSound(val tempo: Tempo?, val from: Long, val until: Long)
 
-/** @property bar the time of a strong beat; the others stand every [period] from it. */
-internal data class Tempo(val period: Double, val bar: Double) { val bpm get() = 60_000 / period }
+/**
+ * @property bar the time of a strong beat; the others stand every [period] from it.
+ * @property strength how far the beats stand above what is between them. People who play together drift; a machine does not.
+ * @property groove how strong the hits are at the sixteen steps of a bar: of the whole, the bass and the treble.
+ */
+internal class Tempo(val period: Double, val bar: Double, val strength: Double = 9.0, val groove: DoubleArray? = null) { val bpm get() = 60_000 / period }
 
-/** Finds the pulse of [energy] (one loudness for every [hop] milliseconds), or null when there is no steady one. */
-internal fun findTempo(energy: FloatArray, bass: FloatArray, hop: Double, begins: Double): Tempo? {
-    val size = energy.size
+/** Finds the pulse in [bands] (loudness of the whole, the bass and the treble for every [hop] milliseconds), or null when there is no steady one. */
+internal fun findTempo(bands: List<FloatArray>, hop: Double, begins: Double): Tempo? {
+    val size = bands[0].size
     if (size * hop < 8000) return null
     fun onsets(x: FloatArray): DoubleArray {
         val loud = DoubleArray(size) { ln(1 + 300.0 * x[it]) }
@@ -66,9 +93,11 @@ internal fun findTempo(energy: FloatArray, bass: FloatArray, hop: Double, begins
         val back = (20 / hop).toInt().coerceAtLeast(1)
         return DoubleArray(size) { if (it < back) 0.0 else (loud[it] - loud[it - back]).coerceAtLeast(0.0) }
     }
-    val hits = onsets(energy)
+    // Hats are heard in the treble even when a wall of sound hides them in the whole.
+    val hits = DoubleArray(size)
+    for (band in bands) { val part = onsets(band); val mean = part.average(); if (mean > 1e-3) for (i in 0 until size) hits[i] += part[i] / mean }
     val mean = hits.average()
-    if (mean < 1e-3) return null
+    if (mean < .5) return null
     val flat = DoubleArray(size) { hits[it] - mean }
     var best = 0.0
     var lag = 0
@@ -98,28 +127,47 @@ internal fun findTempo(energy: FloatArray, bass: FloatArray, hop: Double, begins
         return if (n == 0) 0.0 else sum / n
     }
     val offsets = DoubleArray(period.toInt()) { on(hits, it.toDouble(), period) }
-    val offset = offsets.indices.maxByOrNull { offsets[it] }!!.toDouble()
     // In noise every offset is about as good as the best one; a real pulse stands far above the others.
     if (offsets.max() < 1.7 * offsets.average()) return null
-    val low = onsets(bass)
+    // Hats often stand between the beats, the kick stands on them.
+    val low = onsets(bands[1])
+    val kick = low.average().coerceAtLeast(1e-9)
+    val offset = offsets.indices.maxByOrNull { offsets[it] + 2 * on(low, it.toDouble(), period) / kick }!!.toDouble()
     val bar = (0..3).maxByOrNull { on(low, offset + it * period, period * 4) }!!
-    return Tempo(period * hop, begins + (offset + bar * period) * hop)
+    val first = offset + bar * period
+    val groove = DoubleArray(48)
+    for (band in 0..2) {
+        val part = if (band == 1) low else onsets(bands[band])
+        val steps = DoubleArray(16) { on(part, (first + it * period / 4) % (period * 4), period * 4) }
+        val middle = steps.average(); val size = kotlin.math.sqrt(steps.sumOf { (it - middle) * (it - middle) }) + 1e-9
+        for (i in 0..15) groove[band * 16 + i] = (steps[i] - middle) / size
+    }
+    return Tempo(period * hop, begins + first * hop, offsets.max() / offsets.average(), groove)
+}
+
+/** By how many sixteenths [next] is to be turned so that its hits fall on those of [now]. Its own first beat is kept unless another one is clearly better. */
+internal fun turnOf(now: DoubleArray?, next: DoubleArray?): Int {
+    if (now == null || next == null) return 0
+    fun agree(turn: Int) = (0..47).sumOf { now[it] * next[it / 16 * 16 + (it + turn) % 16] }
+    val best = (0..14 step 2).maxByOrNull { agree(it) }!!
+    return if (agree(best) > agree(0) + .25) best else 0
 }
 
 /**
  * What will happen at the end of a track.
  * @property start where the next track comes in, a place of the ending one. @property cue where the next one begins to play.
- * @property speed of the next track while both sound. @property matched whether their beats fall together.
+ * @property speed of the next track while both sound. @property style how the faders move when the beats of both fall together, null for a plain fade.
  */
-internal data class MixPlan(val start: Long, val cue: Long, val overlap: Long, val speed: Float, val matched: Boolean)
+internal data class MixPlan(val start: Long, val cue: Long, val overlap: Long, val speed: Float, val style: MixStyle?) { val matched get() = style != null }
 
-internal fun planMix(duration: Long, nextDuration: Long, ends: Pair<TrackEdge?, TrackEdge?>?, model: MixModel?): MixPlan {
+/** @param clash whether the keys are known not to sound well together. */
+internal fun planMix(duration: Long, nextDuration: Long, ends: Pair<TrackEdge?, TrackEdge?>?, model: MixModel?, clash: Boolean = false): MixPlan {
     val out = ends?.first?.sound
     val next = ends?.second?.sound
     // The silence at the end of a file and at the beginning of the next one is not a part of the music.
     val end = minOf(out?.until ?: duration, duration - 180).coerceAtLeast(duration - 30_000)
     val fade = planOverlap(duration, ends)
-    val simple = MixPlan((end - fade).coerceAtLeast(0), next?.from ?: 0, fade, 1f, false)
+    val simple = MixPlan((end - fade).coerceAtLeast(0), next?.from ?: 0, fade, 1f, null)
     val a = out?.tempo ?: return simple
     val b = next?.tempo ?: return simple
     if (model == null) return simple
@@ -127,17 +175,24 @@ internal fun planMix(duration: Long, nextDuration: Long, ends: Pair<TrackEdge?, 
     val speed = 2.0.pow(round(ratio) - ratio)
     // Further than that a voice begins to sound wrong.
     if (abs(speed - 1) > .06) return simple
+    // A loose beat cannot be matched for long: it would fall apart within a few bars.
+    if (minOf(a.strength, b.strength) < 2.5) return simple
     val opinion = model.judge(a.bpm, b.bpm, duration / 1000.0, (if (nextDuration > 0) nextDuration else 210_000) / 1000.0)
     if (opinion.fits < .5) return simple
-    // A set in a club takes its time; here people came for the songs, so half of it, in whole phrases.
-    var beats = 2.0.pow(round(MixModel.log2(opinion.beats / 2))).coerceIn(8.0, 32.0)
-    while (beats > 8 && beats * a.period > minOf(20_000L, duration / 6)) beats /= 2
+    // Whole phrases: 4, 8 or 16 bars, like AutoMix on a phone.
+    var beats = 2.0.pow(round(MixModel.log2(opinion.beats))).coerceIn(16.0, if (clash) 16.0 else 64.0)
+    while (beats > 8 && beats * a.period > minOf(36_000L, duration / 5)) beats /= 2
     val overlap = beats * a.period
     val bars = kotlin.math.floor((end - overlap - a.bar) / (a.period * 4))
     val start = a.bar + bars * a.period * 4
     if (start < duration / 2) return simple
-    val ahead = kotlin.math.ceil((next.from - b.bar - b.period * .2) / (b.period * 4))
-    return MixPlan(round(start).toLong(), round(b.bar + ahead * b.period * 4).toLong().coerceAtLeast(0), round(overlap).toLong(), speed.toFloat(), true)
+    // A track which begins at full strength takes over at once; a quiet beginning is brought in slowly.
+    val strong = !clash && ends.second!!.run { edgeRms > rms * .7 }
+    val style = model.styles.firstOrNull { it.name == if (strong) "takeover" else "blend" } ?: model.styles.first()
+    // At half or double tempo the bars differ in length, and there is nothing to compare.
+    val first = b.bar + (if (round(ratio) == 0.0) turnOf(a.groove, b.groove) else 0) * b.period / 4
+    val ahead = kotlin.math.ceil((next.from - first - b.period * .2) / (b.period * 4))
+    return MixPlan(round(start).toLong(), round(first + ahead * b.period * 4).toLong().coerceAtLeast(0), round(overlap).toLong(), speed.toFloat(), style)
 }
 
 /** By how many milliseconds of its own the next track is behind the beat of the ending one; negative when it is ahead. */

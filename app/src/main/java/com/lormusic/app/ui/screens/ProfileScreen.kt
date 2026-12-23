@@ -814,6 +814,17 @@ internal fun ProfileScreen(
                                     mixPrefs.edit().putBoolean("enabled", it).apply()
                                 }) }
                             )
+                            if (mixEnabled) {
+                                var pick by remember { mutableStateOf(mixPrefs.getBoolean("pick", true)) }
+                                SettingsDivider()
+                                ListItem(
+                                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                    headlineContent = { Text(beta190Text("Подбирать следующий трек", "Choose the next track", "Підбирати наступний трек", "Nächsten Titel aussuchen", "Dobieraj następny utwór")) },
+                                    supportingContent = { Text(beta190Text("Из очереди: та же тональность, такой же BPM или выше", "From the queue: the same key, the same BPM or higher", "Із черги: та сама тональність, такий самий BPM або вищий", "Aus der Warteschlange: gleiche Tonart, gleiche BPM oder mehr", "Z kolejki: ta sama tonacja, takie samo BPM lub wyższe")) },
+                                    leadingContent = { Icon(Icons.Filled.AutoAwesome, null) },
+                                    trailingContent = { Switch(pick, { pick = it; mixPrefs.edit().putBoolean("pick", it).apply() }) }
+                                )
+                            }
                             SettingsDivider()
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),

@@ -39,3 +39,4 @@ SOFTWARE.
 ## AutoMix model (app/src/main/assets/automix/mixingbyakezhan.json)
 - Trained by tools/automix/train.py, starting from the weights of AI Mini-DJ by johaness14 (MIT), https://huggingface.co/johaness14/AI_MiniDJ
 - Training data: djmix/transitions and djmix/beats-tracks, https://huggingface.co/djmix (no licence is stated there; the data itself is not a part of this repository)
+- Keys: learned from 200 tracks of GiantSteps Key, https://huggingface.co/datasets/DynamicSuperb/MARBLEKeyDetection_Giantstepskey (the tracks are not a part of this repository)

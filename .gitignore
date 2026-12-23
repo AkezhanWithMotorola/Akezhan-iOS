@@ -33,3 +33,4 @@ keystore.properties
 
 # Google Services (if any)
 # google-services.json
+__pycache__/
