@@ -122,7 +122,7 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
         }
         val duration = primary.duration
         val next = primary.nextMediaItemIndex
-        if (!prefs.getBoolean("enabled", false) || ExternalPlaybackSession.active || !primary.isPlaying ||
+        if (!prefs.getBoolean("enabled", false) || ExternalPlaybackSession.active ||
             primary.repeatMode == Player.REPEAT_MODE_ONE || primary.playbackParameters.speed != 1f ||
             duration < 8000 || next == C.INDEX_UNSET || next == primary.currentMediaItemIndex ||
             primary.volume == 0f && !autoMixActive) {
@@ -130,6 +130,8 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
             reset()
             return
         }
+        // It loads, for example because the slider was moved. What was heard of the tracks stays right.
+        if (!primary.isPlaying) { reset(); return }
         val remaining = duration - primary.currentPosition
         pick(remaining)
         if (picking?.isActive == true) {
