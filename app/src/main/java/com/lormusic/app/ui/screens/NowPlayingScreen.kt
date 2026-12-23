@@ -122,6 +122,7 @@ fun NowPlayingScreen(
     onPlayFromQueue: (Int) -> Unit,
     onRemoveFromQueue: (Int) -> Unit,
     onRefreshLyrics: () -> Unit,
+    onLyricsShown: () -> Unit = {},
     onOpenSongActions: () -> Unit,
     onOpenTagEditor: () -> Unit,
     onOpenArtistProfile: ((String) -> Unit)? = null,
@@ -767,6 +768,7 @@ fun NowPlayingScreen(
                         onSeek(timestampMs)
                     },
                     onRefresh = onRefreshLyrics,
+                    onShown = onLyricsShown,
                     onTranslate = onTranslateLyrics,
                     onBackToCover = {
                         view.haptic(Haptic.TAP)
@@ -1214,9 +1216,11 @@ private fun FullScreenLyricsLayout(
     onNext: () -> Unit,
     onSeekToLine: (Long) -> Unit,
     onRefresh: () -> Unit,
+    onShown: () -> Unit = {},
     onTranslate: (() -> Unit)? = null,
     onBackToCover: () -> Unit
 ) {
+    LaunchedEffect(song.id, sourceLyrics, com.lormusic.app.data.LyricWords.state) { onShown() }
     val lyrics = remember(sourceLyrics, durationMs) {
         if (sourceLyrics.none { it.timeStampMs > 0L }) return@remember sourceLyrics
         buildList {
@@ -1650,7 +1654,11 @@ private fun FullScreenLyricsLayout(
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                             )
                             Text(
-                                text = activeDisplaySource?.label ?: menuItems.first().label,
+                                text = (activeDisplaySource?.label ?: menuItems.first().label) + when (song.id) {
+                                    com.lormusic.app.data.LyricWords.working -> com.lormusic.app.beta190Text(" · ИИ слушает…", " · AI is listening…", " · ШІ слухає…", " · KI hört zu…", " · AI słucha…")
+                                    in com.lormusic.app.data.LyricWords.done -> com.lormusic.app.beta190Text(" · ИИ", " · AI", " · ШІ", " · KI", " · AI")
+                                    else -> ""
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface

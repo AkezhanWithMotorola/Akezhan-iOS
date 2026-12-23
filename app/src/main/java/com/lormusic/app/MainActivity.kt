@@ -1151,6 +1151,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                 },
                                 onRemoveFromQueue = playerViewModel::removeQueueItemAt,
                                 onRefreshLyrics = { playerViewModel.loadLyricsFor(song) },
+                                onLyricsShown = { playerViewModel.timeWordsOf(song) },
                                 onTranslateLyrics = {
                                     val target = when (appLanguage) {
                                         AppLanguage.KK -> "kk"

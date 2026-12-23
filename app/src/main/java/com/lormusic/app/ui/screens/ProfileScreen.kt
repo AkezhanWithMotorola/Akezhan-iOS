@@ -825,6 +825,27 @@ internal fun ProfileScreen(
                                     trailingContent = { Switch(pick, { pick = it; mixPrefs.edit().putBoolean("pick", it).apply() }) }
                                 )
                             }
+                            if (com.lormusic.app.data.LyricWords.possible(context)) {
+                                val words = com.lormusic.app.data.LyricWords
+                                var on by remember { mutableStateOf(words.enabled(context)) }
+                                LaunchedEffect(Unit) { words.refresh(context) }
+                                SettingsDivider()
+                                ListItem(
+                                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                    headlineContent = { Text(beta190Text("Текст слово в слово", "Lyrics word by word", "Текст слово в слово", "Songtext Wort für Wort", "Tekst słowo po słowie")) },
+                                    supportingContent = {
+                                        val size = "${words.megabytes} MB"
+                                        Text(when {
+                                            on && words.state == com.lormusic.app.data.LyricWords.State.LOADING -> beta190Text("Загружаю модель", "Loading the model", "Завантажую модель", "Modell wird geladen", "Pobieram model") + " · ${(words.loaded * 100).toInt()}%"
+                                            on && words.state == com.lormusic.app.data.LyricWords.State.FAILED -> beta190Text("Модель не загрузилась. Нажми, чтобы попробовать ещё раз", "The model did not load. Tap to try again", "Модель не завантажилася. Натисни, щоб спробувати ще раз", "Das Modell wurde nicht geladen. Zum Wiederholen tippen", "Model się nie pobrał. Dotknij, aby spróbować ponownie")
+                                            else -> beta190Text("ИИ на телефоне слушает песню и находит время каждого слова, если его нет в BetterLyrics", "AI on the phone listens to the song and finds the time of every word when BetterLyrics has none", "ШІ на телефоні слухає пісню і знаходить час кожного слова, якщо його немає в BetterLyrics", "KI auf dem Handy hört den Song und findet die Zeit jedes Wortes, wenn BetterLyrics keine hat", "AI w telefonie słucha utworu i znajduje czas każdego słowa, gdy BetterLyrics go nie ma") + if (on) "" else " · $size"
+                                        })
+                                    },
+                                    leadingContent = { Icon(Icons.Filled.AutoAwesome, null) },
+                                    trailingContent = { Switch(on, { on = it; words.enable(context, it) }) },
+                                    modifier = Modifier.clickable(enabled = on && words.state == com.lormusic.app.data.LyricWords.State.FAILED) { words.enable(context, true) }
+                                )
+                            }
                             SettingsDivider()
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),

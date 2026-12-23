@@ -40,5 +40,21 @@ SOFTWARE.
 - Trained by tools/automix/train.py, starting from the weights of AI Mini-DJ by johaness14 (MIT), https://huggingface.co/johaness14/AI_MiniDJ
 - Training data: djmix/transitions and djmix/beats-tracks, https://huggingface.co/djmix (no licence is stated there; the data itself is not a part of this repository)
 - Keys: learned from 1202 tracks of GiantSteps Key and GiantSteps MTG Key (CC BY-SA 4.0), https://huggingface.co/datasets/ltuncay/chime-giantsteps-key
-- Bars, phrases and styles: learned from the answers of Beat This! by CPJKU (MIT), https://github.com/CPJKU/beat_this, CUE-DETR by ETH DISCO (MIT), https://github.com/eth-disco/cue-detr, and CLAP by LAION (Apache 2.0), https://huggingface.co/laion/clap-htsat-unfused
+- Bars and phrases: learned from the answers of Beat This! by CPJKU (MIT), https://github.com/CPJKU/beat_this, and CUE-DETR by ETH DISCO (MIT), https://github.com/eth-disco/cue-detr
 - The music which they were asked about (GiantSteps, Free Music Archive) and their weights are not a part of this repository
+
+## AutoMix ears (app/src/main/assets/automix/mixingbyakezhan.onnx)
+- Beats and bars are the weights of Beat This! small by CPJKU (MIT), https://github.com/CPJKU/beat_this, as ONNX by jenila-ai, https://huggingface.co/jenila-ai/beat-this-small0-onnx
+- The rest was trained by tools/automix/ears.py on the answers of
+  - MERT-v2-FullSong by m-a-p, https://huggingface.co/m-a-p/MERT-v2-FullSong, **CC BY-NC 4.0: not for commercial use**
+  - HT-Demucs by Meta (MIT), as ONNX by StemSplitio, https://huggingface.co/StemSplitio/htdemucs-onnx
+  - Silero VAD (MIT), https://github.com/snakers4/silero-vad
+  - Qwen2-Audio-7B-Instruct by Alibaba Cloud (Apache 2.0), as GGUF by second-state and mradermacher, https://huggingface.co/second-state/Qwen2-Audio-7B-Instruct-GGUF
+- The music they were asked about comes from the Free Music Archive, https://huggingface.co/datasets/benjamin-paine/free-music-archive-medium; it and the weights of the four are not a part of this repository
+
+## Lyrics word by word (loaded by the app when it is switched on)
+- Open-Unmix umxhq, vocals (MIT), https://github.com/sigsep/open-unmix-pytorch, as ONNX by MixDirective, https://huggingface.co/MixDirective/open-unmix-umxhq-vocals-onnx
+- Tune Studio aligner by tuneperfect, https://huggingface.co/tuneperfect/tunestudio-aligner, made from MahmoudAshraf/mms-300m-1130-forced-aligner and MMS by Meta, **CC BY-NC 4.0: not for commercial use**. Changed: the weights are 8-bit whole numbers (tools/lyrics/shrink.py)
+
+## ONNX Runtime
+- License: MIT, Copyright (c) Microsoft Corporation, https://github.com/microsoft/onnxruntime

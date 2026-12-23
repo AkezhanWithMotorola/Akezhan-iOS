@@ -24,24 +24,26 @@ internal data class Key(val tonic: Int, val minor: Boolean) {
     }
 }
 
-/** What the picker knows about a song. @property sure how certain the key is, 0 to 1. @property style see [StyleModel]. */
-internal class TrackTone(val bpm: Double?, val key: Key?, val sure: Double, val style: FloatArray? = null) {
-    fun save() = "${bpm ?: 0.0};${key?.tonic ?: -1};${key?.minor ?: false};$sure;${style?.joinToString(",") ?: ""}"
+/** What the picker knows about a song. @property sure how certain the key is, 0 to 1. @property style and @property mood see [Sounds]. */
+internal class TrackTone(val bpm: Double?, val key: Key?, val sure: Double, val style: FloatArray? = null, val mood: FloatArray? = null) {
+    fun save() = "${bpm ?: 0.0};${key?.tonic ?: -1};${key?.minor ?: false};$sure;${style?.joinToString(",") ?: ""};${mood?.joinToString(",") ?: ""}"
     val known get() = bpm != null && key != null && sure >= SURE
 
     companion object {
         /** Below that the key is wrong too often to choose songs by it. */
         const val SURE = .5
         fun load(line: String?): TrackTone? = runCatching {
-            val (bpm, tonic, minor, sure, style) = line!!.split(';')
+            val parts = line!!.split(';')
+            val (bpm, tonic, minor, sure, style) = parts
+            fun numbers(s: String?) = s?.takeIf { it.isNotEmpty() }?.split(',')?.map { it.toFloat() }?.toFloatArray()
             TrackTone(bpm.toDouble().takeIf { it > 0 }, tonic.toInt().takeIf { it >= 0 }?.let { Key(it, minor.toBoolean()) }, sure.toDouble(),
-                style.takeIf { it.isNotEmpty() }?.split(',')?.map { it.toFloat() }?.toFloatArray())
+                numbers(style), numbers(parts.getOrNull(5)))
         }.getOrNull()
     }
 }
 
 /** Hears a piece of music sample by sample and keeps only what the analysis needs. */
-internal class Ear(private val rate: Int, seconds: Int, private val melody: Boolean) {
+internal class Ear(private val rate: Int, seconds: Int, private val melody: Boolean, wide: Boolean = false) : Listener {
     private val most = seconds * 200
     /** Loudness of every five milliseconds: whole, of the bass, of the treble. */
     val bands = List(3) { FloatArray(most) }
@@ -57,10 +59,14 @@ internal class Ear(private val rate: Int, seconds: Int, private val melody: Bool
     private var samples = 0
     private val slow = 1 - exp(-2 * PI * 150 / rate)
     private val fast = 1 - exp(-2 * PI * 3000 / rate)
-    val full get() = count >= most
+    override val full get() = count >= most
+    private val narrow = if (wide) Narrow(rate, seconds * WIDE) else null
+    /** All of it for [SoundModel]. */
+    val wide get() = narrow?.let { it.sound.copyOf(it.size) }
 
-    fun hear(value: Double) {
+    override fun hear(value: Double) {
         if (full) return
+        narrow?.hear(value.toFloat())
         low += (value - low) * slow
         middle += (value - middle) * fast
         val high = value - middle
@@ -94,8 +100,6 @@ internal class Ear(private val rate: Int, seconds: Int, private val melody: Bool
     fun notes() = sheetOf(sound.copyOf(heard), rate.toDouble() / every)
     /** What every beat of [tempo] sounds like; [begins] as it was for the tempo. */
     fun beats(tempo: Tempo, begins: Double) = beatsOf(bands.map { it.copyOf(count) }, sound.copyOf(heard), rate.toDouble() / every, tempo, begins)
-    /** What the whole of it sounds like. */
-    fun colour(tempo: Tempo?) = colourOf(bands.map { it.copyOf(count) }, sound.copyOf(heard), rate.toDouble() / every, tempo)
 }
 
 private const val FRAME = 8192
@@ -200,7 +204,7 @@ internal fun org.json.JSONArray.floats() = FloatArray(length()) { getDouble(it).
 
 /**
  * Which of [songs] should follow [now]: one in the same key, as fast or faster. Null when there is none.
- * The nearest tempo wins, and among about equal ones the pair which the model likes and which sounds alike.
+ * The nearest tempo wins, and among about equal ones the pair which the model likes, which sounds alike and is in the same mood.
  */
 internal fun pickNext(now: TrackTone, songs: List<TrackTone?>, model: MixModel?): Int? {
     if (!now.known) return null
@@ -211,7 +215,8 @@ internal fun pickNext(now: TrackTone, songs: List<TrackTone?>, model: MixModel?)
         val ratio = MixModel.log2(song!!.bpm!! / bpm)
         val faster = ratio - round(ratio)
         if (faster < -.006 || faster > .084) null
-        else i to faster * 12 - (model?.judge(bpm, song.bpm, 210.0, 210.0)?.fits ?: 0.0) - (if (now.style != null && song.style != null) alike(now.style, song.style) * .3 else 0.0)
+        else i to faster * 12 - (model?.judge(bpm, song.bpm, 210.0, 210.0)?.fits ?: 0.0) - (if (now.style != null && song.style != null) alike(now.style, song.style) * .3 else 0.0) +
+            (if (now.mood != null && song.mood != null) now.mood.indices.sumOf { k -> abs(now.mood[k] - song.mood[k]).toDouble() } / now.mood.size else 0.0)
     }
     close.minByOrNull { it.second }?.let { return it.first }
     return fits.filter { it.value!!.bpm!! >= bpm }.minByOrNull { it.value!!.bpm!! }?.index

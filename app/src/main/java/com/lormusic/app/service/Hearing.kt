@@ -21,8 +21,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
+/** Gets the sound of a track, one channel, a value at a time. */
+internal interface Listener {
+    val full: Boolean
+    fun hear(value: Double)
+}
+
 /** What was heard of a track. @property begins where the hearing began, in milliseconds of the recording. @property whole whether all of it was heard. */
-internal class Heard(val ear: Ear, val begins: Double, val whole: Boolean = true)
+internal class Heard<T : Listener>(val ear: T, val begins: Double, val whole: Boolean = true)
 
 /**
  * Listens to [seconds] of a track without playing them, as fast as they can be decoded. The player does it, so this works for whatever the
@@ -30,9 +36,13 @@ internal class Heard(val ear: Ear, val begins: Double, val whole: Boolean = true
  * @param from where to begin, in milliseconds.
  */
 @UnstableApi
-internal suspend fun hear(context: Context, item: MediaItem, seconds: Int, from: Long): Heard? = withContext(Dispatchers.Main.immediate) {
+internal suspend fun hear(context: Context, item: MediaItem, seconds: Int, from: Long): Heard<Ear>? = hear(context, item, from) { rate -> Ear(rate, seconds, true, true) }
+
+/** The same for any [listener]; it is asked for when the rate of the sound is known. */
+@UnstableApi
+internal suspend fun <T : Listener> hear(context: Context, item: MediaItem, from: Long, listener: (Int) -> T): Heard<T>? = withContext(Dispatchers.Main.immediate) {
     val done = CompletableDeferred<Boolean>()
-    val sink = EarSink(seconds, from.toDouble()) { done.complete(true) }
+    val sink = EarSink(listener, from.toDouble()) { done.complete(true) }
     val player = ExoPlayer.Builder(context.applicationContext, object : DefaultRenderersFactory(context.applicationContext) {
         override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink = sink
     }).setMediaSourceFactory(SharedPlayerHolder.sources(context.applicationContext)).build()
@@ -55,8 +65,8 @@ internal suspend fun hear(context: Context, item: MediaItem, seconds: Int, from:
 
 /** Takes all sound at once and gives it to an ear instead of a speaker. */
 @UnstableApi
-private class EarSink(private val seconds: Int, private val from: Double, private val full: () -> Unit) : AudioSink {
-    private var ear: Ear? = null
+private class EarSink<T : Listener>(private val make: (Int) -> T, private val from: Double, private val full: () -> Unit) : AudioSink {
+    private var ear: T? = null
     private var begins = 0.0
     private var offset = 0L
     private var rate = 44100
@@ -81,7 +91,7 @@ private class EarSink(private val seconds: Int, private val from: Double, privat
 
     @Synchronized override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
         val sound = buffer.order(ByteOrder.nativeOrder())
-        val listener = ear ?: Ear(rate, seconds, true).also { ear = it; begins = ((presentationTimeUs - offset) / 1000.0).let { t -> if (kotlin.math.abs(t - from) < 2000) t else from } }
+        val listener = ear ?: make(rate).also { ear = it; begins = ((presentationTimeUs - offset) / 1000.0).let { t -> if (kotlin.math.abs(t - from) < 2000) t else from } }
         while (sound.remaining() >= 2 * channels) {
             var value = 0.0
             repeat(channels) { value += sound.short / 32768.0 }

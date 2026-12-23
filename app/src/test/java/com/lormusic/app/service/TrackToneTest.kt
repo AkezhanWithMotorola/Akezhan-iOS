@@ -38,6 +38,11 @@ class TrackToneTest {
         assertEquals(0, pickNext(now, listOf(song(124.0, 0f, 1f), song(130.0, 1f, 0f)), model))
     }
 
+    @Test fun `of two equal songs the one in the same mood`() {
+        fun song(vararg mood: Float) = TrackTone(124.0, Key(9, true), .9, floatArrayOf(1f, 0f), mood)
+        assertEquals(1, pickNext(song(.8f, .7f, .8f), listOf(song(.3f, .4f, .4f), song(.75f, .7f, .8f)), model))
+    }
+
     @Test fun `the app computes what was trained`() {
         val check = JSONObject(File("../tools/automix/check.json").readText()); val key = check.getJSONObject("key")
         val chances = model.key.chances(key.getJSONArray("sheet").let { s -> Array(s.length()) { s.getJSONArray(it).floats() } })
@@ -48,8 +53,6 @@ class TrackToneTest {
         for (i in 0..7) assertEquals(phrases.getJSONArray("first").getDouble(i), first[i], .003)
         val news = model.phrases.plain(beats("looks").looks, 0)
         for (i in 1 until news.size) assertEquals("bar $i", phrases.getJSONArray("news").getDouble(i), news[i], .003)
-        val style = model.style.tell(phrases.getJSONArray("colour").let { c -> DoubleArray(c.length()) { c.getDouble(it) } })
-        for (i in style.indices) assertEquals(phrases.getJSONArray("style").getDouble(i), style[i].toDouble(), .003)
     }
 
     @Test fun `names on the wheel`() {
@@ -74,7 +77,7 @@ class TrackToneTest {
     }
 
     @Test fun `is remembered as it was`() {
-        for (tone in listOf(tone(124.03), TrackTone(null, null, 0.0), TrackTone(90.0, Key(1, false), .7, floatArrayOf(.25f, -.5f)))) TrackTone.load(tone.save())!!.let { assertEquals(tone.bpm, it.bpm); assertEquals(tone.key, it.key); assertEquals(tone.sure, it.sure, 0.0); assertArrayEquals(tone.style, it.style, 0f) }
+        for (tone in listOf(tone(124.03), TrackTone(null, null, 0.0), TrackTone(90.0, Key(1, false), .7, floatArrayOf(.25f, -.5f), floatArrayOf(.5f, .7f, .2f)))) TrackTone.load(tone.save())!!.let { assertEquals(tone.bpm, it.bpm); assertEquals(tone.key, it.key); assertEquals(tone.sure, it.sure, 0.0); assertArrayEquals(tone.style, it.style, 0f); assertArrayEquals(tone.mood, it.mood, 0f) }
         assertNull(TrackTone.load(null)); assertNull(TrackTone.load("nonsense"))
     }
 

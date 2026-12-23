@@ -415,6 +415,7 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
 
     fun close() {
         analysisScope.cancel()
+        analyzer.close()
         handler.removeCallbacks(tick)
         primary.removeListener(this)
         audioManager?.unregisterAudioDeviceCallback(devices)

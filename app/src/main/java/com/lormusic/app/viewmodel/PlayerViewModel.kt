@@ -104,6 +104,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val currentLyrics = mutableStateOf<List<LyricLine>>(emptyList())
     val isLoadingLyrics = mutableStateOf(false)
     private var lyricsJob: Job? = null
+    private var wordsJob: Job? = null
 
     val sleepTimerRemainingSec = mutableStateOf<Int?>(null)
     private var sleepTimerJob: Job? = null
@@ -970,12 +971,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun loadLyricsFor(song: Song) {
         lyricsJob?.cancel()
+        wordsJob?.cancel()
         lyricsJob = viewModelScope.launch {
             isLoadingLyrics.value = true
             currentLyrics.value = emptyList()
             val lines = LyricsRepository.getLyricsForSong(getApplication(), song)
             currentLyrics.value = lines
             isLoadingLyrics.value = false
+        }
+    }
+
+    /** Asked for when the lyrics are on the screen: looking for the words takes a while and some battery. */
+    fun timeWordsOf(song: Song) {
+        val lines = currentLyrics.value
+        if (wordsJob?.isActive == true || !com.lormusic.app.data.LyricWords.wants(lines)) return
+        val item = (0 until exoPlayer.mediaItemCount).map { exoPlayer.getMediaItemAt(it) }.firstOrNull { it.mediaId == song.id } ?: return
+        wordsJob = viewModelScope.launch {
+            val timed = com.lormusic.app.data.LyricWords.time(getApplication(), song, item, lines) ?: return@launch
+            // Another song or a translation may have come meanwhile.
+            if (currentLyrics.value === lines) currentLyrics.value = timed
         }
     }
 

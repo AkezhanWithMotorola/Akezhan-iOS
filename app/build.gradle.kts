@@ -22,8 +22,8 @@ android {
             it.scheme == "https" && it.host != null && it.userInfo == null && it.query == null && it.fragment == null
         }) { "lorraineEndpoint must be an HTTPS URL without credentials or query parameters" }
         buildConfigField("String", "LORRAINE_ENDPOINT", "\"$lorraineEndpoint\"")
-        versionCode = 125
-        versionName = "1.9.7"
+        versionCode = 126
+        versionName = "2.0.0"
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")
@@ -58,6 +58,11 @@ android {
         buildConfig = true
     }
 
+    packaging {
+        // Packed, or the app would be twice as large. Only for phones and tablets: an emulator goes without the ears, and AutoMix hears the beat the simpler way there.
+        jniLibs.useLegacyPackaging = true
+        jniLibs.excludes += listOf("lib/x86/libonnxruntime*.so", "lib/x86_64/libonnxruntime*.so")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -74,6 +79,7 @@ kotlin {
 dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.23.2")
     implementation("androidx.core:core-ktx:1.19.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("androidx.activity:activity-compose:1.13.0")
@@ -95,6 +101,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
     implementation("androidx.media3:media3-common:1.4.1")
+
+    // Runs mixingbyakezhan.onnx, the ears of AutoMix.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

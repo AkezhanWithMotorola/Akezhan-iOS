@@ -1,17 +1,28 @@
 # mixingbyakezhan
 
-The AutoMix model of AkeHook. It is about 16,300 numbers in a JSON file and runs on the phone, so AutoMix needs no server. Its parts:
+The AutoMix model of AkeHook. It runs on the phone, so AutoMix needs no server, and it is two files: the ears and the taste.
+
+**The ears**, `mixingbyakezhan.onnx`, are one network with two halves which hear the same spectrogram:
+
+* **beat, downbeat** - when every beat and every bar begins: [Beat This! small](https://huggingface.co/jenila-ai/beat-this-small0-onnx) as it is.
+* **voice** - when someone sings. Two voices at once give a mix away, so the place is chosen without them. A pupil of HT-Demucs and Silero VAD.
+* **style** - what a song sounds like. A pupil of MERT-v2-FullSong.
+* **mood** - how energetic, happy and danceable it is. A pupil of Qwen2-Audio-7B-Instruct.
+
+The weights of such different networks cannot be added up into one: they have other shapes and do other things. What can be done is done here: the large ones
+answer questions about music, and a small one learns to give the same answers ([ears.py](ears.py)).
+
+**The taste**, `mixingbyakezhan.json`, is about 13,500 numbers:
 
 * **fits** - would a DJ put these two tracks side by side? Below 0.5 they only fade.
 * **length** - for how many beats should they overlap?
 * **key** - which of the 24 keys is a song in?
-* **bars** - which beat is the first one of a bar?
+* **bars** - which beat is the first one of a bar? Asked only when the ears are not certain.
 * **news** - where does a new part of the song begin? Transitions begin and end there.
-* **style** - what does a song sound like? Of two songs in the same key and at the same tempo the more similar one plays next.
 * **styles** - how the volume and the bass of both tracks move during the transition.
 
-The tempo is found by the app itself (`service/MixModel.kt`). With AutoMix on, the app looks through the queue and puts a song of
-the same key and the same or a higher tempo next.
+With AutoMix on, the app looks through the queue and puts a song of the same key and the same or a higher tempo next; of several such songs the one
+which is most alike in style and mood.
 
 ## Results
 

@@ -26,7 +26,6 @@ internal class MixModel(json: JSONObject) {
     private val lengths = json.getJSONArray("lengths").numbers()
     val key = KeyModel(json.getJSONObject("key"))
     val phrases = PhraseModel(json.getJSONObject("phrases"))
-    val style = StyleModel(json.getJSONObject("style"))
     val styles = json.getJSONArray("styles").let { all -> List(all.length()) { MixStyle(all.getJSONObject(it)) } }
 
     /** @property fits how much the pair looks like neighbours in a DJ set, 0 to 1. @property beats how long a DJ would overlap them. */
@@ -84,10 +83,21 @@ internal class MixStyle(private val json: JSONObject) {
 /**
  * Where the music of one end of a track lies. Times are in milliseconds of the track.
  * @property strong until when it plays at full strength. @property loud its loudness for every [LOUD] milliseconds from [begins] on.
+ * @property voice how likely someone sings in every [VOICE_MS] from [begins] on. @property downs the first beats of the bars, also of music without an even tempo.
  * @property level how loud its loud parts are. @property first when it first plays at full strength.
  */
 internal class EdgeSound(val tempo: Tempo?, val from: Long, val until: Long, val phrases: Phrases? = null, val strong: Long = until,
-    val loud: FloatArray? = null, val begins: Double = 0.0, val level: Double = 0.0, val first: Long? = null, val key: Key? = null, val sure: Double = 0.0) {
+    val loud: FloatArray? = null, val begins: Double = 0.0, val level: Double = 0.0, val first: Long? = null, val key: Key? = null, val sure: Double = 0.0,
+    val voice: FloatArray? = null, val downs: DoubleArray? = null) {
+    /** How much is sung in the [span] milliseconds after [time], 0 to 1. */
+    fun sings(time: Double, span: Double): Double {
+        val all = voice ?: return 0.0
+        val a = ((time - begins) / VOICE_MS).toInt().coerceAtLeast(0); val b = ((time + span - begins) / VOICE_MS).toInt().coerceAtMost(all.size - 1)
+        if (b < a) return 0.0
+        var sum = 0.0; for (i in a..b) sum += all[i]
+        return sum / (b - a + 1)
+    }
+
     /** How loud the [span] milliseconds after [time] are, 1 for as loud as the loud parts. */
     fun loudAt(time: Double, span: Double): Double {
         val all = loud ?: return 1.0
@@ -258,15 +268,26 @@ private fun together(duration: Long, nextDuration: Long, ends: Pair<TrackEdge?, 
     val half = style.swap * overlap
     val latest = a.bar + kotlin.math.floor((end - overlap - a.bar) / bar + .02) * bar
     // Better a little earlier than in the middle of a phrase. More than a few bars of a song are not to be lost for that.
-    val start = (0..minOf(8, (18_000 / bar).toInt())).map { latest - it * bar }.filter { it >= duration * .5 && it >= after }
-        .maxByOrNull { news(out.phrases, it, bar) + (if (half > 0) .5 * news(out.phrases, it + half, bar) else 0.0) +
+    val starts = (0..minOf(8, (18_000 / bar).toInt())).map { latest - it * bar }.filter { it >= duration * .5 && it >= after }.associateWith {
+        news(out.phrases, it, bar) + (if (half > 0) .5 * news(out.phrases, it + half, bar) else 0.0) +
             // No hole in the middle: every bar of it has to be loud.
-            1.5 * (0 until round(overlap / bar).toInt()).minOf { n -> out.loudAt(it + n * bar, bar) } - (latest - it) / bar * .05 } ?: return null
+            1.5 * (0 until round(overlap / bar).toInt()).minOf { n -> out.loudAt(it + n * bar, bar) } - (latest - it) / bar * .05 -
+            // Nobody is to be cut off in the middle of a word.
+            .4 * out.sings(it + overlap - 300, 500.0) }
     // The next track gets its bass where a new part of it begins, and where it is as loud as it can be: the ending one gives way to more, not to less.
     val swap = round(half * speed / nextBar) * nextBar
-    val cue = opens.ifEmpty { (0..8).map { ahead + it * nextBar }.filter { it == ahead || it - ahead < 24_000 } }.maxByOrNull {
-        news(next.phrases, it + swap, nextBar) + (if (swap > 0) .3 * news(next.phrases, it, nextBar) else 0.0) + 2 * next.loudAt(it + swap, nextBar * 4) - (it - ahead) / nextBar * .06 }!!
+    val cues = opens.ifEmpty { (0..8).map { ahead + it * nextBar }.filter { it == ahead || it - ahead < 24_000 } }.associateWith {
+        news(next.phrases, it + swap, nextBar) + (if (swap > 0) .3 * news(next.phrases, it, nextBar) else 0.0) + 2 * next.loudAt(it + swap, nextBar * 4) - (it - ahead) / nextBar * .06 }
+    val (start, cue) = starts.keys.flatMap { s -> cues.keys.map { s to it } }
+        .maxByOrNull { (s, c) -> starts.getValue(s) + cues.getValue(c) - 2.5 * duet(out, s, next, c, overlap, speed) } ?: return null
     return MixPlan(round(start).toLong(), round(cue).toLong().coerceAtLeast(0), round(overlap).toLong(), speed.toFloat(), style, beat = a.period)
+}
+
+/** How much of the time both sing at once: nothing gives a mix away like two voices. */
+private fun duet(out: EdgeSound, start: Double, next: EdgeSound, cue: Double, overlap: Double, speed: Double): Double {
+    if (out.voice == null || next.voice == null) return 0.0
+    val count = (overlap / VOICE_MS).toInt().coerceAtLeast(1)
+    return (0 until count).sumOf { out.sings(start + it * VOICE_MS, 1.0) * next.sings(cue + it * VOICE_MS * speed, 1.0) } / count
 }
 
 /** The beats do not go together: the ending track is thinned out and thrown into an echo, and the next one comes in at full strength on its first beat. */
@@ -278,17 +299,22 @@ private fun drop(duration: Long, out: EdgeSound?, next: EdgeSound?, model: MixMo
     val length = bar * bars
     val enter = style.swap * length
     val possible = { it: Double -> it - enter >= after && it - enter >= duration * .4 && it - enter + length <= duration - 180 }
-    val at = if (a == null) maxOf(minOf(end, duration - 200 - length + enter), after + enter).takeIf(possible) else {
+    val at = if (a == null) {
+        val latest = minOf(end, duration - 200 - length + enter)
+        // Music without an even tempo has first beats, too.
+        out?.downs?.filter { it > latest - 12_000 && it <= latest && possible(it) }?.maxByOrNull { out.loudAt(it - 3000, 3000.0) - out.sings(it - 400, 500.0) - (latest - it) / 30_000 }
+            ?: maxOf(latest, after + enter).takeIf(possible)
+    } else {
         val latest = a.bar + kotlin.math.floor((end - a.bar) / bar + .02) * bar
         (-6..8).map { latest - it * bar }.filter { (it <= latest || latest - enter < after) && possible(it) }
-            .maxByOrNull { news(out.phrases, it, bar) + 1.5 * minOf(out.loudAt(it - bar, bar), out.loudAt(it - bar * 2, bar)) - abs(latest - it) / bar * .05 }
+            .maxByOrNull { news(out.phrases, it, bar) + 1.5 * minOf(out.loudAt(it - bar, bar), out.loudAt(it - bar * 2, bar)) - abs(latest - it) / bar * .05 - .4 * out.sings(it - 400, 500.0) }
     } ?: return null
     val b = next?.tempo
     val cue = if (next == null) 0.0 else if (b == null) {
         // No bars to go by: where it becomes loud, or where it is loudest when it never does.
         val places = (0..80).map { next.from + it * 250.0 }
         val opens = places.firstOrNull { next.loudAt(it, 2000.0) > .65 && next.loudAt(it, 6000.0) > .65 } ?: places.maxByOrNull { next.loudAt(it, 6000.0) - (it - next.from) / 60_000 }!!
-        next.first?.minus(20.0)?.takeIf { abs(it - opens) < 1500 } ?: opens
+        next.downs?.filter { abs(it - opens) < 1500 }?.minByOrNull { abs(it - opens) } ?: next.first?.minus(20.0)?.takeIf { abs(it - opens) < 1500 } ?: opens
     } else {
         val nextBar = b.period * 4
         val ahead = b.bar + kotlin.math.ceil((next.from - b.bar - b.period * .2) / nextBar) * nextBar
