@@ -1,4 +1,8 @@
-# 🎵 LorMusic
+# 🎵 Akezhan-iOS
+
+<img src="app/src/main/res/drawable-nodpi/icon_preview_regular.png" width="96" alt="App icon">
+
+> A modified version of [LorMusic](https://github.com/lorvance/LorMusic) 1.9.1 by Lorvance, changed in December 2026: liquid glass windows and dock, snow, new motion, haptics and sounds, a working Lorraine, and bars that follow the music. Licensed under GPL-3.0, like the original.
 
 > **Modern, expressive Android music player crafted with Kotlin, Jetpack Compose, Material 3 Expressive, and AndroidX Media3 (ExoPlayer).**
 

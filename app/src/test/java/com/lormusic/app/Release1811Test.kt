@@ -121,6 +121,6 @@ class Release1811Test {
             path.attributes
                 .getNamedItemNS("http://schemas.android.com/apk/res/android", "pathData")
                 .nodeValue
-        assertEquals("Flower plus three bars plus two rays", 6, Regex("[Mm]").findAll(data).count())
+        assertEquals("Five bars of the letter A", 5, Regex("[Mm]").findAll(data).count())
     }
 }
