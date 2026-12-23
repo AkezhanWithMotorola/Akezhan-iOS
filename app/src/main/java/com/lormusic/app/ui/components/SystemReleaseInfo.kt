@@ -34,7 +34,7 @@ import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 
-internal const val LOR_MUSIC_REPOSITORY = "https://github.com/lorvance/lormusic"
+internal const val APP_REPOSITORY = "https://github.com/AkezhanWithMotorola/Akezhan-iOS"
 
 internal enum class SystemDocument { LICENSE, CHANGELOG }
 
@@ -128,7 +128,7 @@ internal fun SystemDocumentScreen(document: SystemDocument, icon: AppIconOption,
                     if (changelog) item {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             AppIconVectorPreview(icon, size = 66.dp)
-                            Column { Text("LorMusic", style = MaterialTheme.typography.headlineMedium); Text(BuildConfig.VERSION_NAME) }
+                            Column { Text("AkeHook", style = MaterialTheme.typography.headlineMedium); Text(BuildConfig.VERSION_NAME) }
                         }
                         Spacer(Modifier.height(18.dp))
                         Text(labels.history, style = MaterialTheme.typography.headlineMedium)
@@ -153,16 +153,16 @@ internal fun SystemDocumentScreen(document: SystemDocument, icon: AppIconOption,
 }
 
 private fun findReleaseNotes(version: String): String? {
-    fun normalized(value: String) = value.trim().lowercase().removePrefix("lormusic")
+    fun normalized(value: String) = value.trim().lowercase().removePrefix("lormusic").removePrefix("akehook")
         .trim().removePrefix("v").replace(Regex("[ _-]+"), "-")
     var page = 1
     while (true) {
-        val connection = (URL("https://api.github.com/repos/lorvance/lormusic/releases?per_page=100&page=$page")
+        val connection = (URL("https://api.github.com/repos/AkezhanWithMotorola/Akezhan-iOS/releases?per_page=100&page=$page")
             .openConnection() as HttpURLConnection).apply {
             connectTimeout = 8000
             readTimeout = 8000
             setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "LorMusic-Android/$version")
+            setRequestProperty("User-Agent", "AkeHook-Android/$version")
         }
         try {
             check(connection.responseCode == 200)

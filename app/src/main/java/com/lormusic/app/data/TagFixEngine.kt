@@ -313,7 +313,7 @@ object TagFixEngine {
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 6000
                 readTimeout = 6000
-                setRequestProperty("User-Agent", "LorMusic/1.6.4 (Android; ShazamEngine)")
+                setRequestProperty("User-Agent", "AkeHook/1.9.1 (Android; ShazamEngine)")
             }
             if (conn.responseCode == 200) {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
@@ -370,7 +370,7 @@ object TagFixEngine {
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 6000
                 readTimeout = 6000
-                setRequestProperty("User-Agent", "LorMusic/1.6.4 (Android; ShazamEngine)")
+                setRequestProperty("User-Agent", "AkeHook/1.9.1 (Android; ShazamEngine)")
             }
             if (conn.responseCode == 200) {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
@@ -450,7 +450,7 @@ object TagFixEngine {
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 4000
                 readTimeout = 4000
-                setRequestProperty("User-Agent", "LorMusic/1.6.4 (Android; DeezerSearch)")
+                setRequestProperty("User-Agent", "AkeHook/1.9.1 (Android; DeezerSearch)")
             }
             if (conn.responseCode == 200) {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
@@ -480,7 +480,7 @@ object TagFixEngine {
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8000
                 readTimeout = 8000
-                setRequestProperty("User-Agent", "LorMusic/1.6.4")
+                setRequestProperty("User-Agent", "AkeHook/1.9.1")
             }
             if (conn.responseCode == 200) {
                 conn.inputStream.use { input ->

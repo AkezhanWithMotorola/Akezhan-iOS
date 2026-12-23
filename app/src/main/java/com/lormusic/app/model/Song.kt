@@ -150,18 +150,18 @@ enum class AppAccentColor(
 }
 
 enum class AppIconOption(val label: String, val subtitle: String, val aliasClassName: String) {
-    PULSE("LorMusic Pulse", "Минималистичная иконка с буквой L и символом воспроизведения в голубых оттенках", "com.lormusic.app.MainActivityAliasPulse"),
+    PULSE("AkeHook Pulse", "Минималистичная иконка с буквой L и символом воспроизведения в голубых оттенках", "com.lormusic.app.MainActivityAliasPulse"),
     MINIMAL("Минимализм", "Голубой цветок с двойной нотой", "com.lormusic.app.MainActivityAliasMinimal"),
     REGULAR("Стандартная", "Объёмный цветок с эквалайзером", "com.lormusic.app.MainActivityAliasRegular"),
     OLD("Классическая", "Классическая старая иконка", "com.lormusic.app.MainActivityAliasOld"),
-    WINTER("Зимняя", "Зимняя иконка LorMusic", "com.lormusic.app.MainActivityAliasWinter"),
+    WINTER("Зимняя", "Зимняя иконка AkeHook", "com.lormusic.app.MainActivityAliasWinter"),
     VICE_CITY("Vice City", "Vice City", "com.lormusic.app.MainActivityAliasViceCity"),
     MINT("Mint", "Mint", "com.lormusic.app.MainActivityAliasMint"),
     IOS_STYLE("Стиль iOS", "Объёмная иконка в стиле iOS", "com.lormusic.app.MainActivityAliasIosStyle");
 
     fun getDisplayName(strings: AppStrings): String {
         return when (this) {
-            PULSE -> "LorMusic Pulse"
+            PULSE -> "AkeHook Pulse"
             MINIMAL -> strings.iconStyleMinimal
             REGULAR -> strings.iconStyleDefault
             OLD -> strings.iconStyleClassic

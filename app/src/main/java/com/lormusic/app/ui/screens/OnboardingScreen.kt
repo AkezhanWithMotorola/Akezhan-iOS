@@ -33,7 +33,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -239,11 +238,7 @@ private fun WelcomeStepContent(onNext: () -> Unit) {
                 modifier = Modifier.size(136.dp),
                 contentAlignment = Alignment.Center
             ) {
-                androidx.compose.foundation.Image(
-                    painter = painterResource(id = R.drawable.ic_lor_logo_vector),
-                    contentDescription = null,
-                    modifier = Modifier.size(130.dp)
-                )
+                com.lormusic.app.ui.components.AppIconVectorPreview(com.lormusic.app.model.AppIconOption.REGULAR, size = 118.dp, cornerRadius = 28.dp)
             }
 
             Spacer(Modifier.height(24.dp))

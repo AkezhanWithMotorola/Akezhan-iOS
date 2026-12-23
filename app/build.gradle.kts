@@ -12,7 +12,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.lorvance.lormusic"
+        applicationId = "com.akezhan.akehook"
         minSdk = 26
         targetSdk = 35
         // The same server as in the desktop app. It is a temporary tunnel: pass -PlorraineEndpoint=… when it moves.
@@ -35,7 +35,7 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("lormusic.keystore")
+            storeFile = file("akehook.keystore")
             storePassword = keystoreProps.getProperty("STORE_PASSWORD", System.getenv("STORE_PASSWORD") ?: "")
             keyAlias = keystoreProps.getProperty("KEY_ALIAS", System.getenv("KEY_ALIAS") ?: "")
             keyPassword = keystoreProps.getProperty("KEY_PASSWORD", System.getenv("KEY_PASSWORD") ?: "")

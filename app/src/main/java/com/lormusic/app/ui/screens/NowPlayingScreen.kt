@@ -1996,14 +1996,14 @@ private fun getDynamicPlaybackContextLabels(
             strings.fromRadio to (title?.takeIf { it.isNotBlank() } ?: strings.radioMixesTitle)
         }
         type == PlaybackContextType.PLAYLIST -> {
-            strings.fromPlaylist to (title?.takeIf { it.isNotBlank() } ?: (song.folderName ?: "LorMusic"))
+            strings.fromPlaylist to (title?.takeIf { it.isNotBlank() } ?: (song.folderName ?: "AkeHook"))
         }
         type == PlaybackContextType.FAVORITES -> {
             strings.fromFavorites to (title?.takeIf { it.isNotBlank() } ?: song.artist)
         }
         type == PlaybackContextType.ALBUM -> {
             val albumName = title?.takeIf { it.isNotBlank() } ?: song.album.takeIf {
-                it.isNotBlank() && !it.equals("LorMusic", ignoreCase = true) && !it.equals("SoundCloud", ignoreCase = true)
+                it.isNotBlank() && !it.equals("LorMusic", ignoreCase = true) && !it.equals("AkeHook", ignoreCase = true) && !it.equals("SoundCloud", ignoreCase = true)
             } ?: song.title
             strings.fromAlbum to albumName
         }
@@ -2014,7 +2014,7 @@ private fun getDynamicPlaybackContextLabels(
             val album = song.album.trim()
             val songTitle = song.title.trim()
             val isKnownAlbum = album.isNotBlank() &&
-                !album.equals("LorMusic", ignoreCase = true) &&
+                !album.equals("LorMusic", ignoreCase = true) && !album.equals("AkeHook", ignoreCase = true) &&
                 !album.equals("SoundCloud", ignoreCase = true) &&
                 !album.equals("YouTube Music", ignoreCase = true) &&
                 !album.equals("Unknown Album", ignoreCase = true) &&

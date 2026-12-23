@@ -389,7 +389,7 @@ object LyricsRepository {
                 requestMethod = "GET"
                 connectTimeout = 5000
                 readTimeout = 5000
-                setRequestProperty("User-Agent", "LorMusic/1.7.1 (https://github.com/Lorvance/LorMusic)")
+                setRequestProperty("User-Agent", "AkeHook/1.9.1")
             }
             if (conn.responseCode != 200) return emptyList()
             val body = conn.inputStream.bufferedReader().use { it.readText() }
@@ -414,7 +414,7 @@ object LyricsRepository {
                 requestMethod = "GET"
                 connectTimeout = 5500
                 readTimeout = 5500
-                setRequestProperty("User-Agent", "LorMusic/1.7.1 (https://github.com/Lorvance/LorMusic)")
+                setRequestProperty("User-Agent", "AkeHook/1.9.1")
             }
             if (conn.responseCode != 200) return emptyList()
             val body = conn.inputStream.bufferedReader().use { it.readText() }
@@ -539,7 +539,7 @@ object LyricsRepository {
                     requestMethod = "GET"
                     connectTimeout = 4500
                     readTimeout = 4500
-                    setRequestProperty("User-Agent", "LorMusic/1.7.1")
+                    setRequestProperty("User-Agent", "AkeHook/1.9.1")
                     setRequestProperty("Accept", "application/json")
                 }
                 if (conn.responseCode != 200) return@runCatching emptyList<LyricLine>()
@@ -754,7 +754,7 @@ object LyricsRepository {
                 requestMethod = "GET"
                 connectTimeout = 4500
                 readTimeout = 4500
-                setRequestProperty("User-Agent", "LorMusic/1.7.1")
+                setRequestProperty("User-Agent", "AkeHook/1.9.1")
             }
             if (conn.responseCode != 200) return emptyList()
             val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })

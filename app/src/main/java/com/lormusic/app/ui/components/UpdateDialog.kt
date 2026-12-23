@@ -60,7 +60,8 @@ internal suspend fun translateChangelog(text: String, targetLang: String): Strin
         val token = "___LORMUSIC_BRAND___"
         // Otherwise the assistant turns into the French region of the same name.
         val assistant = "___LORMUSIC_AI___"
-        val preprocessed = text.replace("Lorraine", assistant).replace("LorMusic", token, ignoreCase = false).replace("LorMuisc", token, ignoreCase = false)
+        val own = "___AKEHOOK_BRAND___"
+        val preprocessed = text.replace("AkeHook", own).replace("Lorraine", assistant).replace("LorMusic", token, ignoreCase = false).replace("LorMuisc", token, ignoreCase = false)
         val encoded = URLEncoder.encode(preprocessed, "UTF-8")
         val url = URL("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$targetLang&dt=t")
         val conn = (url.openConnection() as HttpURLConnection).apply {
@@ -86,7 +87,7 @@ internal suspend fun translateChangelog(text: String, targetLang: String): Strin
             }
             val res = sb.toString()
             if (res.isNotBlank()) {
-                res.replace(token, "LorMusic")
+                res.replace(own, "AkeHook").replace("___ AKEHOOK_BRAND ___", "AkeHook").replace(token, "LorMusic")
                     .replace(assistant, "Lorraine")
                     .replace("___ LORMUSIC_AI ___", "Lorraine")
                     .replace("___ LORMUSIC_BRAND ___", "LorMusic")

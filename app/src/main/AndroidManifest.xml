@@ -27,7 +27,7 @@
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="LorMusic"
+        android:label="AkeHook"
         android:theme="@style/Theme.LorMusic"
         android:usesCleartextTraffic="true"
         android:supportsRtl="true">
@@ -87,7 +87,7 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:roundIcon="@mipmap/ic_launcher_round"
-            android:label="LorMusic"
+            android:label="AkeHook"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -101,7 +101,7 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_pulse"
             android:roundIcon="@mipmap/ic_launcher_pulse"
-            android:label="LorMusic"
+            android:label="AkeHook"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -115,7 +115,7 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_minimal"
             android:roundIcon="@mipmap/ic_launcher_minimal"
-            android:label="LorMusic"
+            android:label="AkeHook"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -129,7 +129,7 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_old"
             android:roundIcon="@mipmap/ic_launcher_old"
-            android:label="LorMusic"
+            android:label="AkeHook"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -143,7 +143,7 @@
             android:exported="true"
             android:icon="@drawable/icon_preview_winter"
             android:roundIcon="@drawable/icon_preview_winter"
-            android:label="LorMusic"
+            android:label="AkeHook"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -157,7 +157,7 @@
             android:exported="true"
             android:icon="@drawable/icon_preview_vice_city"
             android:roundIcon="@drawable/icon_preview_vice_city"
-            android:label="LorMusic"
+            android:label="AkeHook"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -171,7 +171,7 @@
             android:exported="true"
             android:icon="@drawable/icon_preview_mint"
             android:roundIcon="@drawable/icon_preview_mint"
-            android:label="LorMusic"
+            android:label="AkeHook"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -185,7 +185,7 @@
             android:exported="true"
             android:icon="@drawable/icon_preview_ios_style"
             android:roundIcon="@drawable/icon_preview_ios_style"
-            android:label="LorMusic"
+            android:label="AkeHook"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

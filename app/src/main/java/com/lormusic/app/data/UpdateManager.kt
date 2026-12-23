@@ -39,8 +39,7 @@ class UpdateManager(private val context: Context) {
     ): UpdateState = withContext(Dispatchers.IO) {
         val effectiveCurrentVersion = currentVersion.ifBlank { BuildConfig.VERSION_NAME }
         val baseRepos = listOf(
-            "https://api.github.com/repos/Lorvance/LorMusic",
-            "https://api.github.com/repos/Lorvance/LorMuisc"
+            "https://api.github.com/repos/AkezhanWithMotorola/Akezhan-iOS"
         )
 
         var lastException: Exception? = null
@@ -52,7 +51,7 @@ class UpdateManager(private val context: Context) {
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     setRequestProperty("Accept", "application/vnd.github.v3+json")
-                    setRequestProperty("User-Agent", "LorMusic-Android/$effectiveCurrentVersion")
+                    setRequestProperty("User-Agent", "AkeHook-Android/$effectiveCurrentVersion")
                     connectTimeout = 8000
                     readTimeout = 8000
                 }
@@ -144,7 +143,7 @@ class UpdateManager(private val context: Context) {
     private fun target(info: AppUpdateInfo): File {
         val folder = File(context.getExternalFilesDir(null) ?: context.cacheDir, "updates")
         // The version comes from the net and must not lead out of the folder.
-        return File(folder, "LorMusic-${info.versionName.replace(Regex("[^A-Za-z0-9._-]"), "_")}.apk")
+        return File(folder, "AkeHook-${info.versionName.replace(Regex("[^A-Za-z0-9._-]"), "_")}.apk")
     }
 
     /** The APK of [info] when it has already been downloaded as a whole. */
@@ -169,7 +168,7 @@ class UpdateManager(private val context: Context) {
                 val url = URL(currentUrl)
                 conn = url.openConnection() as HttpURLConnection
                 conn.instanceFollowRedirects = false
-                conn.setRequestProperty("User-Agent", "LorMusic-Android")
+                conn.setRequestProperty("User-Agent", "AkeHook-Android")
                 conn.connectTimeout = 12000
                 conn.readTimeout = 12000
 

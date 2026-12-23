@@ -1604,7 +1604,7 @@ private fun TrackSourceInfoDialog(
     val sourceSubtitle = when {
         isYt -> "YouTube Music"
         isSc -> "SoundCloud"
-        else -> "LorMusic"
+        else -> "AkeHook"
     }
     val surfaceContainerHigh = MaterialTheme.colorScheme.surfaceContainerHigh
     val outlineVariant = MaterialTheme.colorScheme.outlineVariant

@@ -106,7 +106,7 @@ fun BackupDialogs(onExport: () -> String, onImport: (String) -> Boolean, onDismi
                             runCatching { withContext(Dispatchers.IO) { onExport() } }
                                 .onSuccess {
                                     pendingExport = it
-                                    create.launch("LorMusic_Backup_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm")) + ".json")
+                                    create.launch("AkeHook_Backup_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm")) + ".json")
                                 }.onFailure { message = strings.betaText("exportError") }
                             busy = false
                         }

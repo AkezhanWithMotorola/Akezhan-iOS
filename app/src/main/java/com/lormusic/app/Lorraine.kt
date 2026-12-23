@@ -72,7 +72,7 @@ import javax.net.ssl.HttpsURLConnection
 
 private suspend fun askLorraine(link: LorraineLink, history: List<Turn>, language: String, imageDataUris: List<String> = emptyList()): Command {
     val messages = JSONArray().put(JSONObject().put("role", "system").put("content",
-        "You are Lorraine, a friendly and concise assistant in the LorMusic music player. Reply in language $language with exactly one JSON object: " +
+        "You are Lorraine, a friendly and concise assistant in the AkeHook music player. Reply in language $language with exactly one JSON object: " +
             "{\"action\":\"chat\",\"argument\":\"\",\"reply\":\"response for chat\"}. " +
             "Actions, only when the user asks for them: glass (open the Liquid Glass settings), playlist (make a playlist of the artist in argument), " +
             "play (argument: song or artist), pause, resume, next, previous, current (what is playing), favorite, shuffle, sleep (argument: minutes, 0 cancels). " +

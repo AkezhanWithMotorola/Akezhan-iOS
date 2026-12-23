@@ -100,7 +100,7 @@ internal object AppNotices {
         else -> "Update available"
     }
 
-    fun updateText(language: String, version: String) = "LorMusic $version · " + when (language) {
+    fun updateText(language: String, version: String) = "AkeHook $version · " + when (language) {
         "ru" -> "нажми, чтобы посмотреть"
         "kk" -> "көру үшін бас"
         "uk" -> "натисни, щоб переглянути"

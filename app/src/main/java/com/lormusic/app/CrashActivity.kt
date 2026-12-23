@@ -26,7 +26,7 @@ class CrashActivity : Activity() {
         }
 
         val title = TextView(this).apply {
-            text = "LorMusic: Ошибка приложения"
+            text = "AkeHook: Ошибка приложения"
             textSize = 20f
             setTextColor(0xFFFF5252.toInt())
             setPadding(0, 0, 0, 20)

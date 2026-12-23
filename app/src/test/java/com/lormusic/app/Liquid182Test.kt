@@ -111,7 +111,7 @@ class Liquid182Test {
     @Test
     fun pulseAndMinimalAreSeparatePersistableLauncherOptions() {
         assertNotEquals(AppIconOption.PULSE.aliasClassName, AppIconOption.MINIMAL.aliasClassName)
-        assertEquals("LorMusic Pulse", AppIconOption.PULSE.getDisplayName(StringsRu))
+        assertEquals("AkeHook Pulse", AppIconOption.PULSE.getDisplayName(StringsRu))
         for (s in listOf(StringsRu, StringsEn, StringsUk, StringsPl, StringsDe)) {
             assertTrue(AppIconOption.PULSE.getDisplaySubtitle(s).isNotBlank())
             assertTrue(s.betaText("strength").isNotBlank())

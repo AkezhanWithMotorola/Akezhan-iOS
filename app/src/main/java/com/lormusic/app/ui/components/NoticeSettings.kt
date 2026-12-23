@@ -41,7 +41,7 @@ internal fun NoticeSettings(divider: @Composable () -> Unit) {
         null, switches.sounds, switches::sounds)
     divider()
     Toggle(Icons.Filled.Keyboard, beta190Text("Звуки клавиатуры", "Keyboard sounds", "Звуки клавіатури", "Tastaturtöne", "Dźwięki klawiatury"),
-        beta190Text("Щелчки при вводе в LorMusic. Выключи звук самой клавиатуры, иначе будут слышны оба", "Clicks while you type in LorMusic. Turn off the sound of your keyboard, or you will hear both", "Клацання під час введення в LorMusic. Вимкни звук самої клавіатури, інакше буде чути обидва", "Klicks beim Tippen in LorMusic. Schalte den Ton deiner Tastatur aus, sonst hörst du beide", "Kliknięcia podczas pisania w LorMusic. Wyłącz dźwięk klawiatury, inaczej usłyszysz oba"),
+        beta190Text("Щелчки при вводе в AkeHook. Выключи звук самой клавиатуры, иначе будут слышны оба", "Clicks while you type in AkeHook. Turn off the sound of your keyboard, or you will hear both", "Клацання під час введення в AkeHook. Вимкни звук самої клавіатури, інакше буде чути обидва", "Klicks beim Tippen in AkeHook. Schalte den Ton deiner Tastatur aus, sonst hörst du beide", "Kliknięcia podczas pisania w AkeHook. Wyłącz dźwięk klawiatury, inaczej usłyszysz oba"),
         switches.keys) { switches.keys(it); if (it) KeyClicks.prepare(context) }
     divider()
     Toggle(Icons.Filled.Vibration, beta190Text("Тактильный отклик", "Haptics", "Тактильний відгук", "Haptik", "Haptyka"),

@@ -1,4 +1,4 @@
-# 🎵 Akezhan-iOS
+# 🎵 AkeHook
 
 <img src="app/src/main/res/drawable-nodpi/icon_preview_regular.png" width="96" alt="App icon">
 
@@ -10,7 +10,7 @@
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0+-7F52FF.svg?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203%20Expressive-4285F4.svg?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Media3](https://img.shields.io/badge/Media3-ExoPlayer-red.svg)](https://developer.android.com/media/media3)
-[![Releases](https://img.shields.io/github/v/release/Lorvance/LorMusic?logo=github&color=blue)](https://github.com/Lorvance/LorMusic/releases/latest)
+[![Releases](https://img.shields.io/github/v/release/AkezhanWithMotorola/Akezhan-iOS?logo=github&color=blue)](https://github.com/AkezhanWithMotorola/Akezhan-iOS/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 ---
@@ -60,7 +60,7 @@
 
 ## 🏗️ Architecture & Tech Stack
 
-LorMusic follows modern Android architectural recommendations and unidirectional data flow (MVI / StateFlow):
+AkeHook follows modern Android architectural recommendations and unidirectional data flow (MVI / StateFlow):
 
 - **UI Layer**: [Jetpack Compose](https://developer.android.com/jetpack/compose) with [Material 3 Expressive](https://m3.material.io).
 - **Audio Engine**: [AndroidX Media3 ExoPlayer](https://developer.android.com/media/media3) + HLS playback running inside a foreground `MediaSessionService` with lockscreen controls.
@@ -82,8 +82,8 @@ LorMusic follows modern Android architectural recommendations and unidirectional
 ### Build from Command Line:
 ```bash
 # Clone the repository
-git clone https://github.com/Lorvance/LorMusic.git
-cd LorMusic
+git clone https://github.com/AkezhanWithMotorola/Akezhan-iOS.git
+cd Akezhan-iOS
 
 # Build Release APK
 ./gradlew assembleRelease
@@ -96,7 +96,7 @@ cd LorMusic
 
 ## 🇷🇺 Русская версия (Описание на русском)
 
-**LorMusic** — современный музыкальный плеер для Android с эстетикой Material 3 Expressive, поддержкой стриминговых сервисов, общими плейлистами и глубокой кастомизацией.
+**AkeHook** — современный музыкальный плеер для Android с эстетикой Material 3 Expressive, поддержкой стриминговых сервисов, общими плейлистами и глубокой кастомизацией.
 
 ### Ключевые возможности:
 - **3 источника медиа**:

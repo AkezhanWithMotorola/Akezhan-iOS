@@ -374,7 +374,7 @@ object SoundCloudRepository {
             require(stream.startsWith("http")){"No downloadable audio stream"}
             val hlsDuration=downloadAudio(stream,raw,onProgress)
             val (title,artist)=YouTubeMusicRepository.normalizeTrackTitleAndArtist(song.title,song.artist)
-            val album=song.album.takeIf{it.isNotBlank()&&!it.equals("LorMusic",true)&&!it.equals("SoundCloud",true)} ?: "SoundCloud"
+            val album=song.album.takeIf{it.isNotBlank()&&!it.equals("LorMusic",true) && !it.equals("AkeHook", ignoreCase = true)&&!it.equals("SoundCloud",true)} ?: "SoundCloud"
             val genre=song.genre.ifBlank{"SoundCloud"};val year=song.year
             val cover=song.albumArtUri?.let { art->runCatching {
                 when {art.startsWith("http")->YouTubeMusicRepository.downloadBinaryBytes(art)
@@ -393,7 +393,7 @@ object SoundCloudRepository {
                     put(MediaStore.Audio.Media.DISPLAY_NAME,name);put(MediaStore.Audio.Media.TITLE,title);put(MediaStore.Audio.Media.ARTIST,artist);put(MediaStore.Audio.Media.ALBUM,album)
                     year.toIntOrNull()?.let{put(MediaStore.Audio.Media.YEAR,it)}
                     put(MediaStore.Audio.Media.MIME_TYPE,prepared.mime);put(MediaStore.Audio.Media.DURATION,prepared.durationMs)
-                    put(MediaStore.Audio.Media.RELATIVE_PATH,Environment.DIRECTORY_MUSIC+"/LorMusic");put(MediaStore.Audio.Media.IS_MUSIC,1);put(MediaStore.Audio.Media.IS_PENDING,1)
+                    put(MediaStore.Audio.Media.RELATIVE_PATH,Environment.DIRECTORY_MUSIC+"/AkeHook");put(MediaStore.Audio.Media.IS_MUSIC,1);put(MediaStore.Audio.Media.IS_PENDING,1)
                 }
                 val uri=resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,values) ?: error("Cannot create audio file")
                 pending=uri
@@ -403,7 +403,7 @@ object SoundCloudRepository {
                 path=runCatching{resolver.query(uri,arrayOf(MediaStore.Audio.Media.DATA),null,null,null)?.use{if(it.moveToFirst())it.getString(0)else null}}.getOrNull()
                 pending=null
             }else{
-                val dir=File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),"LorMusic").apply{mkdirs()}
+                val dir=File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),"AkeHook").apply{mkdirs()}
                 var file=File(dir,name);var index=2
                 while(file.exists()){file=File(dir,name.removeSuffix(prepared.extension)+" (${index++})"+prepared.extension)}
                 normalized.copyTo(file,overwrite=false);path=file.absolutePath;saved=Uri.fromFile(file).toString()
@@ -412,7 +412,7 @@ object SoundCloudRepository {
             val id=numericId?.let{"local_$it"} ?: requireNotNull(saved)
             val cachedCover=cover?.takeIf{it.isNotEmpty()}?.let{bytes->runCatching{val file=File(File(context.filesDir,"tag_covers").apply{mkdirs()},"custom_${id.replace(Regex("[^a-zA-Z0-9_]"),"_")}.jpg");file.writeBytes(bytes);Uri.fromFile(file).toString()}.getOrNull()}
             val artwork=cachedCover ?: song.albumArtUri
-            val local=Song(id,title,artist,album,prepared.durationMs,requireNotNull(saved),(artist+title).hashCode(),artwork,true,path,"LorMusic",System.currentTimeMillis()/1000,genre,year,"1",isRemoteSc=false)
+            val local=Song(id,title,artist,album,prepared.durationMs,requireNotNull(saved),(artist+title).hashCode(),artwork,true,path,"AkeHook",System.currentTimeMillis()/1000,genre,year,"1",isRemoteSc=false)
             val override=SongTagOverride(id,title,artist,album,genre,year,"1",artwork)
             onProgress?.invoke(1f)
             Pair(local,override)

@@ -863,7 +863,7 @@ object YouTubeMusicRepository {
                 val conn = (URL(mUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 7000
                     readTimeout = 7000
-                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) LorMusic/1.7.1")
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AkeHook/1.9.1")
                 }
                 if (conn.responseCode == 200) {
                     val body = conn.inputStream.bufferedReader().use { it.readText() }
@@ -1345,7 +1345,7 @@ object YouTubeMusicRepository {
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 6000
                 readTimeout = 6000
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) LorMusic/1.7.1")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AkeHook/1.9.1")
             }
             if (conn.responseCode == 200) {
                 val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
@@ -1816,7 +1816,7 @@ object YouTubeMusicRepository {
 
             val (cleanTitle, cleanArtist) = normalizeTrackTitleAndArtist(song.title, song.artist)
             val cleanAlbum = song.album.takeIf {
-                it.isNotBlank() && !it.equals("LorMusic", ignoreCase = true) && !it.equals("Музыка", ignoreCase = true)
+                it.isNotBlank() && !it.equals("LorMusic", ignoreCase = true) && !it.equals("AkeHook", ignoreCase = true) && !it.equals("Музыка", ignoreCase = true)
             } ?: "YouTube Music"
             val cleanGenre = song.genre.ifBlank { "YouTube Music" }
             val cleanYear = song.year.ifBlank { "2025" }
@@ -1944,7 +1944,7 @@ object YouTubeMusicRepository {
                         put(MediaStore.Audio.Media.YEAR, cleanYear.toIntOrNull() ?: 2025)
                         put(MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
                         put(MediaStore.Audio.Media.DURATION, realDurationMs)
-                        put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/LorMusic")
+                        put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/AkeHook")
                         put(MediaStore.Audio.Media.IS_MUSIC, 1)
                         put(MediaStore.Audio.Media.IS_PENDING, 1)
                     }
@@ -1963,13 +1963,13 @@ object YouTubeMusicRepository {
                         }
                         resolver.update(itemUri, doneValues, null, null)
                         savedUriString = itemUri.toString()
-                        savedFilePath = "/storage/emulated/0/Music/LorMusic/$cleanFileName"
+                        savedFilePath = "/storage/emulated/0/Music/AkeHook/$cleanFileName"
                         mediaStoreNumericId = runCatching { ContentUris.parseId(itemUri) }.getOrNull()
                     }
                 }
 
                 if (savedUriString == null) {
-                    val musicDir = File(context.getExternalFilesDir(Environment.DIRECTORY_MUSIC), "LorMusic").apply { mkdirs() }
+                    val musicDir = File(context.getExternalFilesDir(Environment.DIRECTORY_MUSIC), "AkeHook").apply { mkdirs() }
                     val outFile = File(musicDir, cleanFileName)
                     finalSourceFile.copyTo(outFile, overwrite = true)
                     savedUriString = Uri.fromFile(outFile).toString()
@@ -2007,7 +2007,7 @@ object YouTubeMusicRepository {
                     isLocal = true,
                     isRemoteYt = false,
                     filePath = savedFilePath,
-                    folderName = "LorMusic",
+                    folderName = "AkeHook",
                     dateAddedSec = System.currentTimeMillis() / 1000L
                 )
 

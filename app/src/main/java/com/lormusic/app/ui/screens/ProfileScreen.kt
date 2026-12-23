@@ -206,7 +206,7 @@ internal fun ProfileScreen(
     var logoTaps by remember { mutableIntStateOf(0) }
     var developerMenu by remember { mutableStateOf(false) }
     var penguin by remember { mutableStateOf(false) }
-    if (developerMenu) AlertDialog(onDismissRequest = { developerMenu = false }, title = { Text("Меню разработчика") }, text = { Text("LorMusic " + com.lormusic.app.BuildConfig.VERSION_NAME) }, confirmButton = { TextButton(onClick = { developerMenu = false; penguin = true; awards.award(37) }) { Text("🐧") } }, dismissButton = { TextButton(onClick = { developerMenu = false }) { Text("Закрыть") } })
+    if (developerMenu) AlertDialog(onDismissRequest = { developerMenu = false }, title = { Text("Меню разработчика") }, text = { Text("AkeHook " + com.lormusic.app.BuildConfig.VERSION_NAME) }, confirmButton = { TextButton(onClick = { developerMenu = false; penguin = true; awards.award(37) }) { Text("🐧") } }, dismissButton = { TextButton(onClick = { developerMenu = false }) { Text("Закрыть") } })
     if (penguin) AlertDialog(onDismissRequest = { penguin = false }, title = { Text("Сочный пингвин 🐧") }, confirmButton = { TextButton(onClick = { penguin = false }) { Text("Закрыть") } })
     var easterEggStage by remember { mutableIntStateOf(0) }
     var showThemeDialog by remember { mutableStateOf(false) }
@@ -1054,7 +1054,7 @@ internal fun ProfileScreen(
                 fun SystemContent() {
                     var updateRow by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null, neverEqualPolicy()) }
                     var confirmGithub by rememberSaveable { mutableStateOf(false) }
-                    val repository = com.lormusic.app.ui.components.LOR_MUSIC_REPOSITORY
+                    val repository = com.lormusic.app.ui.components.APP_REPOSITORY
                     val scheme = MaterialTheme.colorScheme
                     val tint = androidx.compose.ui.graphics.lerp(scheme.primary, glow, .55f)
                     val card = androidx.compose.ui.graphics.lerp(scheme.surfaceContainer, glow, .10f).copy(alpha = .85f)
@@ -1113,7 +1113,7 @@ internal fun ProfileScreen(
                                 if (logoTaps == 12) { developerMenu = true; awards.award(39); logoTaps = 0 }
                             })
                             Spacer(Modifier.height(14.dp))
-                            Text("LorMusic", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                            Text("AkeHook", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                             Text(currentAppVersion, color = scheme.onSurfaceVariant, modifier = Modifier.clickable {
                                 aboutClickCount++
                                 if (aboutClickCount == 10 || aboutClickCount == 20) {

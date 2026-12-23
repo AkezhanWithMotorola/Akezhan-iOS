@@ -143,11 +143,11 @@ internal fun SoftwareUpdateScreen(
                     Spacer(Modifier.height(12.dp))
                     Group(ink) { Choice(ink, automatic, switches.updates) { switches.updates(it); AppNotices.schedule(view.context, it) } }
                     Note(ink, beta190Text(
-                        "LorMusic раз в день ищет новую версию и сообщает о ней. Перед установкой Android всегда спрашивает разрешение.",
-                        "LorMusic looks for a new version once a day and tells you about it. Android always asks before it installs.",
-                        "LorMusic раз на день шукає нову версію і повідомляє про неї. Перед установленням Android завжди питає дозвіл.",
-                        "LorMusic sucht einmal täglich nach einer neuen Version und meldet sie. Vor der Installation fragt Android immer nach.",
-                        "LorMusic raz dziennie szuka nowej wersji i o niej informuje. Przed instalacją Android zawsze pyta o zgodę."))
+                        "AkeHook раз в день ищет новую версию и сообщает о ней. Перед установкой Android всегда спрашивает разрешение.",
+                        "AkeHook looks for a new version once a day and tells you about it. Android always asks before it installs.",
+                        "AkeHook раз на день шукає нову версію і повідомляє про неї. Перед установленням Android завжди питає дозвіл.",
+                        "AkeHook sucht einmal täglich nach einer neuen Version und meldet sie. Vor der Installation fragt Android immer nach.",
+                        "AkeHook raz dziennie szuka nowej wersji i o niej informuje. Przed instalacją Android zawsze pyta o zgodę."))
                     Spacer(Modifier.height(22.dp))
                     Group(ink) { Row(ink, betaTitle, value = if (beta) on else off) { page = Page.BETA } }
                 }
@@ -210,9 +210,9 @@ private fun Main(
                     else -> {
                         Tick()
                         Spacer(Modifier.height(18.dp))
-                        Text(beta190Text("Установлена последняя версия LorMusic", "LorMusic is up to date", "Встановлено останню версію LorMusic", "LorMusic ist auf dem neuesten Stand", "LorMusic jest aktualny"),
+                        Text(beta190Text("Установлена последняя версия AkeHook", "AkeHook is up to date", "Встановлено останню версію AkeHook", "AkeHook ist auf dem neuesten Stand", "AkeHook jest aktualny"),
                             color = ink.text, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                        Text("LorMusic ${BuildConfig.VERSION_NAME}", color = ink.faint, fontSize = 19.sp, lineHeight = 26.sp)
+                        Text("AkeHook ${BuildConfig.VERSION_NAME}", color = ink.faint, fontSize = 19.sp, lineHeight = 26.sp)
                         Spacer(Modifier.height(18.dp))
                         Link(ink, beta190Text("Подробнее", "More Details", "Докладніше", "Weitere Details", "Więcej szczegółów")) { onDocument(SystemDocument.CHANGELOG) }
                     }
@@ -237,7 +237,7 @@ private fun Offer(ink: Ink, state: UpdateState, info: AppUpdateInfo, icon: AppIc
                 AppIconVectorPreview(icon, size = 58.dp, cornerRadius = 14.dp)
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("LorMusic ${info.versionName}", color = ink.text, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
+                    Text("AkeHook ${info.versionName}", color = ink.text, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
                     if (info.size > 0) Text(Formatter.formatShortFileSize(context, info.size), color = ink.text, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
                 }
             }

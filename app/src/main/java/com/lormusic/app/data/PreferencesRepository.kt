@@ -531,7 +531,7 @@ class PreferencesRepository(context: Context) {
                             albumArtUri = obj.optString("albumArtUri", "").takeIf { it.isNotBlank() },
                             isLocal = local,
                             filePath = obj.optString("filePath", "").takeIf{it.isNotBlank()},
-                            folderName = obj.optString("folderName",if(local)"LorMusic" else "SoundCloud"),
+                            folderName = obj.optString("folderName",if(local)"AkeHook" else "SoundCloud"),
                             dateAddedSec = obj.optLong("dateAddedSec", System.currentTimeMillis() / 1000L),
                             genre = obj.optString("genre", ""),
                             year = obj.optString("year", ""),
@@ -995,7 +995,7 @@ class PreferencesRepository(context: Context) {
     fun exportBackupJson(): String {
         getTotalListeningTimeMs() // Repair legacy numeric storage before exporting.
         val values = prefs.all.filterKeys { it in backupSchema }
-        val root = JSONObject().put("app", "LorMusic")
+        val root = JSONObject().put("app", "AkeHook")
             .put("formatVersion", 2)
             .put("appVersion", com.lormusic.app.BuildConfig.VERSION_NAME)
             .put("versionCode", com.lormusic.app.BuildConfig.VERSION_CODE)
@@ -1014,18 +1014,18 @@ class PreferencesRepository(context: Context) {
     fun validateBackup(json: String): String {
         val root = JSONObject(json)
         prepareBackup(root)
-        return "LorMusic " + root.optString("appVersion", root.optString("version", "legacy")) +
+        return "AkeHook " + root.optString("appVersion", root.optString("version", "legacy")) +
             "\n" + root.optString("createdAt", root.optString("timestamp", "")) +
             "\nФормат: " + root.optInt("formatVersion", 1)
     }
 
     private fun prepareBackup(root: JSONObject): Map<String, Any> {
-        require(!root.has("app") || root.get("app") == "LorMusic") { "Это не резервная копия LorMusic" }
+        require(!root.has("app") || root.get("app") in BACKUP_NAMES) { "Это не резервная копия AkeHook" }
         val version = root.opt("formatVersion") ?: 1
         require(version is Int && version in 1..2) { "Неподдерживаемая версия формата" }
         val data = when {
             version == 2 -> {
-                require(root.getString("app") == "LorMusic") { "Отсутствует название приложения" }
+                require(root.getString("app") in BACKUP_NAMES) { "Отсутствует название приложения" }
                 root.getJSONObject("settings")
             }
             root.has("preferences") -> root.getJSONObject("preferences")
@@ -1075,7 +1075,7 @@ class PreferencesRepository(context: Context) {
             }
             result[key] = converted
         }
-        require(result.isNotEmpty()) { "В файле нет поддерживаемых настроек LorMusic" }
+        require(result.isNotEmpty()) { "В файле нет поддерживаемых настроек AkeHook" }
         return result
     }
 
@@ -1165,6 +1165,8 @@ class PreferencesRepository(context: Context) {
         private const val KEY_SC_FAVORITES = "sc_favorites_song_ids"
         private const val KEY_SAVED_SC_SONGS = "saved_sc_songs_json"
         private const val KEY_SC_USER_PROFILE = "sc_user_profile_json"
+        /** Copies made before the app got its own name can still be restored. */
+        private val BACKUP_NAMES = setOf("AkeHook", "LorMusic")
         private const val KEY_SC_AUTH_TOKEN = "sc_auth_token_raw"
         private const val KEY_UNIFIED_FAVORITES = "unified_favorite_ids"
         private const val KEY_BETA_SEPARATE_HEADER_BUBBLES = "beta_separate_header_bubbles"

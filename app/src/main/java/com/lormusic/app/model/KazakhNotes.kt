@@ -49,20 +49,20 @@ internal val KazakhNotes = mapOf(
     "On" to "Қосулы", "Off" to "Өшірулі", "Pre-release versions" to "Алдын ала шығарылған нұсқалар", "Update Now" to "Қазір жаңарту",
     "Update Tonight" to "Түнде жаңарту", "Learn More" to "Толығырақ", "Show less" to "Жию",
     "Will download tonight" to "Түнде жүктеледі", "Install Now" to "Қазір орнату", "Try Again" to "Қайталау",
-    "Checking for updates…" to "Жаңартулар тексерілуде…", "LorMusic is up to date" to "LorMusic жаңартылған", "More Details" to "Толығырақ",
+    "Checking for updates…" to "Жаңартулар тексерілуде…", "AkeHook is up to date" to "AkeHook жаңартылған", "More Details" to "Толығырақ",
     "Could not check for updates" to "Жаңартуларды тексеру мүмкін болмады", "Could not download the update" to "Жаңартуды жүктеу мүмкін болмады",
     "Check your connection and try again." to "Байланысты тексеріп, қайталап көр.",
     "By updating, you agree to the" to "Жаңарту арқылы сен мынаны қабылдайсың:", "Downloading…" to "Жүктелуде…",
-    "LorMusic looks for a new version once a day and tells you about it. Android always asks before it installs." to
-        "LorMusic жаңа нұсқаны күніне бір рет іздеп, хабарлайды. Орнатар алдында Android әрдайым рұқсат сұрайды.",
+    "AkeHook looks for a new version once a day and tells you about it. Android always asks before it installs." to
+        "AkeHook жаңа нұсқаны күніне бір рет іздеп, хабарлайды. Орнатар алдында Android әрдайым рұқсат сұрайды.",
     "Pre-release versions come first but may contain errors." to "Алдын ала нұсқалар ертерек шығады, бірақ қателері болуы мүмкін.",
     "The update is ready" to "Жаңарту дайын",
     // Feel
     "Parallax" to "Параллакс", "Covers move when you tilt the phone" to "Телефонды еңкейткенде мұқабалар қозғалады",
     "Haptics" to "Діріл", "Buttons, switches and sliders answer the touch" to "Батырмалар, қосқыштар мен жүгірткілер жанасуға жауап береді",
     "Keyboard sounds" to "Пернетақта дыбыстары",
-    "Clicks while you type in LorMusic. Turn off the sound of your keyboard, or you will hear both" to
-        "LorMusic ішінде терген кездегі шертілдер. Екеуі қатар естілмесін десең, пернетақтаның өз дыбысын өшір",
+    "Clicks while you type in AkeHook. Turn off the sound of your keyboard, or you will hear both" to
+        "AkeHook ішінде терген кездегі шертілдер. Екеуі қатар естілмесін десең, пернетақтаның өз дыбысын өшір",
     // Lorraine
     "The key was refused. Check it and connect again." to "Кілт қабылданбады. Тексеріп, қайта қос.",
     "The request limit is reached. Try again a little later." to "Сұрау шегі таусылды. Сәл кейінірек көр.",

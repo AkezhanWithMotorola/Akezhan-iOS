@@ -4,7 +4,7 @@ package com.lormusic.app.model
 private val betaTranslations = mapOf(
     "glassLook" to listOf("Вид стекла", "Glass look", "Вигляд скла", "Wygląd szkła"),
     "glassLookDesc" to listOf("Слева стекло прозрачнее. Справа оно плотнее, и текст с кнопками видно лучше.", "Clear is more transparent. Tinted is denser and makes text and controls easier to see.", "Ліворуч скло прозоріше. Праворуч воно щільніше, і текст із кнопками видно краще.", "Po lewej szkło jest bardziej przezroczyste. Po prawej jest gęstsze, a tekst i przyciski są lepiej widoczne."),
-    "glassLookSample" to listOf("Добро пожаловать в LorMusic", "Welcome to LorMusic", "Ласкаво просимо до LorMusic", "Witamy w LorMusic"),
+    "glassLookSample" to listOf("Добро пожаловать в AkeHook", "Welcome to AkeHook", "Ласкаво просимо до AkeHook", "Witamy w AkeHook"),
     "dockSnow" to listOf("Снег в доке", "Snow in the dock", "Сніг у доку", "Śnieg w doku"),
     "dockSnowDesc" to listOf("Снежинки падают в приложении и ложатся снегом на док и мини-плеер, когда включён Liquid Glass", "Snow falls in the app and settles on the dock and mini player when Liquid Glass is on", "Сніжинки падають у застосунку й лягають снігом на док і мініплеєр, коли Liquid Glass увімкнено", "Śnieg pada w aplikacji i osiada na doku oraz miniodtwarzaczu, gdy Liquid Glass jest włączony"),
     "glassPowerDesc" to listOf("Больше — сильнее размытие и преломление. Настройка применяется ко всему Liquid Glass.", "Higher values increase blur and refraction across Liquid Glass.", "Більше — сильніше розмиття й заломлення в усьому Liquid Glass.", "Wyższa wartość zwiększa rozmycie i załamanie światła w Liquid Glass."),
@@ -84,13 +84,13 @@ private val betaTranslations = mapOf(
     "navTabOrderDesc" to listOf("Зажмите кнопку и перетащите на нужное место", "Hold a tab and drag it to reorder", "Утримуйте кнопку та перетягніть її", "Przytrzymaj kartę i przeciągnij ją"),
     "resetOrder" to listOf("Сбросить", "Reset", "Скинути", "Resetuj"),
     "authFailed" to listOf("Не удалось подтвердить вход. Google может блокировать встроенный браузер. Существующий аккаунт не изменён.", "Could not verify sign-in. Google may block embedded browsers. Your existing account was not changed.", "Не вдалося підтвердити вхід. Google може блокувати вбудований браузер. Наявний обліковий запис не змінено.", "Nie udało się potwierdzić logowania. Google może blokować przeglądarki wbudowane. Istniejące konto nie zostało zmienione."),
-    "authBlocked" to listOf("Google ограничивает вход во встроенных браузерах. Для официального входа требуется OAuth-настройка LorMusic.", "Google restricts sign-in in embedded browsers. Official sign-in requires LorMusic OAuth configuration.", "Google обмежує вхід у вбудованих браузерах. Для офіційного входу потрібне налаштування OAuth LorMusic.", "Google ogranicza logowanie w przeglądarkach wbudowanych. Oficjalne logowanie wymaga konfiguracji OAuth LorMusic."),
+    "authBlocked" to listOf("Google ограничивает вход во встроенных браузерах. Для официального входа требуется OAuth-настройка AkeHook.", "Google restricts sign-in in embedded browsers. Official sign-in requires AkeHook OAuth configuration.", "Google обмежує вхід у вбудованих браузерах. Для офіційного входу потрібне налаштування OAuth AkeHook.", "Google ogranicza logowanie w przeglądarkach wbudowanych. Oficjalne logowanie wymaga konfiguracji OAuth AkeHook."),
 )
 
 private val germanBetaTranslations = mapOf(
     "glassLook" to "Glas-Optik",
     "glassLookDesc" to "Links ist das Glas durchsichtiger. Rechts ist es dichter, Text und Tasten sind besser zu erkennen.",
-    "glassLookSample" to "Willkommen bei LorMusic",
+    "glassLookSample" to "Willkommen bei AkeHook",
     "dockSnow" to "Schnee im Dock",
     "dockSnowDesc" to "Schnee fällt in der App und bleibt auf Dock und Mini-Player liegen, wenn Liquid Glass aktiv ist",
     "glassPowerDesc" to "Höhere Werte verstärken Unschärfe und Lichtbrechung in Liquid Glass.",
@@ -170,7 +170,7 @@ private val germanBetaTranslations = mapOf(
     "navTabOrderDesc" to "Eine Taste gedrückt halten und an die gewünschte Position ziehen",
     "resetOrder" to "Zurücksetzen",
     "authFailed" to "Anmeldung konnte nicht bestätigt werden. Google blockiert möglicherweise eingebettete Browser. Das bestehende Konto wurde nicht geändert.",
-    "authBlocked" to "Google beschränkt die Anmeldung in eingebetteten Browsern. Für die offizielle Anmeldung muss LorMusic OAuth konfigurieren.",
+    "authBlocked" to "Google beschränkt die Anmeldung in eingebetteten Browsern. Für die offizielle Anmeldung muss AkeHook OAuth konfigurieren.",
 )
 
 fun AppStrings.betaText(key: String): String {
