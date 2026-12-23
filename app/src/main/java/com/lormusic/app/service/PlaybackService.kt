@@ -92,16 +92,17 @@ class PlaybackService : MediaSessionService() {
 object SharedPlayerHolder {
     @Volatile
     private var exoPlayer: ExoPlayer? = null
+    internal val bass = BassCut()
 
     @OptIn(UnstableApi::class)
     fun getOrCreate(context: Context): ExoPlayer {
         return exoPlayer ?: synchronized(this) {
-            exoPlayer ?: newPlayer(context, true).also { exoPlayer = it; it.addListener(AudioLevels) }
+            exoPlayer ?: newPlayer(context, true, bass).also { exoPlayer = it; it.addListener(AudioLevels) }
         }
     }
 
     @OptIn(UnstableApi::class)
-    internal fun newPlayer(context: Context, audioFocus: Boolean): ExoPlayer {
+    internal fun newPlayer(context: Context, audioFocus: Boolean, bass: BassCut): ExoPlayer {
                 val appContext = context.applicationContext
                 val httpFactory = DefaultHttpDataSource.Factory()
                     .setUserAgent(YouTubeMusicRepository.ANDROID_USER_AGENT)
@@ -125,7 +126,7 @@ object SharedPlayerHolder {
                 }
 
                 // The bars on screen follow the main player; the second one only helps to cross over.
-                val builder = if (audioFocus) ExoPlayer.Builder(appContext, AudioLevels.renderers(appContext)) else ExoPlayer.Builder(appContext)
+                val builder = ExoPlayer.Builder(appContext, AudioLevels.renderers(appContext, bass, audioFocus))
                 return builder
                     .setMediaSourceFactory(DefaultMediaSourceFactory(resolvingDataSourceFactory))
                     .setAudioAttributes(

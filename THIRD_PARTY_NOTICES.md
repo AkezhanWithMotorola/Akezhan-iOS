@@ -35,3 +35,7 @@ SOFTWARE.
 - License: SIL Open Font License 1.1 (see app/src/main/assets/licenses/Inter-OFL-1.1.txt)
 - Description: interface typeface by The Inter Project Authors, https://github.com/rsms/inter
 - Subset to Latin, Greek, Cyrillic, punctuation and symbols.
+
+## AutoMix model (app/src/main/assets/automix/mixingbyakezhan.json)
+- Trained by tools/automix/train.py, starting from the weights of AI Mini-DJ by johaness14 (MIT), https://huggingface.co/johaness14/AI_MiniDJ
+- Training data: djmix/transitions and djmix/beats-tracks, https://huggingface.co/djmix (no licence is stated there; the data itself is not a part of this repository)

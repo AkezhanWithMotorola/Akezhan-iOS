@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 import java.nio.ByteOrder
 import kotlin.math.sqrt
 
-internal data class TrackEdge(val rms: Double, val edgeRms: Double, val beatMs: Int?)
+internal data class TrackEdge(val rms: Double, val edgeRms: Double, val beatMs: Int?, val sound: EdgeSound? = null)
 
 /** Decode just one edge of a locally accessible file. No scanning occurs on the playback thread. */
 internal class TrackAnalyzer(private val context: Context) {
@@ -32,8 +32,8 @@ internal class TrackAnalyzer(private val context: Context) {
             } ?: return@withContext null
             val format = extractor.getTrackFormat(track)
             if (ending && !format.containsKey(MediaFormat.KEY_DURATION)) return@withContext null
-            val end = if (ending) format.getLong(MediaFormat.KEY_DURATION) else 12_000_000L
-            val start = if (ending) (end - 12_000_000L).coerceAtLeast(0) else 0
+            val end = if (ending) format.getLong(MediaFormat.KEY_DURATION) else 30_000_000L
+            val start = if (ending) (end - 45_000_000L).coerceAtLeast(0) else 0
             extractor.selectTrack(track)
             extractor.seekTo(start, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME) ?: return@withContext null)
@@ -42,13 +42,20 @@ internal class TrackAnalyzer(private val context: Context) {
                 decoder.start()
                 var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                 var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                val frames = ArrayList<Double>(600)
+                // Loudness of every five milliseconds, whole and of the bass alone.
+                val most = if (ending) 9000 else 6000
+                val energy = FloatArray(most)
+                val bass = FloatArray(most)
+                var count = 0
+                var begins = -1L
                 var squared = 0.0
+                var deep = 0.0
+                var low = 0.0
                 var samples = 0
                 var endOfInput = false
                 val info = MediaCodec.BufferInfo()
-                val deadline = android.os.SystemClock.elapsedRealtime() + 3500
-                while (frames.size < 600 && android.os.SystemClock.elapsedRealtime() < deadline) {
+                val deadline = android.os.SystemClock.elapsedRealtime() + 12_000
+                while (count < most && android.os.SystemClock.elapsedRealtime() < deadline) {
                     currentCoroutineContext().ensureActive()
                     val input = if (endOfInput) -1 else decoder.dequeueInputBuffer(5000)
                     if (input >= 0) {
@@ -73,13 +80,21 @@ internal class TrackAnalyzer(private val context: Context) {
                             buffer.order(ByteOrder.nativeOrder())
                             buffer.limit(info.offset + info.size)
                             buffer.position(info.offset)
-                            val window = (sampleRate * channels / 50).coerceAtLeast(1)
-                            while (buffer.remaining() >= 2 && frames.size < 600) {
-                                val value = buffer.short / 32768.0
+                            if (begins < 0) begins = info.presentationTimeUs
+                            val step = 1 - kotlin.math.exp(-2 * Math.PI * 150 / sampleRate)
+                            while (buffer.remaining() >= 2 * channels && count < most) {
+                                var value = 0.0
+                                repeat(channels) { value += buffer.short / 32768.0 }
+                                value /= channels
+                                low += (value - low) * step
                                 squared += value * value
-                                if (++samples >= window) {
-                                    frames.add(sqrt(squared / samples))
+                                deep += low * low
+                                // The remainder is kept, or the beats would drift from their times.
+                                if (++samples >= ((count + 1L) * sampleRate / 200 - count.toLong() * sampleRate / 200)) {
+                                    energy[count] = sqrt(squared / samples).toFloat()
+                                    bass[count++] = sqrt(deep / samples).toFloat()
                                     squared = 0.0
+                                    deep = 0.0
                                     samples = 0
                                 }
                             }
@@ -88,9 +103,19 @@ internal class TrackAnalyzer(private val context: Context) {
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
                     }
                 }
-                if (frames.size < 100) return@withContext null
+                currentCoroutineContext().ensureActive()
+                if (count < 400) return@withContext null
+                // Twelve seconds at the very edge, in steps of twenty milliseconds.
+                val near = if (ending) (count - 2400).coerceAtLeast(0) else 0
+                val frames = (near until minOf(count, near + 2400) - 3 step 4).map { i -> sqrt((0..3).sumOf { energy[i + it].toDouble() * energy[i + it] } / 4) }
+                val first = begins / 1000.0
+                val rms = energy.take(count).average()
+                fun sounds(i: Int) = (i until minOf(i + 10, count)).sumOf { energy[it].toDouble() } / 10 > maxOf(.003, rms * .08)
+                val from = (0 until count step 10).firstOrNull(::sounds) ?: 0
+                val until = (0 until count step 10).lastOrNull(::sounds)?.plus(10) ?: count
+                val sound = EdgeSound(findTempo(energy.copyOf(count), bass.copyOf(count), 5.0, first), (first + from * 5).toLong(), (first + until * 5).toLong())
                 val edge = if (ending) frames.takeLast(40) else frames.take(40)
-                TrackEdge(frames.average(), edge.average(), beatPeriod(frames)).also { cache.put(key, it) }
+                TrackEdge(frames.average(), edge.average(), beatPeriod(frames), sound).also { cache.put(key, it) }
             } finally {
                 decoder.release()
             }

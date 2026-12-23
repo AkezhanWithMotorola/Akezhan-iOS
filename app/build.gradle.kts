@@ -22,8 +22,8 @@ android {
             it.scheme == "https" && it.host != null && it.userInfo == null && it.query == null && it.fragment == null
         }) { "lorraineEndpoint must be an HTTPS URL without credentials or query parameters" }
         buildConfigField("String", "LORRAINE_ENDPOINT", "\"$lorraineEndpoint\"")
-        versionCode = 119
-        versionName = "1.9.1"
+        versionCode = 120
+        versionName = "1.9.2"
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")

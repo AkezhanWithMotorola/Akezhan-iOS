@@ -807,7 +807,7 @@ internal fun ProfileScreen(
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                 headlineContent = { Text("AutoMix") },
-                                supportingContent = { Text(beta190Text("Плавное наложение треков", "Smooth track overlap", "Плавне накладання треків", "Sanftes Überblenden", "Płynne przejścia między utworami")) },
+                                supportingContent = { Text(beta190Text("Сводит треки по ритму, как диджей. Работает прямо на телефоне", "Mixes tracks beat to beat, like a DJ. Runs on the phone itself", "Зводить треки за ритмом, як діджей. Працює прямо на телефоні", "Mischt Titel im Takt wie ein DJ. Läuft direkt auf dem Handy", "Łączy utwory w rytmie, jak DJ. Działa na samym telefonie")) },
                                 leadingContent = { Icon(Icons.Filled.GraphicEq, null) },
                                 trailingContent = { Switch(mixEnabled, {
                                     mixEnabled = it
