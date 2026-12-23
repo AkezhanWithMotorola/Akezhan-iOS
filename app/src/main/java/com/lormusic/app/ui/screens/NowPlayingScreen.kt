@@ -231,16 +231,9 @@ fun NowPlayingScreen(
                 } else Modifier.hazeSource(playerChromeHaze))
         ) { PlayerBackground(song, blurredCover, Modifier.matchParentSize()) }
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .carouselBlur(covers)
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 22.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-
+                val shape = com.lormusic.app.ui.components.screenShape()
+                @Composable
+                fun Header() {
                     Box(
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -362,8 +355,9 @@ fun NowPlayingScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(6.dp))
-
+                }
+                @Composable
+                fun Cover(modifier: Modifier) {
                     CoverCarousel(
                         state = covers,
                         song = song,
@@ -374,9 +368,12 @@ fun NowPlayingScreen(
                         onNext = onNext,
                         onPrevious = onSwipePrevious,
                         onClick = { openLyrics(fromCover = true) },
-                        modifier = Modifier.weight(1f).fillMaxWidth()
+                        modifier = modifier
                     )
 
+                }
+                @Composable
+                fun Details() {
                     Spacer(Modifier.height(6.dp))
 
                     Row(
@@ -524,7 +521,7 @@ fun NowPlayingScreen(
                         WavyPlayPauseButton(
                             isPlaying = isPlaying,
                             onClick = onTogglePlay,
-                            size = 76.dp,
+                            size = if (shape.low) 62.dp else 76.dp,
                             containerColor = effectiveAccentColor,
                             contentColor = playButtonContentColor
                         )
@@ -633,7 +630,7 @@ fun NowPlayingScreen(
                             }
                         }
 
-                        IconButton(
+                        if (!shape.queueBeside) IconButton(
                             onClick = {
                                 view.haptic(Haptic.TAP)
                                 showQueueSheet = true
@@ -647,6 +644,7 @@ fun NowPlayingScreen(
                         }
                     }
 
+                    if (!shape.low) {
                     Spacer(Modifier.height(6.dp))
 
                     val audioDevice = com.lormusic.app.data.rememberAudioOutputDevice(context)
@@ -690,6 +688,38 @@ fun NowPlayingScreen(
                             .onGloballyPositioned { lyricsBanner = androidx.compose.ui.geometry.Rect(it.positionInRoot(), it.size.toSize()) }
                             .graphicsLayer { alpha = if (lyricsWindow.visible && !lyricsFromCover) 0f else 1f }
                     )
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .carouselBlur(covers)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .displayCutoutPadding()
+                        .padding(horizontal = 22.dp, vertical = if (shape.low) 4.dp else 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+
+                    if (!shape.sideBySide) {
+                        Header()
+                        Spacer(Modifier.height(6.dp))
+                        Cover(Modifier.weight(1f).fillMaxWidth())
+                        Details()
+                    } else {
+                        if (!shape.low) Header()
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Cover(Modifier.weight(if (shape.low) .8f else 1f).fillMaxHeight())
+                            Column(Modifier.weight(1f).widthIn(max = 560.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (shape.low) Header()
+                                Details()
+                            }
+                            if (shape.queueBeside) com.lormusic.app.ui.components.QueuePanel(queue, song, isPlaying, {
+                                view.haptic(Haptic.SNAP)
+                                onPlayFromQueue(it)
+                            }, onRemoveFromQueue, Modifier.weight(.95f).fillMaxHeight().padding(vertical = 12.dp))
+                        }
+                    }
                 }
         }
 

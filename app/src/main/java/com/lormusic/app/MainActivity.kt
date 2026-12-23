@@ -830,8 +830,11 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                         label = "navBarBottomExtraPadding"
                     )
 
+                    val screen = com.lormusic.app.ui.components.screenShape()
                     Column(
                         modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .widthIn(max = if (screen.sideBySide) 1100.dp else 640.dp)
                             .fillMaxWidth()
                             .onSizeChanged { size -> bottomControlsHeight = with(bottomDensity) { size.height.toDp() } }
                             .imePadding() // The dock and the player ride on top of the keyboard.
@@ -981,8 +984,9 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                         }
                                     }
                                 } else {
-                                    Column {
-                                        AnimatedVisibility(
+                                    @Composable
+                                    fun Player() {
+                                        androidx.compose.animation.AnimatedVisibility(
                                             visible = currentSong != null,
                                             enter = fadeIn(tween(220)) + slideInVertically { it / 2 },
                                             exit = fadeOut(tween(180)) + slideOutVertically { it / 2 }
@@ -1007,7 +1011,10 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                             }
                                         }
 
-                                        AnimatedVisibility(
+                                    }
+                                    @Composable
+                                    fun Tabs() {
+                                        androidx.compose.animation.AnimatedVisibility(
                                             visible = dockAvailable,
                                             modifier = Modifier.dockBounds("tabs"),
                                             enter = expandVertically(tween(360, easing = FastOutSlowInEasing), expandFrom = Alignment.Top, clip = false) +
@@ -1068,6 +1075,14 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                                 )
                                             }
                                         }
+                                    }
+                                    // On its side the device has width to spare and little height: the player stands beside the tabs.
+                                    if (screen.sideBySide && currentSong != null && dockAvailable) Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.weight(1f)) { Player() }
+                                        Box(Modifier.weight(1f)) { Tabs() }
+                                    } else Column {
+                                        Player()
+                                        Tabs()
                                     }
                                 }
                             }
