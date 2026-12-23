@@ -15,88 +15,93 @@ import kotlin.math.sqrt
 
 internal data class TrackEdge(val rms: Double, val edgeRms: Double, val beatMs: Int?, val sound: EdgeSound? = null)
 
-/** Decode just one edge of a locally accessible file. No scanning occurs on the playback thread. */
+/** Decodes parts of files on the phone. Nothing of it happens on the playback thread. */
 internal class TrackAnalyzer(private val context: Context) {
     private val cache = android.util.LruCache<String, TrackEdge>(64)
 
-    suspend fun measure(uri: Uri, ending: Boolean): TrackEdge? = withContext(Dispatchers.IO) {
-        if (uri.scheme != "file" && uri.scheme != "content") return@withContext null
-        val stamp = if (uri.scheme == "file") uri.path?.let { java.io.File(it).lastModified() } else null
-        val key = "$uri:$stamp:$ending"
+    /** What was heard of a file. @property begins where the hearing began, in milliseconds of the track. */
+    private class Heard(val ear: Ear, val begins: Double)
+
+    suspend fun measure(uri: Uri, ending: Boolean, model: MixModel?): TrackEdge? = withContext(Dispatchers.IO) {
+        val key = "${stamp(uri) ?: return@withContext null}:$ending"
         cache.get(key)?.let { return@withContext it }
+        val heard = listen(uri, 60, model != null) { if (ending) (it - 60_000_000L).coerceAtLeast(0) else 0L } ?: return@withContext null
+        edgeOf(heard.ear, heard.begins, ending, model)?.also { cache.put(key, it) }
+    }
+
+    /** Tempo and key of a whole song by forty seconds from its middle. Remembered for good: a song does not change. */
+    suspend fun tone(uri: Uri, model: MixModel): TrackTone? = withContext(Dispatchers.IO) {
+        val key = "3:${stamp(uri) ?: return@withContext null}"
+        TrackTone.load(tones.getString(key, null))?.let { return@withContext it }
+        val heard = listen(uri, 40, true) { (it / 2 - 20_000_000L).coerceAtLeast(0) } ?: return@withContext null
+        val told = heard.ear.notes()?.let { model.key.tell(it) }
+        val tempo = heard.ear.tempo(0.0)
+        TrackTone(tempo?.bpm, told?.first, told?.second ?: 0.0, heard.ear.colour(tempo)?.let { model.style.tell(it) }).also { tones.edit().putString(key, it.save()).apply() }
+    }
+
+    private val tones = context.getSharedPreferences("mix_tones", Context.MODE_PRIVATE)
+
+    /** Only files on the phone can be heard in advance. */
+    private fun stamp(uri: Uri): String? = when (uri.scheme) {
+        "file" -> "$uri:${uri.path?.let { java.io.File(it).lastModified() }}"
+        "content" -> "$uri"
+        else -> null
+    }
+
+    private suspend fun listen(uri: Uri, seconds: Int, melody: Boolean, from: (Long) -> Long): Heard? {
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(context, uri, null)
             val track = (0 until extractor.trackCount).firstOrNull {
                 extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-            } ?: return@withContext null
+            } ?: return null
             val format = extractor.getTrackFormat(track)
-            if (ending && !format.containsKey(MediaFormat.KEY_DURATION)) return@withContext null
-            val end = if (ending) format.getLong(MediaFormat.KEY_DURATION) else 30_000_000L
-            val start = if (ending) (end - 45_000_000L).coerceAtLeast(0) else 0
+            val length = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else -1
+            val start = from(length)
+            if (length < 0 && start != 0L) return null
             extractor.selectTrack(track)
             extractor.seekTo(start, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-            val decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME) ?: return@withContext null)
+            val decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME) ?: return null)
             try {
                 decoder.configure(format, null, null, 0)
                 decoder.start()
-                var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                 var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                // Loudness of every five milliseconds, whole and of the bass alone.
-                val most = if (ending) 9000 else 6000
-                val energy = FloatArray(most)
-                val bass = FloatArray(most)
-                var count = 0
-                var begins = -1L
-                var squared = 0.0
-                var deep = 0.0
-                var low = 0.0
-                var samples = 0
+                var rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                var ear: Ear? = null
+                var begins = 0.0
                 var endOfInput = false
                 val info = MediaCodec.BufferInfo()
-                val deadline = android.os.SystemClock.elapsedRealtime() + 12_000
-                while (count < most && android.os.SystemClock.elapsedRealtime() < deadline) {
+                val deadline = android.os.SystemClock.elapsedRealtime() + 15_000
+                while (ear?.full != true && android.os.SystemClock.elapsedRealtime() < deadline) {
                     currentCoroutineContext().ensureActive()
                     val input = if (endOfInput) -1 else decoder.dequeueInputBuffer(5000)
                     if (input >= 0) {
                         val buffer = checkNotNull(decoder.getInputBuffer(input))
                         val timestamp = extractor.sampleTime
-                        val length = if (timestamp in 0..end) extractor.readSampleData(buffer, 0) else -1
-                        endOfInput = length < 0
-                        decoder.queueInputBuffer(input, 0, length.coerceAtLeast(0), timestamp.coerceAtLeast(0),
+                        val size = if (timestamp >= 0) extractor.readSampleData(buffer, 0) else -1
+                        endOfInput = size < 0
+                        decoder.queueInputBuffer(input, 0, size.coerceAtLeast(0), timestamp.coerceAtLeast(0),
                             if (endOfInput) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
                         if (!endOfInput) extractor.advance()
                     }
                     val output = decoder.dequeueOutputBuffer(info, 5000)
                     if (output == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         val pcm = decoder.outputFormat
-                        sampleRate = pcm.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        rate = pcm.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                         channels = pcm.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                         if (pcm.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
-                            pcm.getInteger(MediaFormat.KEY_PCM_ENCODING) != AudioFormat.ENCODING_PCM_16BIT) return@withContext null
+                            pcm.getInteger(MediaFormat.KEY_PCM_ENCODING) != AudioFormat.ENCODING_PCM_16BIT) return null
                     } else if (output >= 0) {
                         val buffer = decoder.getOutputBuffer(output)
                         if (buffer != null && info.presentationTimeUs >= start && info.size >= 2) {
                             buffer.order(ByteOrder.nativeOrder())
                             buffer.limit(info.offset + info.size)
                             buffer.position(info.offset)
-                            if (begins < 0) begins = info.presentationTimeUs
-                            val step = 1 - kotlin.math.exp(-2 * Math.PI * 150 / sampleRate)
-                            while (buffer.remaining() >= 2 * channels && count < most) {
+                            val listener = ear ?: Ear(rate, seconds, melody).also { ear = it; begins = info.presentationTimeUs / 1000.0 }
+                            while (buffer.remaining() >= 2 * channels && !listener.full) {
                                 var value = 0.0
                                 repeat(channels) { value += buffer.short / 32768.0 }
-                                value /= channels
-                                low += (value - low) * step
-                                squared += value * value
-                                deep += low * low
-                                // The remainder is kept, or the beats would drift from their times.
-                                if (++samples >= ((count + 1L) * sampleRate / 200 - count.toLong() * sampleRate / 200)) {
-                                    energy[count] = sqrt(squared / samples).toFloat()
-                                    bass[count++] = sqrt(deep / samples).toFloat()
-                                    squared = 0.0
-                                    deep = 0.0
-                                    samples = 0
-                                }
+                                listener.hear(value / channels)
                             }
                         }
                         decoder.releaseOutputBuffer(output, false)
@@ -104,51 +109,59 @@ internal class TrackAnalyzer(private val context: Context) {
                     }
                 }
                 currentCoroutineContext().ensureActive()
-                if (count < 400) return@withContext null
-                // Twelve seconds at the very edge, in steps of twenty milliseconds.
-                val near = if (ending) (count - 2400).coerceAtLeast(0) else 0
-                val frames = (near until minOf(count, near + 2400) - 3 step 4).map { i -> sqrt((0..3).sumOf { energy[i + it].toDouble() * energy[i + it] } / 4) }
-                val first = begins / 1000.0
-                val rms = energy.take(count).average()
-                fun sounds(i: Int) = (i until minOf(i + 10, count)).sumOf { energy[it].toDouble() } / 10 > maxOf(.003, rms * .08)
-                val from = (0 until count step 10).firstOrNull(::sounds) ?: 0
-                val until = (0 until count step 10).lastOrNull(::sounds)?.plus(10) ?: count
-                val sound = EdgeSound(findTempo(energy.copyOf(count), bass.copyOf(count), 5.0, first), (first + from * 5).toLong(), (first + until * 5).toLong())
-                val edge = if (ending) frames.takeLast(40) else frames.take(40)
-                TrackEdge(frames.average(), edge.average(), beatPeriod(frames), sound).also { cache.put(key, it) }
+                return ear?.let { Heard(it, begins) }
             } finally {
                 decoder.release()
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
-            null
+            return null
         } finally {
             extractor.release()
         }
     }
+}
 
-    private fun beatPeriod(envelope: List<Double>): Int? {
-        val onset = envelope.zipWithNext { before, after -> (after - before).coerceAtLeast(0.0) }
-        if (onset.sum() < .06) return null
-        fun correlation(lag: Int): Double {
-            var cross = 0.0
-            var aa = 0.0
-            var bb = 0.0
-            for (i in lag until onset.size) {
-                val a = onset[i]
-                val b = onset[i - lag]
-                cross += a * b
-                aa += a * a
-                bb += b * b
-            }
-            return if (aa * bb > 1e-10) cross / sqrt(aa * bb) else 0.0
+/** Sums up one end of a track. @param begins where [ear] began to listen, in milliseconds of the track. */
+internal fun edgeOf(ear: Ear, begins: Double, ending: Boolean, model: MixModel? = null): TrackEdge? {
+    val count = ear.count
+    val energy = ear.bands[0]
+    if (count < 400) return null
+    // Twelve seconds at the very edge, in steps of twenty milliseconds.
+    val near = if (ending) (count - 2400).coerceAtLeast(0) else 0
+    val frames = (near until minOf(count, near + 2400) - 3 step 4).map { i -> sqrt((0..3).sumOf { energy[i + it].toDouble() * energy[i + it] } / 4) }
+    val rms = energy.take(count).average()
+    fun sounds(i: Int) = (i until minOf(i + 10, count)).sumOf { energy[it].toDouble() } / 10 > maxOf(.003, rms * .08)
+    val from = (0 until count step 10).firstOrNull(::sounds) ?: 0
+    val until = (0 until count step 10).lastOrNull(::sounds)?.plus(10) ?: count
+    val tempo = ear.tempo(begins)
+    val bars = tempo?.let { model?.phrases?.hear(ear, it, begins) }
+    val sound = EdgeSound(bars?.first ?: tempo, (begins + from * 5).toLong(), (begins + until * 5).toLong(), bars?.second)
+    val edge = if (ending) frames.takeLast(40) else frames.take(40)
+    return TrackEdge(frames.average(), edge.average(), beatPeriod(frames), sound)
+}
+
+private fun beatPeriod(envelope: List<Double>): Int? {
+    val onset = envelope.zipWithNext { before, after -> (after - before).coerceAtLeast(0.0) }
+    if (onset.sum() < .06) return null
+    fun correlation(lag: Int): Double {
+        var cross = 0.0
+        var aa = 0.0
+        var bb = 0.0
+        for (i in lag until onset.size) {
+            val a = onset[i]
+            val b = onset[i - lag]
+            cross += a * b
+            aa += a * a
+            bb += b * b
         }
-        val candidates = (16..45).map { it to correlation(it) }.sortedByDescending { it.second }
-        val (lag, score) = candidates.first()
-        val competitor = candidates.firstOrNull { kotlin.math.abs(it.first - lag) > 2 }?.second ?: 0.0
-        return (lag * 20).takeIf { score >= .32 && score - competitor >= .07 }
+        return if (aa * bb > 1e-10) cross / sqrt(aa * bb) else 0.0
     }
+    val candidates = (16..45).map { it to correlation(it) }.sortedByDescending { it.second }
+    val (lag, score) = candidates.first()
+    val competitor = candidates.firstOrNull { kotlin.math.abs(it.first - lag) > 2 }?.second ?: 0.0
+    return (lag * 20).takeIf { score >= .32 && score - competitor >= .07 }
 }
 
 internal fun planOverlap(duration: Long, ends: Pair<TrackEdge?, TrackEdge?>?): Long {

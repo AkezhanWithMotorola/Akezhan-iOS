@@ -27,6 +27,7 @@ internal val KazakhNotes = mapOf(
     "The cover flies there by itself" to "Мұқаба орнына өзі ұшып барады",
     "Windows flow out of buttons, snow falls on the dock" to "Терезелер батырмалардан ағып шығады, докқа қар жауады",
     "Reply to Lorraine" to "Lorraine-ге жауап беру", "Unlocked" to "Ашылды", "Pause" to "Кідірту",
+    "Choose the next track" to "Келесі тректі таңдау", "From the queue: the same key, the same BPM or higher" to "Кезектен: тональдігі бірдей, BPM бірдей немесе жоғары",
     "Mixes tracks beat to beat, like a DJ. Runs on the phone itself" to "Тректерді диджей сияқты ырғағымен қосады. Телефонның өзінде жұмыс істейді", "Search inside the dock" to "Іздеу доктың ішінде",
     "Show it again" to "Қайта көрсету", "Earned" to "Алынды",
     "Use LorMusic before version 1.8.0" to "LorMusic-ті 1.8.0 нұсқасына дейін қолдану",

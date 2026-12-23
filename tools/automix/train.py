@@ -1,13 +1,13 @@
 """Trains mixingbyakezhan, the AutoMix model of AkeHook.
 
-python train.py PAIRS.npz MINIDJ_DIR OUT.json [--extra FOLDER]
+python train.py PAIRS.npz MINIDJ_DIR KEY.json PHRASES.json OUT.json [--extra FOLDER]
 
 It starts from the weights of johaness14/AI_MiniDJ (MIT) and learns from real DJ sets (djmix/transitions):
   * fits:   would a DJ put these two tracks side by side? (real neighbours against random pairs)
   * length: how many beats does the overlap last? (8, 16, 32 or 64 and more)
-FOLDER may hold *.csv of your own: bpm_prev,bpm_next,len_prev,len_next,beats — one transition per line, lengths in seconds.
+KEY.json comes from key.py, PHRASES.json from phrases.py; they are put into OUT.json as they are, and what they are checked by goes to check.json beside this script. FOLDER may hold styles.json (how the faders move) and *.csv of your own: bpm_prev,bpm_next,len_prev,len_next,beats — one transition per line, lengths in seconds.
 """
-import argparse, copy, csv, glob, io, json, pickle, sys
+import argparse, copy, csv, glob, json, os, pickle
 import numpy as np
 import torch
 from torch import nn
@@ -100,7 +100,7 @@ def classes(beats):
 
 
 def main():
-    p = argparse.ArgumentParser(); p.add_argument("pairs"); p.add_argument("minidj"); p.add_argument("out"); p.add_argument("--extra"); o = p.parse_args()
+    p = argparse.ArgumentParser(); p.add_argument("pairs"); p.add_argument("minidj"); p.add_argument("key"); p.add_argument("phrases"); p.add_argument("out"); p.add_argument("--extra"); o = p.parse_args()
     d = np.load(o.pairs); x, target = d["x"][:, :4], classes(d["beats"])
     mixes = np.unique(d["mix"]); np.random.default_rng(7).shuffle(mixes)
     # Whole sets are kept aside: neighbours within a set know too much about each other.
@@ -114,7 +114,7 @@ def main():
         if own:
             own = np.array(own, np.float32)
             # Your own mixes count for more than a stranger's, but cannot drown the rest.
-            own = np.repeat(own, min(20, max(1, len(tx) // (10 * len(own)))), 0)
+            mine = own; own = np.repeat(own, min(200, max(1, len(tx) // (10 * len(own)))), 0)
             tx, tt = np.concatenate([tx, own[:, :4]]), np.concatenate([tt, classes(own[:, 4])]); print(len(own), "lines of your own")
 
     def pack(mask, seed):
@@ -150,6 +150,18 @@ def main():
             for net in group[:3]:
                 with torch.no_grad(): f, l = net(s[0])
                 results[(title, name)] = results.get((title, name), []) + [report(name, f.numpy(), l.softmax(1).numpy(), s)]
+    if o.extra and len(own):
+        # What the model says of transitions chosen by hand, with and without having learned from them.
+        def expect(net, rows):
+            with torch.no_grad(): return 2 ** (net(torch.tensor(inputs(rows[:, :4])))[1].softmax(1).numpy() @ np.log2(LENGTHS))
+        x0, t0 = x[part == 0], target[part == 0]
+        print("chosen by hand, beats:", mine[:, 4]); torch.manual_seed(0); print("  model without them:", expect(fit(Net(minidj), x0, t0, valid, 0, 12), mine).round(1))
+        print("  model with them:   ", expect(nets["from MiniDJ"][0], mine).round(1))
+        left = []
+        for i in range(len(mine)):
+            rest = np.repeat(np.delete(mine, i, 0), len(own) // len(mine), 0); torch.manual_seed(0)
+            net = fit(Net(minidj), np.concatenate([x0, rest[:, :4]]), np.concatenate([t0, classes(rest[:, 4])]), valid, 0, 12); left.append(expect(net, mine[i:i + 1])[0])
+        print("  each one hidden:   ", np.round(left, 1))
     # The choice is made on the validation sets, never on the test ones.
     def loss(net):
         with torch.no_grad(): f, l = net(valid[0]); return (F.binary_cross_entropy_with_logits(f, valid[1]) + .5 * F.cross_entropy(l, valid[2], ignore_index=-1)).item()
@@ -157,8 +169,10 @@ def main():
     net = min(nets["from MiniDJ"], key=loss)
     layers = [{"w": [[round(v, 5) for v in r] for r in m.weight.tolist()], "b": [round(v, 5) for v in m.bias.tolist()]} for m in (net.a, net.b, net.c, net.fits, net.length)]
     check = x[part == 2][:6]
+    key, phrases = json.load(open(o.key)), json.load(open(o.phrases))
+    json.dump({"key": key.pop("check"), "phrases": phrases.pop("check")}, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "check.json"), "w"), separators=(",", ":"))
     with torch.no_grad(): f, l = net(torch.tensor(inputs(check)))
-    json.dump({"name": "mixingbyakezhan", "version": 1, "lengths": LENGTHS, "layers": layers,
+    json.dump({"name": "mixingbyakezhan", "version": 3, "lengths": LENGTHS, "layers": layers, "key": key, "phrases": phrases["phrases"], "style": phrases["style"], "styles": json.load(open((o.extra or "chosen") + "/styles.json")),
                "check": [{"x": [round(float(v), 4) for v in c], "fits": float(a), "length": [float(v) for v in b]} for c, a, b in zip(check, f.sigmoid(), l.softmax(1))]}, open(o.out, "w"), separators=(",", ":"))
     for a, b in ((124, 125), (124, 90), (70, 140), (100, 108), (100, 104)):
         with torch.no_grad(): f, l = net(torch.tensor(inputs(np.array([[a, b, 210, 210]], np.float32))))

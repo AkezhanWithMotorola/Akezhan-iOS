@@ -268,6 +268,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (playing) creditPlayback()
         }
 
+        /** AutoMix moved a song: the queue on screen follows. */
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED || com.lormusic.app.service.ExternalPlaybackSession.active) return
+            queue.value = com.lormusic.app.service.inOrder(queue.value, List(exoPlayer.mediaItemCount) { exoPlayer.getMediaItemAt(it).mediaId }) { it.id }
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (com.lormusic.app.service.ExternalPlaybackSession.active) return
             val mediaId = mediaItem?.mediaId ?: return
@@ -1612,6 +1618,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val targetIdx = if (shuffle) 0 else startIndex.coerceIn(0, effectiveQueue.lastIndex)
 
         queue.value = effectiveQueue
+        com.lormusic.app.service.SharedPlayerHolder.chosen.clear()
         val targetSong = effectiveQueue[targetIdx]
         currentSong.value = targetSong
         durationMs.value = targetSong.durationMs
@@ -1653,6 +1660,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val insertIdx = (curIdx + 1).coerceAtMost(q.size)
         q.add(insertIdx, song)
         queue.value = q
+        com.lormusic.app.service.SharedPlayerHolder.chosen += song.id
         exoPlayer.addMediaItem(insertIdx, song.toMediaItem())
         statusMessage.value = when (effectiveAppLanguage) {
             AppLanguage.EN -> "«${song.title}» will play next"

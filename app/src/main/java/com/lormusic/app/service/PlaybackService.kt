@@ -93,6 +93,8 @@ object SharedPlayerHolder {
     @Volatile
     private var exoPlayer: ExoPlayer? = null
     internal val bass = BassCut()
+    /** Songs which the listener asked to play next: AutoMix leaves them where they are. */
+    internal val chosen: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     @OptIn(UnstableApi::class)
     fun getOrCreate(context: Context): ExoPlayer {
