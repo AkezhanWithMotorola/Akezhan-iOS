@@ -279,7 +279,7 @@ private fun together(duration: Long, nextDuration: Long, ends: Pair<TrackEdge?, 
     val cues = opens.ifEmpty { (0..8).map { ahead + it * nextBar }.filter { it == ahead || it - ahead < 24_000 } }.associateWith {
         news(next.phrases, it + swap, nextBar) + (if (swap > 0) .3 * news(next.phrases, it, nextBar) else 0.0) + 2 * next.loudAt(it + swap, nextBar * 4) - (it - ahead) / nextBar * .06 }
     val (start, cue) = starts.keys.flatMap { s -> cues.keys.map { s to it } }
-        .maxByOrNull { (s, c) -> starts.getValue(s) + cues.getValue(c) - 2.5 * duet(out, s, next, c, overlap, speed) } ?: return null
+        .maxByOrNull { (s, c) -> starts.getValue(s) + cues.getValue(c) - 5 * duet(out, s, next, c, overlap, speed) } ?: return null
     return MixPlan(round(start).toLong(), round(cue).toLong().coerceAtLeast(0), round(overlap).toLong(), speed.toFloat(), style, beat = a.period)
 }
 

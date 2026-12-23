@@ -30,15 +30,20 @@ internal class TrackAnalyzer(private val context: Context) : AutoCloseable {
 
     private val cache = android.util.LruCache<String, TrackEdge>(64)
 
-    /** Any track, from the network too. @param length of the track, in milliseconds. */
-    suspend fun measure(item: MediaItem, length: Long, ending: Boolean, model: MixModel?): TrackEdge? {
+    /**
+     * Any track, from the network too. @param length of the track, in milliseconds.
+     * @param early gets what can be told at once: the network takes some seconds more, and the end of the track may be near.
+     */
+    suspend fun measure(item: MediaItem, length: Long, ending: Boolean, model: MixModel?, early: (TrackEdge) -> Unit = {}): TrackEdge? {
         val uri = item.localConfiguration?.uri ?: return null
         val key = "${stamp(uri) ?: uri}:$ending"
         cache.get(key)?.let { return it }
         if (ending && length <= 0) return null
         val seconds = if (ending) ENDING else BEGINNING
         val heard = hear(context, item, seconds, if (ending) (length - seconds * 1000L).coerceAtLeast(0) else 0L)?.takeIf { it.whole } ?: return null
-        return withContext(Dispatchers.Default) { edgeOf(heard.ear, heard.begins, ending, model, ears) }?.also { cache.put(key, it) }
+        val quick = withContext(Dispatchers.Default) { edgeOf(heard.ear, heard.begins, ending, model) } ?: return null
+        early(quick)
+        return withContext(Dispatchers.Default) { ears?.let { edgeOf(heard.ear, heard.begins, ending, model, it) } ?: quick }.also { cache.put(key, it) }
     }
 
     /** Tempo and key of a whole song by forty seconds from its middle. Remembered for good: a song does not change. */
@@ -143,6 +148,8 @@ private const val ENDING = 110
 private const val BEGINNING = 60
 /** A step of [EdgeSound.loud], in milliseconds. */
 internal const val LOUD = 250
+/** How many steps of [Ear.bands] one value of [Sounds.voice] takes. */
+private const val VOICE_STEP = 32
 
 /** Sums up one end of a track. @param begins where [ear] began to listen, in milliseconds of the track. */
 internal fun edgeOf(ear: Ear, begins: Double, ending: Boolean, model: MixModel? = null, ears: SoundModel? = null): TrackEdge? {
@@ -171,16 +178,18 @@ internal fun edgeOf(ear: Ear, begins: Double, ending: Boolean, model: MixModel? 
     val start = if (ending) (part - 12_000).coerceAtLeast(0) else 0
     val piece = if (start == 0 && part >= count) ear else ear.part(start, part.coerceAtMost(count))
     val there = begins + start * 5
-    val sounds = ears?.let { e -> ear.wide?.let { sound -> runCatching { e.hear(sound) }.getOrNull() } }
+    // Only what is asked for below, from a whole step of the voice on.
+    val low = start / VOICE_STEP * VOICE_STEP; val high = if (ending) minOf(count, until + 200) else minOf(count, 59 * 200)
+    val sounds = ears?.let { e -> ear.wide?.let { sound -> runCatching { e.hear(sound.copyOfRange(low / 4 * 441, minOf(sound.size, high / 4 * 441))) }.getOrNull() } }
     // People may speed up in the middle of a song and still play evenly where the mix is.
-    val pulse = sounds?.let { s -> val a = start * 5.0; val b = part.coerceAtMost(count) * 5.0
+    val pulse = sounds?.let { s -> val a = (start - low) * 5.0; val b = (minOf(part, count, high) - low) * 5.0
         pulseOf(s, a, b) ?: if (ending) pulseOf(s, maxOf(a, b - 30_000), b) else pulseOf(s, a, minOf(b, a + 30_000)) }
-    val tempo = if (sounds == null) piece.tempo(there) else pulse?.let { Tempo(it.period, begins + it.bar, it.even * 9) }
+    val tempo = if (sounds == null) piece.tempo(there) else pulse?.let { Tempo(it.period, begins + low * 5 + it.bar, it.even * 9) }
     val bars = tempo?.let { if (pulse == null) model?.phrases?.hear(piece, it, there) else model?.phrases?.hear(piece, it, there, pulse.sure) }
     val key = piece.notes()?.let { model?.key?.tell(it) }
     val sound = EdgeSound(bars?.first ?: tempo, (begins + from * 5).toLong(), (begins + until * 5).toLong(), bars?.second, (begins + strong * 5).toLong(),
         loud, begins, level, first?.let { (begins + it * 5).toLong() }, key?.first, key?.second ?: 0.0,
-        sounds?.voice, sounds?.let { s -> peaksOf(s.down).map { it + begins }.toDoubleArray() })
+        sounds?.let { FloatArray(low / VOICE_STEP) + it.voice }, sounds?.let { s -> peaksOf(s.down).map { it + begins + low * 5 }.toDoubleArray() })
     val edge = if (ending) frames.takeLast(40) else frames.take(40)
     return TrackEdge(frames.average(), edge.average(), beatPeriod(frames), sound)
 }

@@ -154,17 +154,18 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
             listenAt = now + 15_000
             val current = primary.currentMediaItem!!; val then = primary.getMediaItemAt(next)
             analysis = analysisScope.launch {
-                val ending = async { analyzer.measure(current, duration, true, model) }
+                // What can be told at once is enough for a mix; the network then finds the beats for certain, if there is time for it.
+                var quickEnd: TrackEdge? = null; var quickBegin: TrackEdge? = null
+                fun quick() { if (edges == null && quickEnd != null && quickBegin != null) take(quickEnd to quickBegin) }
+                val ending = async { analyzer.measure(current, duration, true, model) { quickEnd = it; quick() } }
                 // One after the other while there is time, so that the phone has less to do at once
-                while (ending.isActive && primary.duration - primary.currentPosition > LISTEN) delay(200)
-                val both = coroutineScope { val beginning = async { analyzer.measure(then, 0, false, model) }; ending.await() to beginning.await() }
-                val keys = listOfNotNull(both.first?.sound, both.second?.sound).filter { it.key != null && it.sure >= .5 }
-                // Too late for a new plan: the next track is already coming in.
-                if (!autoMixActive && !running) { clash = keys.size == 2 && !keys[0].key!!.near(keys[1].key!!); edges = both; plan = null }
+                while (ending.isActive && quickEnd == null && primary.duration - primary.currentPosition > LISTEN) delay(200)
+                val both = coroutineScope { val beginning = async { analyzer.measure(then, 0, false, model) { quickBegin = it; quick() } }; ending.await() to beginning.await() }
+                take(both)
             }
         }
-        // While the tracks are still being listened to there is nothing to go by, unless the end is near.
-        if (analysis?.isActive == true && remaining > 9_000) return
+        // While the tracks are still being listened to there is nothing to go by, or only a guess, unless the end is near.
+        if (analysis?.isActive == true && remaining > if (edges == null) 9_000 else 30_000) return
         val position = primary.currentPosition + outgoing.shift
         if (!autoMixActive) {
             val nextDuration = primary.currentTimeline.getWindow(next, androidx.media3.common.Timeline.Window()).durationMs
@@ -236,6 +237,13 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
             tries = 0
             sendPrimary(secondary)
         }
+    }
+
+    private fun take(both: Pair<TrackEdge?, TrackEdge?>) {
+        // Too late for a new plan: the next track is already coming in, or is about to.
+        if (autoMixActive || running || edges != null && plan?.let { it.style != null && it.start - lead - primary.currentPosition < 3000 } == true) return
+        val keys = listOfNotNull(both.first?.sound, both.second?.sound).filter { it.key != null && it.sure >= .5 }
+        clash = keys.size == 2 && !keys[0].key!!.near(keys[1].key!!); edges = both; plan = null
     }
 
     /** How much louder the next track has to be to be as loud as the ending one. */

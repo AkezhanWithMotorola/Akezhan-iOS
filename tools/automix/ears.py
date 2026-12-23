@@ -10,7 +10,7 @@ MUSIC holds NAME.mp3, META.json lists {"name", "artist", "genres"} of the songs 
          the file of second-state has no ears, they come from mradermacher (mmproj)
   small0 Beat This! small (CPJKU, MIT; ONNX by jenila-ai) goes into the result as it is
 """
-import argparse, base64, glob, json, os, re, subprocess, sys, time, urllib.request
+import argparse, base64, glob, json, os, re, subprocess, sys, time, urllib.request, zlib
 import numpy as np
 
 HOP, WIDE = 441, 22050
@@ -109,11 +109,17 @@ def train(music, answers, metas, small, out, epochs=int(os.environ.get("EPOCHS",
     torch.set_num_threads(int(os.environ.get("T", "4"))); torch.manual_seed(0); rng = np.random.default_rng(0)
     songs = [r for f in metas for r in json.load(open(f))]; songs = [r for r in songs if any(os.path.exists(f"{answers}/{k}/{r['name']}.npz") for k in ("mert", "voice"))]
     os.makedirs(answers + "/inside", exist_ok=True); from concurrent.futures import ThreadPoolExecutor; hear = inside(small)
-    def layers(r):
-        f = f"{answers}/inside/{r['name']}.npy"
-        if not os.path.exists(f): x = spectrogram(load(f"{music}/{r['name']}.mp3", WIDE)[0])[:1500]; np.save(f, hear(np.pad(x, ((0, 1500 - len(x)), (0, 0)))))
+    def layers(r, dull=False):
+        f = f"{answers}/inside/{r['name']}{'.dull' * dull}.npy"
+        if not os.path.exists(f):
+            x = spectrogram(load(f"{music}/{r['name']}.mp3", WIDE)[0])[:1500]
+            # Streams and phones differ: a copy without its highest notes, quieter or louder.
+            if dull: g = np.random.default_rng(zlib.crc32(r["name"].encode())); x = np.log1p(np.expm1(x) * g.uniform(.3, 1.6)); x[:, int(g.integers(108, 126)):] = 0
+            np.save(f, hear(np.pad(x, ((0, 1500 - len(x)), (0, 0)))))
         return np.load(f)
-    with ThreadPoolExecutor(4) as e: X = torch.tensor(np.stack(list(e.map(layers, songs))))
+    with ThreadPoolExecutor(4) as e:
+        X = torch.tensor(np.stack(list(e.map(layers, songs)))); heard = [i for i, r in enumerate(songs) if os.path.exists(f"{answers}/voice/{r['name']}.npz")]
+        D = dict(zip(heard, map(torch.tensor, e.map(lambda i: layers(songs[i], True), heard))))
     n = len(songs); get = lambda k, r: (lambda f: np.load(f) if os.path.exists(f) else None)(f"{answers}/{k}/{r['name']}.npz")
     # A fifth of the artists is never seen in the lesson.
     artists = sorted({r["artist"] for r in songs}); rng.shuffle(artists); held = set(artists[::5]); test = np.array([r["artist"] in held for r in songs])
@@ -154,13 +160,15 @@ def train(music, answers, metas, small, out, epochs=int(os.environ.get("EPOCHS",
     for epoch in range(epochs):
         m.train()
         for i in torch.tensor(rng.permutation(sing)).split(16):
-            # Louder or duller: phones and streams differ.
-            x = X[i].float(); x = x + m.spread * .15 * torch.randn(len(i), 1, WIDTH); v = m(x)[0]; l = (F.binary_cross_entropy_with_logits(v, V[i] * .96 + .02, reduction="none") * W[i]).sum() / W[i].sum(); o.zero_grad(); l.backward(); o.step(); plan.step()
+            x = torch.stack([D[j] if rng.random() < .5 else X[j] for j in i.tolist()]).float(); x = x + m.spread * .15 * torch.randn(len(i), 1, WIDTH); v = m(x)[0]; l = (F.binary_cross_entropy_with_logits(v, V[i] * .96 + .02, reduction="none") * W[i]).sum() / W[i].sum(); o.zero_grad(); l.backward(); o.step(); plan.step()
     from scipy.stats import spearmanr
     m.eval()
     with torch.no_grad(): v, s, q = m(X[I].float())
-    w = W[I] > 0; h = has[I]; s = F.normalize(s, dim=1).numpy(); a = np.array([songs[i]["artist"] for i in I]); u = np.triu_indices(len(a), 1); c = (s @ s.T)[u]; t = (P[I] @ P[I].T).numpy()[u]; both = (h[:, None] & h[None])[u]; same = (a[:, None] == a[None])[u]
+    w = W[I] > 0; known = [k for k, i in enumerate(I) if int(i) in D]
+    with torch.no_grad(): dull = m(torch.stack([D[int(I[k])] for k in known]).float())[0]
+    h = has[I]; s = F.normalize(s, dim=1).numpy(); a = np.array([songs[i]["artist"] for i in I]); u = np.triu_indices(len(a), 1); c = (s @ s.T)[u]; t = (P[I] @ P[I].T).numpy()[u]; both = (h[:, None] & h[None])[u]; same = (a[:, None] == a[None])[u]
     print("songs of artists it never heard:", len(I)); print("  voice: area under the curve %.3f, right %.3f" % (roc(v[w].numpy(), V[I][w].numpy()), ((v[w] > 0) == (V[I][w] > .5)).float().mean()))
+    y = V[I][known]; z = W[I][known] > 0; print("  voice in the dull copies: %.3f, right %.3f; said %.2f of the time, true %.2f" % (roc(dull[z].numpy(), y[z].numpy()), ((dull[z] > 0) == (y[z] > .5)).float().mean(), torch.sigmoid(dull[z]).mean(), y[z].mean()))
     print("  style: rank correlation with MERT %.3f; a song of the same artist sounds nearer %.3f, for MERT itself %.3f" % (spearmanr(c[both], t[both])[0], roc(c, same), roc(t[both], same[both])))
     if asked.any(): real = np.array([asked[i] and has[i] for i in I]); y = np.array([Q[i]["mood"] for i in I[real]]); print("  mood: correlation with Qwen2-Audio itself", {k: round(float(np.corrcoef(q[torch.tensor(real)][:, j], y[:, j])[0, 1]), 2) for j, k in enumerate(ASKED)}, "of", int(real.sum()))
     export(m, small, out)
