@@ -22,6 +22,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -45,6 +46,10 @@ class PlayerWindowState(open: Boolean) {
     internal var bar by mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy())
     internal var small by mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy())
     internal var large by mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy())
+    /** The cover is away: the lyrics opened out of it. */
+    internal var coverLent by mutableStateOf(false)
+    /** Where the cover is now, in root pixels. */
+    internal fun coverBounds(): Rect? = large?.takeIf { it.isAttached }?.let { it.findRootCoordinates().localBoundingBoxOf(it, clipBounds = false) }
     val settled by derivedStateOf { present && progress.value >= 1f && !progress.isRunning }
 }
 
@@ -72,7 +77,7 @@ fun Modifier.miniPlayerCover(): Modifier {
 fun Modifier.playerCover(): Modifier {
     val state = LocalPlayerWindow.current ?: return this
     return onGloballyPositioned { state.large = it }
-        .graphicsLayer { alpha = if (state.settled || state.large?.isAttached != true) 1f else 0f }
+        .graphicsLayer { alpha = if (state.coverLent) 0f else if (state.settled || state.large?.isAttached != true) 1f else 0f }
 }
 
 private fun LayoutCoordinates?.within(host: LayoutCoordinates?): Rect? =

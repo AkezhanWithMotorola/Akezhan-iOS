@@ -5,7 +5,6 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,6 +79,8 @@ private class SlabShape(private val box: Box4, private val corner: Float) : Shap
  * back gesture drags the same transition, so letting go continues from where the finger left it.
  *
  * @param cover what the element looked like; it dissolves into the glass.
+ * @param shrink the page itself shrinks to the width of the slab, like an app returning to its icon. Such a window
+ * has no glass: its slab is the page.
  */
 @Composable
 fun LiquidWindow(
@@ -88,6 +89,7 @@ fun LiquidWindow(
     origin: Rect?,
     onBack: () -> Unit,
     originCorner: Dp = 22.dp,
+    shrink: Boolean = false,
     cover: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -112,7 +114,7 @@ fun LiquidWindow(
     }
     fun corner(density: Density) = with(density) { lerp(originCorner.toPx(), 40.dp.toPx(), smooth(0f, .4f, progress.value)) }
 
-    val glass = LocalLiquidGlassEnabled.current && !LocalPureMaterialYou.current && isLiquidGlassSupported()
+    val glass = !shrink && LocalLiquidGlassEnabled.current && !LocalPureMaterialYou.current && isLiquidGlassSupported()
     val background = MaterialTheme.colorScheme.background
     Box(
         Modifier
@@ -145,7 +147,8 @@ fun LiquidWindow(
                     }
                     .then(if (glass) Modifier.sceneLiquidGlass(
                         headerGlassStyle(true, dock = true).copy(blur = 18.dp, lensHeight = 30.dp, lensAmount = 80.dp), shape)
-                        else Modifier.clip(shape).background(background))
+                        // The element may be see-through, so a slab without glass appears under it little by little.
+                        else Modifier.clip(shape).drawBehind { drawRect(background, alpha = if (shrink) smooth(0f, .2f, progress.value) else 1f) })
                     .drawWithContent {
                         drawContent()
                         val shine = sin(PI.toFloat() * progress.value.coerceIn(0f, 1f))
@@ -170,13 +173,22 @@ fun LiquidWindow(
                     shape = SlabShape(box(size, this), corner(this))
                     clip = true
                 }
-                .dissolve { if (state.settled) 1f else smooth(.3f, .74f, progress.value) }
+                .dissolve { if (state.settled) 1f else if (shrink) smooth(.1f, .45f, progress.value) else smooth(.3f, .74f, progress.value) }
         ) {
             Box(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         if (state.settled) return@graphicsLayer
+                        if (shrink) {
+                            val at = box(size, this)
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            translationX = at.left
+                            translationY = at.top
+                            scaleX = at.width / size.width.coerceAtLeast(1f)
+                            scaleY = scaleX
+                            return@graphicsLayer
+                        }
                         val center = origin?.translate(-place)?.center
                         transformOrigin = if (center == null || size.minDimension <= 0f) TransformOrigin.Center
                             else TransformOrigin(center.x / size.width, center.y / size.height)
@@ -206,4 +218,10 @@ internal fun GestureBack(enabled: Boolean, onProgress: suspend (Float) -> Unit, 
         }
         commit()
     }
+}
+
+/** A page under a [LiquidWindow]: it keeps its state but is neither drawn nor touched while the window covers it. */
+fun Modifier.beneath(window: LiquidWindowState): Modifier = layout { measurable, constraints ->
+    val page = measurable.measure(constraints)
+    layout(page.width, page.height) { if (!window.settled) page.place(0, 0) }
 }

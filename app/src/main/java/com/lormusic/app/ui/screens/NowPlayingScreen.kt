@@ -8,7 +8,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
-import com.lormusic.app.ui.components.PreviewBackHandler as BackHandler
 import androidx.collection.LruCache
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -39,6 +38,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.toSize
+import com.lormusic.app.ui.components.beneath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -130,7 +133,24 @@ fun NowPlayingScreen(
     var showLyrics by remember { mutableStateOf(false) }
 
     // Without lyrics the gesture belongs to the window: it folds the player into the mini one.
-    BackHandler(showLyrics) { showLyrics = false }
+    val lyricsWindow = com.lormusic.app.ui.components.rememberLiquidWindowState(false)
+    val playerWindow = com.lormusic.app.ui.components.LocalPlayerWindow.current
+    var lyricsBanner by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var lyricsOrigin by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var lyricsFromCover by remember { mutableStateOf(false) }
+    fun openLyrics(fromCover: Boolean) {
+        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        // While it still closes the window returns along the way it came.
+        if (!lyricsWindow.visible) {
+            lyricsOrigin = if (fromCover) playerWindow?.coverBounds() else lyricsBanner
+            lyricsFromCover = fromCover
+        }
+        showLyrics = true
+    }
+    if (playerWindow != null) {
+        LaunchedEffect(lyricsWindow.visible, lyricsFromCover) { playerWindow.coverLent = lyricsWindow.visible && lyricsFromCover }
+        DisposableEffect(playerWindow) { onDispose { playerWindow.coverLent = false } }
+    }
     val covers = rememberCoverCarouselState(song)
 
     var isDraggingSlider by remember { mutableStateOf(false) }
@@ -178,9 +198,7 @@ fun NowPlayingScreen(
     val playButtonContentColor = if (useDynamicPlayerColors) getContrastingContentColor(targetAccentColor) else MaterialTheme.colorScheme.onPrimary
 
     val playerChromeHaze = remember { HazeState() }
-    val playerChromeBackdrop = androidx.compose.runtime.key(showLyrics) {
-        com.kyant.backdrop.backdrops.rememberLayerBackdrop()
-    }
+    val playerChromeBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
     val playerGlassSource = remember(playerChromeBackdrop) {
         com.lormusic.app.ui.components.NtBackdropAdapter(playerChromeBackdrop)
     }
@@ -200,64 +218,14 @@ fun NowPlayingScreen(
             )
     ) {
 
+        Box(Modifier.fillMaxSize().beneath(lyricsWindow)) {
         Box(
             Modifier.matchParentSize()
                 .then(if (useLiquidGlass && isLiquidGlassSupported()) {
                     Modifier.playerLayerBackdrop(playerChromeBackdrop)
                 } else Modifier.hazeSource(playerChromeHaze))
-                .background(MaterialTheme.colorScheme.background)
-        ) {
-            if (blurredCover && android.os.Build.VERSION.SDK_INT >= 31) {
-                FadingArtwork(song, Modifier.matchParentSize().blur(70.dp))
-                Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.background.copy(alpha = .48f)))
-            }
+        ) { PlayerBackground(song, blurredCover, Modifier.matchParentSize()) }
 
-        }
-
-        AnimatedContent(
-            targetState = showLyrics,
-            transitionSpec = {
-                (fadeIn(tween(260)) + scaleIn(initialScale = 0.96f, animationSpec = tween(260)))
-                    .togetherWith(fadeOut(tween(200)) + scaleOut(targetScale = 0.96f, animationSpec = tween(200)))
-            },
-            modifier = Modifier.fillMaxSize(),
-            label = "nowPlayingModeTransition"
-        ) { isFullScreenLyrics ->
-            if (isFullScreenLyrics) {
-                FullScreenLyricsLayout(
-                    song = song,
-                    isPlaying = isPlaying,
-                    positionMs = positionMs,
-                    durationMs = effectiveDuration,
-                    sourceLyrics = lyrics,
-                    isLoading = isLoadingLyrics,
-                    accentColor = accentColor,
-                    enableBlur = enableBlur,
-                    useLiquidGlass = useLiquidGlass,
-                    onTogglePlay = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        onTogglePlay()
-                    },
-                    onPrevious = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        onPrevious()
-                    },
-                    onNext = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        onNext()
-                    },
-                    onSeekToLine = { timestampMs ->
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        onSeek(timestampMs)
-                    },
-                    onRefresh = onRefreshLyrics,
-                    onTranslate = onTranslateLyrics,
-                    onBackToCover = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        showLyrics = false
-                    }
-                )
-            } else {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -400,10 +368,7 @@ fun NowPlayingScreen(
                         scale = { coverScale },
                         onNext = onNext,
                         onPrevious = onSwipePrevious,
-                        onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                            showLyrics = true
-                        },
+                        onClick = { openLyrics(fromCover = true) },
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     )
 
@@ -715,12 +680,64 @@ fun NowPlayingScreen(
                         isLoadingLyrics = isLoadingLyrics,
                         isPlaying = isPlaying,
                         accentColor = effectiveAccentColor,
-                        onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                            showLyrics = true
-                        }
+                        onClick = { openLyrics(fromCover = false) },
+                        modifier = Modifier
+                            .onGloballyPositioned { lyricsBanner = androidx.compose.ui.geometry.Rect(it.positionInRoot(), it.size.toSize()) }
+                            .graphicsLayer { alpha = if (lyricsWindow.visible && !lyricsFromCover) 0f else 1f }
                     )
                 }
+        }
+
+        // The lyrics grow out of what was tapped, the line at the bottom or the cover, and fold back into it.
+        com.lormusic.app.ui.components.LiquidWindow(
+            state = lyricsWindow,
+            open = showLyrics,
+            origin = lyricsOrigin,
+            onBack = { showLyrics = false },
+            originCorner = if (lyricsFromCover) 30.dp else 22.dp,
+            shrink = true,
+            cover = {
+                if (lyricsFromCover) SongArtwork(song.coverColorSeed, Modifier.fillMaxSize(), song.albumArtUri, song.uri, cornerRadius = 0.dp, large = true)
+                else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .48f)), contentAlignment = Alignment.Center) {
+                    LiveBottomLyricBanner(activeLyricLine, isLoadingLyrics, isPlaying, effectiveAccentColor, onClick = {}, color = Color.Transparent)
+                }
+            },
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                PlayerBackground(song, blurredCover, Modifier.matchParentSize())
+                FullScreenLyricsLayout(
+                    song = song,
+                    isPlaying = isPlaying,
+                    positionMs = positionMs,
+                    durationMs = effectiveDuration,
+                    sourceLyrics = lyrics,
+                    isLoading = isLoadingLyrics,
+                    accentColor = accentColor,
+                    enableBlur = enableBlur,
+                    useLiquidGlass = useLiquidGlass,
+                    onTogglePlay = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        onTogglePlay()
+                    },
+                    onPrevious = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        onPrevious()
+                    },
+                    onNext = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        onNext()
+                    },
+                    onSeekToLine = { timestampMs ->
+                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        onSeek(timestampMs)
+                    },
+                    onRefresh = onRefreshLyrics,
+                    onTranslate = onTranslateLyrics,
+                    onBackToCover = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        showLyrics = false
+                    }
+                )
             }
         }
     }
@@ -1038,18 +1055,28 @@ private fun AddToPlaylistOrFavoritesSheet(
 }
 
 @Composable
+private fun PlayerBackground(song: Song, blurredCover: Boolean, modifier: Modifier) = Box(modifier.background(MaterialTheme.colorScheme.background)) {
+    if (blurredCover && android.os.Build.VERSION.SDK_INT >= 31) {
+        FadingArtwork(song, Modifier.matchParentSize().blur(70.dp))
+        Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.background.copy(alpha = .48f)))
+    }
+}
+
+@Composable
 private fun LiveBottomLyricBanner(
     activeLine: LyricLine?,
     isLoadingLyrics: Boolean,
     isPlaying: Boolean,
     accentColor: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
 ) {
     val strings = LocalStrings.current
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
-        modifier = Modifier
+        color = color,
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(22.dp))
