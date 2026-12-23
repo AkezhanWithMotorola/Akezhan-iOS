@@ -1,7 +1,8 @@
 package com.lormusic.app.ui.components
 
 import android.os.SystemClock
-import android.view.HapticFeedbackConstants
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -145,7 +146,7 @@ fun CoverCarousel(
                         val target = if (step > 0) around.second else if (step < 0) around.first else null
                         scope.launch {
                             if (target != null) {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                view.haptic(Haptic.SNAP)
                                 state.direction = step
                                 state.swipedAt = SystemClock.uptimeMillis()
                                 state.leaving = state.centre
@@ -179,6 +180,7 @@ fun CoverCarousel(
                                 alpha = if (abs(at) >= 1f) 0f else 1f
                             }
                             .then(if (place == 0) Modifier.playerCover() else Modifier)
+                            .parallax(9.dp, lean = 5f)
                             .clip(RoundedCornerShape(30.dp))
                             .then(if (place == 0) Modifier.clickable(onClick = onClick) else Modifier)
                     ) {

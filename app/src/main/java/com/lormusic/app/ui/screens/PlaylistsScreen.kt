@@ -9,7 +9,8 @@ import com.lormusic.app.ui.components.LocalBottomControlsHeight
 
 import com.lormusic.app.ui.components.FullWindowDialog
 
-import android.view.HapticFeedbackConstants
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
@@ -285,7 +286,7 @@ fun PlaylistsScreen(
                                             .size(30.dp)
                                             .clip(CircleShape)
                                             .clickable {
-                                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                                view.haptic(Haptic.TAP)
                                                 showUnifiedInfoDialog = true
                                             }
                                             .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)),
@@ -710,7 +711,7 @@ private fun PlaylistDetailContent(
                         }
                     },
                     onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        view.haptic(Haptic.TAP)
                         onPlaySongAt(idx)
                     },
                     badge = if (!isUnifiedPlaylist) null else {
@@ -719,7 +720,7 @@ private fun PlaylistDetailContent(
                                 song = song,
                                 bubbleModifier = { contentBubbleModifier(it) },
                                 onClick = {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    view.haptic(Haptic.TAP)
                                     selectedSourceInfoSong = song
                                 }
                             )
@@ -1021,7 +1022,7 @@ private fun PlaylistDetailContent(
                                                 }
                                             )
                                             .clickable {
-                                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                                view.haptic(Haptic.TAP)
                                                 if (isSelected) selectedIds.remove(song.id)
                                                 else selectedIds.add(song.id)
                                             }
@@ -1291,7 +1292,7 @@ private fun PlaylistDetailContent(
                                             .clip(CircleShape)
                                             .then(dialogBubbleModifier(CircleShape))
                                             .clickable {
-                                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                                view.haptic(Haptic.TAP)
                                                 showAddTracksDialog = false
                                             },
                                         contentAlignment = Alignment.Center
@@ -1340,7 +1341,7 @@ private fun PlaylistDetailContent(
                                                 .clip(RoundedCornerShape(22.dp))
                                                 .then(dialogBubbleModifier(RoundedCornerShape(22.dp)))
                                                 .clickable {
-                                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                                    view.haptic(Haptic.TAP)
                                                     val filteredIds = filteredSongs.map { it.id }
                                                     if (allFilteredSelected) {
                                                         selectedIds.removeAll(filteredIds)
@@ -1492,7 +1493,7 @@ private fun PlaylistDetailContent(
                                         }
                                     )
                                     .clickable(enabled = canAdd) {
-                                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                        view.haptic(Haptic.TAP)
                                         val selectedSongs = availableSongs.filter { selectedIds.contains(it.id) }
                                         onAddSongs(selectedSongs)
                                         showAddTracksDialog = false

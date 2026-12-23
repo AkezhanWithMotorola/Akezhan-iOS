@@ -19,6 +19,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -30,6 +33,12 @@ fun PhysicsSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?,
     thumbContent: (@Composable () -> Unit)? = null,
     colors: SwitchColors = SwitchDefaults.colors()) {
     val modernBackdrop=rememberControlBackdrop()
+    val view = LocalView.current
+    // Every way of flipping the switch is felt, and only when it really flips.
+    val onCheckedChange: ((Boolean) -> Unit)? = onCheckedChange?.let { change -> { on ->
+        if (on != checked) view.haptic(if (on) Haptic.ON else Haptic.OFF)
+        change(on)
+    } }
     if(LocalLiquidGlassEnabled.current && isLiquidGlassSupported() && enabled && onCheckedChange!=null && modernBackdrop!=null) {
         val current by rememberUpdatedState(checked)
         val change by rememberUpdatedState(onCheckedChange)

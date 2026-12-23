@@ -3,6 +3,9 @@ package com.lormusic.app.ui.screens
 import com.lormusic.app.ui.components.meltAnchor
 import com.lormusic.app.ui.components.SmoothOutlinedTextField
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.lormusic.app.ui.components.parallax
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.lormusic.app.ui.components.LocalDialogBottomInset
@@ -1049,6 +1052,7 @@ internal fun ProfileScreen(
 
                 @Composable
                 fun SystemContent() {
+                    var updateRow by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null, neverEqualPolicy()) }
                     var confirmGithub by rememberSaveable { mutableStateOf(false) }
                     val repository = com.lormusic.app.ui.components.LOR_MUSIC_REPOSITORY
                     val scheme = MaterialTheme.colorScheme
@@ -1103,7 +1107,7 @@ internal fun ProfileScreen(
                             Modifier.fillMaxWidth().padding(vertical = 32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            AppIconVectorPreview(selectedAppIcon, size = 112.dp, cornerRadius = 27.dp, modifier = Modifier.meltAnchor(melt(SettingsCategory.SYSTEM)).clickable {
+                            AppIconVectorPreview(selectedAppIcon, size = 112.dp, cornerRadius = 27.dp, modifier = Modifier.parallax(8.dp, lean = 12f).meltAnchor(melt(SettingsCategory.SYSTEM)).clickable {
                                 logoTaps++
                                 if (logoTaps == 10) awards.award(32)
                                 if (logoTaps == 12) { developerMenu = true; awards.award(39); logoTaps = 0 }
@@ -1118,8 +1122,11 @@ internal fun ProfileScreen(
                                 }
                             })
                         }
-                        Surface(modifier = cardChrome(), shape = systemShape, color = if (glassCards || enableBlur && !pureMaterialYou) Color.Transparent else card) {
-                            Entry(strings.checkForUpdatesTitle, Icons.Filled.Sync, action = onCheckForUpdates)
+                        Surface(modifier = cardChrome().onGloballyPositioned { updateRow = it }, shape = systemShape, color = if (glassCards || enableBlur && !pureMaterialYou) Color.Transparent else card) {
+                            Entry(com.lormusic.app.beta190Text("Обновление ПО", "Software Update", "Оновлення ПЗ", "Softwareupdate", "Uaktualnienia"), Icons.Filled.Sync) {
+                                com.lormusic.app.ui.components.SoftwareUpdateOrigin.row = updateRow?.takeIf { it.isAttached }?.boundsInRoot()
+                                onCheckForUpdates()
+                            }
                         }
                         Surface(modifier = cardChrome(), shape = systemShape, color = if (glassCards || enableBlur && !pureMaterialYou) Color.Transparent else card) {
                             Column {

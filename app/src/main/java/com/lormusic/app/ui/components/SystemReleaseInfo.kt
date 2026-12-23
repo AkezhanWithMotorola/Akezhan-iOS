@@ -110,6 +110,7 @@ internal fun SystemDocumentScreen(document: SystemDocument, icon: AppIconOption,
                                     imageVector = Icons.Filled.ContentCopy,
                                     contentDescription = when (language) {
                                         "ru" -> "Скопировать"
+                                        "kk" -> "Көшіру"
                                         "uk" -> "Скопіювати"
                                         "de" -> "Kopieren"
                                         "pl" -> "Kopiuj"
@@ -208,6 +209,11 @@ internal fun systemLabels(strings: com.lormusic.app.model.AppStrings): SystemLab
         "Otworzyć GitHub?", "Anuluj", "Otwórz", "Nie udało się otworzyć GitHuba", "Kod źródłowy aplikacji", "Licencja",
         "Historia zmian", "Co nowego w tej wersji", "Wczytywanie…", "Wersja %s nie jest dostępna w serwisie GitHub.",
         "To wydanie w serwisie GitHub nie ma opisu.", "Nie udało się pobrać historii zmian z GitHuba.", "Nie udało się otworzyć licencji.", "Zamknij", "Kompilacja"
+    )
+    com.lormusic.app.model.StringsKk -> SystemLabels(
+        "GitHub-қа өтеміз бе?", "Бас тарту", "Өту", "GitHub ашылмады", "Қолданбаның бастапқы коды", "Лицензия",
+        "Өзгерістер тарихы", "Бұл нұсқадағы жаңалықтар", "Жүктелуде…", "%s нұсқасы GitHub-та жоқ.",
+        "GitHub-тағы бұл шығарылымның сипаттамасы жоқ.", "Өзгерістер тарихын GitHub-тан жүктеу мүмкін болмады.", "Лицензия мәтіні ашылмады.", "Жабу", "Құрастырма"
     )
     else -> SystemLabels(
         "Перейти на GitHub?", "Отмена", "Перейти", "Не удалось открыть GitHub", "Исходный код приложения", "Лицензия",

@@ -8,7 +8,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -16,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import com.lormusic.app.AppNotices
+import com.lormusic.app.KeyClicks
 import com.lormusic.app.NoticeSwitches
 import com.lormusic.app.beta190Text
 import com.lormusic.app.ui.theme.EmojiFont
@@ -35,6 +39,20 @@ internal fun NoticeSettings(divider: @Composable () -> Unit) {
     divider()
     Toggle(Icons.Filled.GraphicEq, beta190Text("Звуки Lorraine", "Lorraine sounds", "Звуки Lorraine", "Lorraine-Klänge", "Dźwięki Lorraine"),
         null, switches.sounds, switches::sounds)
+    divider()
+    Toggle(Icons.Filled.Keyboard, beta190Text("Звуки клавиатуры", "Keyboard sounds", "Звуки клавіатури", "Tastaturtöne", "Dźwięki klawiatury"),
+        beta190Text("Щелчки при вводе в LorMusic. Выключи звук самой клавиатуры, иначе будут слышны оба", "Clicks while you type in LorMusic. Turn off the sound of your keyboard, or you will hear both", "Клацання під час введення в LorMusic. Вимкни звук самої клавіатури, інакше буде чути обидва", "Klicks beim Tippen in LorMusic. Schalte den Ton deiner Tastatur aus, sonst hörst du beide", "Kliknięcia podczas pisania w LorMusic. Wyłącz dźwięk klawiatury, inaczej usłyszysz oba"),
+        switches.keys) { switches.keys(it); if (it) KeyClicks.prepare(context) }
+    divider()
+    Toggle(Icons.Filled.Vibration, beta190Text("Тактильный отклик", "Haptics", "Тактильний відгук", "Haptik", "Haptyka"),
+        beta190Text("Кнопки, тумблеры и ползунки отвечают на касание", "Buttons, switches and sliders answer the touch", "Кнопки, перемикачі та повзунки відповідають на дотик", "Tasten, Schalter und Regler antworten auf Berührung", "Przyciski, przełączniki i suwaki odpowiadają na dotyk"),
+        switches.haptics, switches::haptics)
+    if (remember { hasTilt(context) }) {
+        divider()
+        Toggle(Icons.Filled.ScreenRotation, beta190Text("Параллакс", "Parallax", "Паралакс", "Parallaxe", "Paralaksa"),
+            beta190Text("Обложки сдвигаются при наклоне телефона", "Covers move when you tilt the phone", "Обкладинки зсуваються при нахилі телефону", "Cover bewegen sich beim Neigen des Telefons", "Okładki przesuwają się przy przechylaniu telefonu"),
+            switches.parallax, switches::parallax)
+    }
     if (EmojiFont.supported) {
         divider()
         EmojiRow()
@@ -71,7 +89,7 @@ private fun EmojiRow() {
             else beta190Text("Системный · выбери файл .ttf", "System · choose a .ttf file", "Системний · вибери файл .ttf", "System · .ttf-Datei wählen", "Systemowa · wybierz plik .ttf")) },
         leadingContent = { Icon(Icons.Filled.EmojiEmotions, null) },
         trailingContent = {
-            if (busy) CircularProgressIndicator()
+            if (busy) IosSpinner()
             else if (custom) TextButton({ EmojiFont.reset() }) { Text(beta190Text("Сбросить", "Reset", "Скинути", "Zurücksetzen", "Resetuj")) }
         },
         modifier = Modifier.clickable(enabled = !busy) { picker.launch(arrayOf("font/*", "application/x-font-ttf", "application/octet-stream", "*/*")) },

@@ -45,6 +45,7 @@ import com.lormusic.app.data.LiquidGeometry
 import com.lormusic.app.data.LiquidGeometry.smooth
 import io.github.ntvien.liquidglass.RainbowRim
 import kotlinx.coroutines.CancellationException
+import com.lormusic.app.haptic
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
@@ -208,6 +209,7 @@ internal fun GestureBack(enabled: Boolean, onProgress: suspend (Float) -> Unit, 
     val context = LocalContext.current
     val predictive = remember(context) { predictiveBackPreference(context) }
     val commit by rememberUpdatedState(onBack)
+    val view = androidx.compose.ui.platform.LocalView.current
     BackHandler(enabled && !predictive.value) { commit() }
     PredictiveBackHandler(enabled && predictive.value) { events ->
         try {
@@ -216,6 +218,7 @@ internal fun GestureBack(enabled: Boolean, onProgress: suspend (Float) -> Unit, 
             withContext(NonCancellable) { onCancel() }
             throw cancelled
         }
+        view.haptic(com.lormusic.app.Haptic.SNAP)
         commit()
     }
 }

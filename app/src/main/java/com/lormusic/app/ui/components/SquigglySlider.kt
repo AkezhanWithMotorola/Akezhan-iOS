@@ -1,6 +1,7 @@
 package com.lormusic.app.ui.components
 
-import android.view.HapticFeedbackConstants
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -97,24 +98,26 @@ fun SquigglySlider(
                 detectTapGestures { offset ->
                     val fraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
                     val newValue = valueRange.start + fraction * (valueRange.endInclusive - valueRange.start)
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    view.haptic(Haptic.TICK)
                     onValueChange(newValue)
                     onValueChangeFinished()
                 }
             }
             .pointerInput(valueRange, enabled) {
                 if (!enabled) return@pointerInput
+                var lastMark = -1
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
                         isDragging = true
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        lastMark = (offset.x / size.width * 10f).toInt()
+                        view.haptic(Haptic.TAP)
                         val fraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
                         val newValue = valueRange.start + fraction * (valueRange.endInclusive - valueRange.start)
                         onValueChange(newValue)
                     },
                     onDragEnd = {
                         isDragging = false
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        view.haptic(Haptic.TICK)
                         onValueChangeFinished()
                     },
                     onDragCancel = {
@@ -125,6 +128,12 @@ fun SquigglySlider(
                         change.consume()
                         val fraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
                         val newValue = valueRange.start + fraction * (valueRange.endInclusive - valueRange.start)
+                        // Tenths of the way click like the marks of a dial; both ends are firmer.
+                        val mark = (fraction * 10f).toInt()
+                        if (mark != lastMark) {
+                            view.haptic(if (fraction == 0f || fraction == 1f) Haptic.TAP else Haptic.TICK)
+                            lastMark = mark
+                        }
                         onValueChange(newValue)
                     }
                 )

@@ -318,7 +318,8 @@ fun SongArtwork(
                 bitmap = bmp,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                // A small cover is a window: the picture lies a little behind its frame.
+                modifier = if (large) Modifier.fillMaxSize() else Modifier.fillMaxSize().parallax((-2.5).dp, spare = 1.1f)
             )
         } else {
             DefaultSongCover(seed, Modifier.fillMaxSize(), showNote = showCenterIcon && !showEqualizerOverlay)

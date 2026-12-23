@@ -1,6 +1,7 @@
 package com.lormusic.app.ui.components
 
-import android.view.HapticFeedbackConstants
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeOut
@@ -11,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.filled.Pause
@@ -94,7 +96,7 @@ fun WavyPlayPauseButton(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) {
-                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                view.haptic(Haptic.FIRM)
                 onClick()
             },
         contentAlignment = Alignment.Center
@@ -160,80 +162,9 @@ fun ExpressiveLoadingIndicator(
     color: Color = MaterialTheme.colorScheme.primary,
     containerColor: Color? = null
 ) {
-    val shapeCount = 7
-    val infiniteTransition = rememberInfiniteTransition(label = "expressiveLoader")
-
-    val phase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = shapeCount.toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = shapeCount * 680, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "morphPhase"
-    )
-
-    Box(
-        modifier = modifier.size(size),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = this.size.width / 2f
-            val cy = this.size.height / 2f
-            val minDim = this.size.minDimension
-
-            if (containerColor != null) {
-                drawCircle(
-                    color = containerColor,
-                    radius = minDim * 0.48f,
-                    center = Offset(cx, cy)
-                )
-            }
-
-            val stepIndex = floor(phase).toInt()
-            val rawFraction = (phase - stepIndex).coerceIn(0f, 1f)
-
-            val morphFraction = FastOutSlowInEasing.transform(rawFraction)
-
-            val currentShapeIdx = stepIndex % shapeCount
-            val nextShapeIdx = (stepIndex + 1) % shapeCount
-
-            val rotationDegrees = (stepIndex * 135f) + (morphFraction * 135f)
-            val pulseScale = 1f + 0.06f * sin(rawFraction * PI.toFloat())
-            val baseR = minDim * (if (containerColor != null) 0.30f else 0.38f) * pulseScale
-
-            rotate(degrees = rotationDegrees, pivot = Offset(cx, cy)) {
-                val path = Path()
-                val steps = 160
-                for (i in 0..steps) {
-                    val theta = (i.toFloat() / steps.toFloat()) * (2f * PI.toFloat())
-                    val r1 = evalExpressiveShapeRadius(currentShapeIdx, theta)
-                    val r2 = evalExpressiveShapeRadius(nextShapeIdx, theta)
-                    val r = baseR * (r1 + (r2 - r1) * morphFraction)
-                    val x = cx + r * cos(theta)
-                    val y = cy + r * sin(theta)
-                    if (i == 0) {
-                        path.moveTo(x, y)
-                    } else {
-                        path.lineTo(x, y)
-                    }
-                }
-                path.close()
-                drawPath(path = path, color = color)
-            }
-        }
-    }
-}
-
-private fun evalExpressiveShapeRadius(shapeIndex: Int, theta: Float): Float {
-    return when (shapeIndex % 7) {
-        0 -> 1.0f + 0.14f * cos(8f * theta) - 0.02f * cos(16f * theta)
-        1 -> 1.0f + 0.18f * cos(4f * theta) - 0.03f * cos(8f * theta)
-        2 -> 1.0f + 0.11f * cos(5f * theta) - 0.02f * cos(10f * theta)
-        3 -> 1.0f + 0.10f * cos(7f * theta) - 0.015f * cos(14f * theta)
-        4 -> 1.0f + 0.22f * cos(2f * (theta - 0.6f))
-        5 -> 1.0f + 0.085f * cos(9f * theta) - 0.012f * cos(18f * theta)
-        else -> 1.0f + 0.22f * cos(4f * (theta + 0.785f)) - 0.04f * cos(8f * (theta + 0.785f))
+    Box(modifier.size(size).then(if (containerColor != null) Modifier.background(containerColor, CircleShape) else Modifier), Alignment.Center) {
+        // The places were measured for a blob which filled them; spokes look right a little smaller.
+        IosSpinner(size = if (containerColor != null) size * .6f else size * .82f, color = color)
     }
 }
 

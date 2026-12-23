@@ -1,6 +1,7 @@
 package com.lormusic.app.ui.components
 
-import android.view.HapticFeedbackConstants
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -172,7 +173,7 @@ fun ArtistProfileSheet(
             ) {
                 Button(
                     onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        view.haptic(Haptic.TAP)
                         if (artistSongs.isNotEmpty()) {
                             onPlayQueue(artistSongs, 0, false)
                             onDismiss()
@@ -189,7 +190,7 @@ fun ArtistProfileSheet(
 
                 FilledTonalButton(
                     onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        view.haptic(Haptic.TAP)
                         if (artistSongs.isNotEmpty()) {
                             onPlayQueue(artistSongs, 0, true)
                             onDismiss()
@@ -209,7 +210,7 @@ fun ArtistProfileSheet(
 
             OutlinedButton(
                 onClick = {
-                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    view.haptic(Haptic.TAP)
                     onSearchOnYouTube(artistName)
                     onDismiss()
                 },

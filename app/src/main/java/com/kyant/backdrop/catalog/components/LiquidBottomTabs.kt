@@ -23,6 +23,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
@@ -75,6 +77,7 @@ fun LiquidBottomTabs(
     val strength = (100 - com.lormusic.app.ui.components.LocalLiquidGlassTransparency.current).coerceIn(0, 100) / 100f
     val latestSelected by rememberUpdatedState(selectedTabIndex)
     val latestSelect by rememberUpdatedState(onTabSelected)
+    val view = androidx.compose.ui.platform.LocalView.current
     val selectedIndex = selectedTabIndex().coerceIn(0, tabsCount - 1)
     val colorScheme = androidx.compose.material3.MaterialTheme.colorScheme
     val isLightTheme = colorScheme.background.luminance() > .5f
@@ -120,6 +123,7 @@ fun LiquidBottomTabs(
             onDragStarted = {},
                 onDragStopped = {
                     val targetIndex = targetValue.fastRoundToInt().coerceIn(0, tabsCount - 1)
+                    view.haptic(Haptic.TAP)
                     latestSelect(targetIndex)
                     animateToValue(targetIndex.toFloat())
                     animationScope.launch {
@@ -130,10 +134,13 @@ fun LiquidBottomTabs(
                     }
                 },
                 onDrag = { _, dragAmount ->
+                    val over = targetValue.fastRoundToInt()
                     updateValue(
                         (targetValue + dragAmount.x / liveTabWidth * if (isLtr) 1f else -1f)
                             .fastCoerceIn(0f, (tabsCount - 1).toFloat())
                     )
+                    // The pill has slid over to another tab.
+                    if (targetValue.fastRoundToInt() != over) view.haptic(Haptic.TICK)
                     animationScope.launch {
                         offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
                     }

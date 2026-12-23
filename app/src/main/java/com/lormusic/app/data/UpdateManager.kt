@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import com.lormusic.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -15,7 +16,9 @@ import java.net.URL
 data class AppUpdateInfo(
     val versionName: String,
     val changelog: String,
-    val downloadUrl: String
+    val downloadUrl: String,
+    /** Bytes of the APK; 0 when unknown. */
+    val size: Long = 0L
 )
 
 sealed interface UpdateState {
@@ -90,6 +93,7 @@ class UpdateManager(private val context: Context) {
                     }
 
                     var apkDownloadUrl = ""
+                    var apkSize = 0L
                     val assets = bestRelease.optJSONArray("assets")
                     if (assets != null) {
                         for (i in 0 until assets.length()) {
@@ -97,6 +101,7 @@ class UpdateManager(private val context: Context) {
                             val name = asset.optString("name", "")
                             if (name.endsWith(".apk", ignoreCase = true)) {
                                 apkDownloadUrl = asset.optString("browser_download_url", "")
+                                apkSize = asset.optLong("size", 0L)
                                 break
                             }
                         }
@@ -111,7 +116,8 @@ class UpdateManager(private val context: Context) {
                             AppUpdateInfo(
                                 versionName = bestVersion,
                                 changelog = changelog,
-                                downloadUrl = apkDownloadUrl
+                                downloadUrl = apkDownloadUrl,
+                                size = apkSize
                             )
                         )
                     } else {
@@ -135,19 +141,26 @@ class UpdateManager(private val context: Context) {
         }
     }
 
+    private fun target(info: AppUpdateInfo): File {
+        val folder = File(context.getExternalFilesDir(null) ?: context.cacheDir, "updates")
+        // The version comes from the net and must not lead out of the folder.
+        return File(folder, "LorMusic-${info.versionName.replace(Regex("[^A-Za-z0-9._-]"), "_")}.apk")
+    }
+
+    /** The APK of [info] when it has already been downloaded as a whole. */
+    fun downloaded(info: AppUpdateInfo): File? =
+        target(info).takeIf { it.isFile && it.length() > 0 && (info.size == 0L || it.length() == info.size) }
+
     suspend fun downloadUpdate(
         info: AppUpdateInfo,
         onProgress: (Float, Long, Long) -> Unit
     ): File? = withContext(Dispatchers.IO) {
         try {
-            val updatesDir = File(context.getExternalFilesDir(null) ?: context.cacheDir, "updates")
-            if (!updatesDir.exists()) {
-                updatesDir.mkdirs()
-            }
-            val targetFile = File(updatesDir, "LorMusic-${info.versionName}.apk")
-            if (targetFile.exists()) {
-                targetFile.delete()
-            }
+            val finished = target(info)
+            finished.parentFile?.mkdirs()
+            finished.delete()
+            // Under another name until it is complete: a broken download must never look like an update.
+            val targetFile = File(finished.path + ".part")
 
             var currentUrl = info.downloadUrl
             var conn: HttpURLConnection
@@ -177,7 +190,9 @@ class UpdateManager(private val context: Context) {
                 break
             }
 
-            val totalBytes = conn.contentLengthLong.coerceAtLeast(1L)
+            if (conn.responseCode != 200) { conn.disconnect(); return@withContext null }
+            val expected = conn.contentLengthLong
+            val totalBytes = expected.coerceAtLeast(1L)
             conn.inputStream.use { input ->
                 FileOutputStream(targetFile).use { output ->
                     val buffer = ByteArray(8192)
@@ -185,6 +200,7 @@ class UpdateManager(private val context: Context) {
                     var totalDownloaded = 0L
 
                     while (input.read(buffer).also { bytesRead = it } != -1) {
+                        coroutineContext.ensureActive()
                         output.write(buffer, 0, bytesRead)
                         totalDownloaded += bytesRead
                         val progress = (totalDownloaded.toFloat() / totalBytes).coerceIn(0f, 1f)
@@ -194,7 +210,12 @@ class UpdateManager(private val context: Context) {
                 }
             }
             conn.disconnect()
-            targetFile
+            val whole = expected <= 0L || targetFile.length() == expected
+            // A release without an APK leads to a web page; an APK begins like every zip archive.
+            val archive = targetFile.inputStream().use { it.read() == 'P'.code && it.read() == 'K'.code }
+            if (whole && archive && targetFile.renameTo(finished)) finished else { targetFile.delete(); null }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             null
         }

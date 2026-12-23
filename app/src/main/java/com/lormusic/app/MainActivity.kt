@@ -35,6 +35,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Alignment
+import com.lormusic.app.ui.components.parallax
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
@@ -89,7 +90,7 @@ class MainActivity : ComponentActivity() {
                 accentColor = accentColor,
                 blueControls = playerViewModel.useLiquidGlass.value && !playerViewModel.pureMaterialYou.value && isLiquidGlassSupported()
             ) {
-                LorMusicMainContent(playerViewModel)
+                com.lormusic.app.ui.components.ParallaxHost { LorMusicMainContent(playerViewModel) }
             }
         }
     }
@@ -149,6 +150,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
     var showLorraine by rememberSaveable { mutableStateOf(false) }
     val lorraineWindow = com.lormusic.app.ui.components.rememberLiquidWindowState(showLorraine)
     var lorraineButton by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val updateWindow = com.lormusic.app.ui.components.rememberLiquidWindowState(playerViewModel.showUpdateDialog.value)
     var showTour by rememberSaveable { mutableStateOf(!showcaseSeen(context)) }
     var systemDocument by rememberSaveable { mutableStateOf<com.lormusic.app.ui.components.SystemDocument?>(null) }
     var restoreSystemCategory by rememberSaveable { mutableStateOf(false) }
@@ -316,13 +318,17 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
         for (update in playerViewModel.updateNotices) {
             val language = appLanguage.contentLanguageCode
             if (onScreen()) banners.show(com.lormusic.app.ui.components.GlassBanner(Icons.Filled.SystemUpdate, listOf(Color(0xFF4FA8FF), Color(0xFF0A6CFF)),
-                AppNotices.updateTitle(language), AppNotices.updateText(language, update.versionName)) { playerViewModel.showUpdateDialog.value = true })
+                AppNotices.updateTitle(language), AppNotices.updateText(language, update.versionName)) {
+                    com.lormusic.app.ui.components.SoftwareUpdateOrigin.row = null
+                    playerViewModel.showUpdateDialog.value = true
+                })
             else if (noticeSwitches.firstTime(update.versionName)) AppNotices.update(context, update.versionName)
         }
     }
     LaunchedEffect(AppNotices.updateRequested) {
         if (AppNotices.updateRequested) {
             AppNotices.updateRequested = false
+            com.lormusic.app.ui.components.SoftwareUpdateOrigin.row = null
             playerViewModel.checkForUpdates(silent = false)
         }
     }
@@ -386,13 +392,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                 .fillMaxSize()
                 .then(if (showLorraine) Modifier.clearAndSetSemantics { } else Modifier)
                 .nestedScroll(navBarNestedScrollConnection)
-                .then(
-                    if (showUpdateDialog && enableBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Modifier.blur(24.dp)
-                    } else {
-                        Modifier
-                    }
-                ),
+                .then(if (updateWindow.settled) Modifier.clearAndSetSemantics { } else Modifier),
             color = MaterialTheme.colorScheme.background
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -1076,8 +1076,8 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                 }
 
                 com.lormusic.app.ui.components.NewYearGarland(Modifier.align(Alignment.TopCenter))
-                com.lormusic.app.ui.components.LightSnowfall(Modifier.matchParentSize())
-                snowfall?.let { SnowfallOverlay(it, Modifier.matchParentSize(), running = !showNowPlaying && !showTour && !lorraineWindow.settled) }
+                com.lormusic.app.ui.components.LightSnowfall(Modifier.matchParentSize().parallax(14.dp, spare = 1.08f))
+                snowfall?.let { SnowfallOverlay(it, Modifier.matchParentSize(), running = !showNowPlaying && !showTour && !lorraineWindow.settled && !updateWindow.settled) }
 
                 com.lormusic.app.ui.components.PlayerWindow(playerWindow, showNowPlaying && currentSong != null, currentSong,
                     onBack = { showNowPlaying = false }) {
@@ -1144,7 +1144,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                         AppLanguage.PL -> "pl"
                                         AppLanguage.DE -> "de"
                                         AppLanguage.SYSTEM -> java.util.Locale.getDefault().language
-                                            .takeIf { it in setOf("ru", "en", "uk", "pl", "de") } ?: "ru"
+                                            .takeIf { it in setOf("ru", "kk", "en", "uk", "pl", "de") } ?: "ru"
                                         else -> "ru"
                                     }
                                     playerViewModel.translateCurrentLyrics(target)
@@ -1295,25 +1295,6 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
             )
         }
 
-        if (showUpdateDialog && availableUpdateInfo != null) {
-            UpdateDialog(
-                updateInfo = availableUpdateInfo!!,
-                updateState = updateState,
-                onDownload = {
-                    playerViewModel.startDownloadingUpdate(availableUpdateInfo!!)
-                },
-                onInstall = { file ->
-                    playerViewModel.installDownloadedUpdate(file)
-                },
-                onDismiss = {
-                    playerViewModel.dismissUpdateDialog()
-                },
-                appLanguage = appLanguage,
-                hazeState = hazeState,
-                enableBlur = enableBlur
-            )
-        }
-
         val isOnboardingCompleted by playerViewModel.isOnboardingCompleted
         if (!isOnboardingCompleted) {
             com.lormusic.app.ui.screens.OnboardingScreen(
@@ -1348,6 +1329,25 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
         }
 
         // Grows out of its button in the header. It has its own glass scene, so the page's one is hidden from it.
+        com.lormusic.app.ui.components.LiquidWindow(updateWindow, showUpdateDialog, com.lormusic.app.ui.components.SoftwareUpdateOrigin.row,
+            onBack = playerViewModel::dismissUpdateDialog) {
+            CompositionLocalProvider(LocalAppBackdrop provides null, LocalSnowfall provides null) {
+                com.lormusic.app.ui.components.SoftwareUpdateScreen(
+                    state = updateState,
+                    info = availableUpdateInfo,
+                    icon = selectedAppIcon,
+                    language = appLanguage,
+                    beta = playerViewModel.enableBetaUpdates.value,
+                    onBeta = playerViewModel::setEnableBetaUpdates,
+                    onDownload = { availableUpdateInfo?.let(playerViewModel::startDownloadingUpdate) },
+                    onInstall = playerViewModel::installDownloadedUpdate,
+                    onRetry = { playerViewModel.checkForUpdates(silent = false) },
+                    onDocument = { systemDocument = it },
+                    onBack = playerViewModel::dismissUpdateDialog,
+                )
+            }
+        }
+
         com.lormusic.app.ui.components.LiquidWindow(lorraineWindow, showLorraine, lorraineButton, onBack = { showLorraine = false },
             cover = { lorraineButton?.let { com.lormusic.app.ui.screens.LorraineCapsuleIcons(it) } }) {
             CompositionLocalProvider(
@@ -1379,7 +1379,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
             }
         }
         com.lormusic.app.ui.components.GlassBannerHost(banners,
-            glass = !showNowPlaying && !playerWindow.visible && !lorraineWindow.visible && isOnboardingCompleted && !showTour,
+            glass = !showNowPlaying && !playerWindow.visible && !lorraineWindow.visible && !updateWindow.visible && isOnboardingCompleted && !showTour,
             now = beta190Text("сейчас", "now", "зараз", "jetzt", "teraz"))
     }
     }

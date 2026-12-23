@@ -126,6 +126,7 @@ internal class Achievements private constructor(private val app: Context) {
 internal fun Achievements.notification(id: Int, language: String): String =
     (when (language) {
         "ru" -> "Достижение открыто"
+        "kk" -> "Жетістік ашылды"
         "uk" -> "Досягнення відкрито"
         "de" -> "Erfolg freigeschaltet"
         "pl" -> "Osiągnięcie odblokowane"

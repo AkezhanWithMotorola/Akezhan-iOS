@@ -2164,7 +2164,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setEnableBetaUpdates(enabled: Boolean) {
         enableBetaUpdates.value = enabled
         prefs.saveEnableBetaUpdates(enabled)
-        checkForUpdates(silent = true)
+        checkForUpdates(silent = !showUpdateDialog.value)
     }
 
     fun setBetaSeparateHeaderBubbles(enabled: Boolean) {
@@ -2252,22 +2252,23 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun checkForUpdates(silent: Boolean = false) {
         viewModelScope.launch {
-            if (!silent) updateState.value = UpdateState.Checking
-            val result = updateManager.checkForUpdates(BuildConfig.VERSION_NAME, includeBeta = false)
-            updateState.value = result
-            if (result is UpdateState.Available) {
-                availableUpdateInfo.value = result.info
-                // Found on its own: a banner tells about it instead of a dialog in the way.
-                if (silent && com.lormusic.app.NoticeSwitches.of(getApplication()).updates) updateNotices.trySend(result.info)
-                else showUpdateDialog.value = true
-            } else if (!silent) {
-                if (result is UpdateState.UpToDate) {
-                    val currentStrings = resolveStrings(appLanguage.value)
-                    statusMessage.value = "${currentStrings.latestVersionInstalled}: ${BuildConfig.VERSION_NAME} | ${BuildConfig.VERSION_CODE}"
-                } else if (result is UpdateState.Error) {
-                    statusMessage.value = result.message
-                }
+            // A running download is not lost because someone looks at the page again.
+            if (updateState.value is UpdateState.Downloading) {
+                if (!silent) showUpdateDialog.value = true
+                return@launch
             }
+            if (!silent) {
+                updateState.value = UpdateState.Checking
+                showUpdateDialog.value = true
+            }
+            val found = updateManager.checkForUpdates(BuildConfig.VERSION_NAME, includeBeta = enableBetaUpdates.value)
+            if (updateState.value is UpdateState.Downloading) return@launch
+            val ready = (found as? UpdateState.Available)?.let { updateManager.downloaded(it.info) }
+            if (found is UpdateState.Available) availableUpdateInfo.value = found.info
+            val result = if (ready != null) UpdateState.ReadyToInstall(ready) else found
+            updateState.value = result
+            // Found on its own: a banner tells about it instead of a page in the way.
+            if (silent && found is UpdateState.Available && com.lormusic.app.NoticeSwitches.of(getApplication()).updates) updateNotices.trySend(found.info)
         }
     }
 

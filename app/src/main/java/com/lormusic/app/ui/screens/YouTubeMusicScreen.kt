@@ -14,7 +14,8 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
-import android.view.HapticFeedbackConstants
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import android.view.ViewGroup
 import com.lormusic.app.data.mergeYouTubeSessionCookies
 import com.lormusic.app.data.isYouTubeMusicPage
@@ -2941,7 +2942,7 @@ private fun YtSongRowWithDownload(
         modifier = Modifier
             .fillMaxWidth()
             .clickable {
-                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                view.haptic(Haptic.TAP)
                 onClick()
             }
     ) {
@@ -2992,7 +2993,7 @@ private fun YtSongRowWithDownload(
 
             IconButton(
                 onClick = {
-                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    view.haptic(Haptic.TAP)
                     YouTubeMusicRepository.shareSongLink(context, song)
                 },
                 modifier = Modifier.size(36.dp)

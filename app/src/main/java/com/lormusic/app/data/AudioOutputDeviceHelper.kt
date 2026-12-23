@@ -9,7 +9,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.view.HapticFeedbackConstants
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -257,7 +258,7 @@ fun AudioOutputPickerSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    view.haptic(Haptic.TAP)
                                     onSelectDevice(device.rawDevice)
                                     onDismissRequest()
                                 }
@@ -273,7 +274,7 @@ fun AudioOutputPickerSheet(
 
             OutlinedButton(
                 onClick = {
-                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    view.haptic(Haptic.TAP)
                     onDismissRequest()
                     try {
                         context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {

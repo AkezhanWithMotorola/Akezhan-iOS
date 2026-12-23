@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
+import com.lormusic.app.ui.components.parallax
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
@@ -142,6 +143,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     var composerHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val scroll = rememberLazyListState()
+    val view = androidx.compose.ui.platform.LocalView.current
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
     val endpoint = BuildConfig.LORRAINE_ENDPOINT
@@ -389,6 +391,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
         feedback = null
         busy = true
         thinking = true
+        view.haptic(Haptic.FIRM)
         scope.launch {
             try {
                 val savedImagePaths = if (replaceIndex == null && imageDataUris.isNotEmpty()) {
@@ -428,6 +431,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                     val message = Turn("assistant", reply, answer.action == "chat")
                     thinking = false
                     sounds.play(LorraineSounds.Cue.DONE)
+                    view.haptic(Haptic.SUCCESS)
                     glow++
                     scope.launch { delay(420); sounds.play(LorraineSounds.Cue.ANSWER) }
                     saveTurns(if (replaceIndex == null) request + message else turns.toMutableList().apply {
@@ -455,6 +459,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                 throw e
             } catch (_: Exception) {
                 feedback = labels[10]
+                view.haptic(Haptic.WARN)
             } finally {
                 thinking = false
                 busy = false
@@ -628,7 +633,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                 .background(Brush.verticalGradient(listOf(colors.background, colors.surfaceContainerLowest, colors.background))))
                             if (turns.isEmpty()) {
                                 Column(Modifier.align(Alignment.Center).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(painterResource(R.drawable.ic_lorraine), null, Modifier.size(60.dp), tint = colors.onSurface)
+                                    Icon(painterResource(R.drawable.ic_lorraine), null, Modifier.parallax(8.dp, lean = 12f).size(60.dp), tint = colors.onSurface)
                                     Spacer(Modifier.height(22.dp))
                                     Text(greeting?.first ?: emptyTitle, color = colors.onBackground, style = MaterialTheme.typography.headlineSmall,
                                         fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -740,13 +745,13 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                     }
                                 }
                                 if (encodingImage) Box(Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(colors.surfaceContainerHigh),
-                                    contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
+                                    contentAlignment = Alignment.Center) { com.lormusic.app.ui.components.IosSpinner() }
                             }
                             downloadProgress?.let { WavyLinearProgressIndicator(it, Modifier.fillMaxWidth().height(14.dp)) }
                             if (thinking) com.lormusic.app.ui.components.LorraineThinking(
                                 beta190Text("Думаю над ответом", "Thinking it over", "Думаю над відповіддю", "Ich denke nach", "Zastanawiam się"),
                                 Modifier.padding(bottom = 8.dp).bubble(RoundedCornerShape(20.dp)))
-                            else if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            else if (busy) Box(Modifier.fillMaxWidth(), Alignment.Center) { com.lormusic.app.ui.components.IosSpinner() }
                             Row(Modifier.fillMaxWidth().bubble(RoundedCornerShape(30.dp))
                                 .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically) {

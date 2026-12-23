@@ -16,7 +16,8 @@ import com.lormusic.app.ui.components.LocalBottomControlsHeight
 
 import android.content.Intent
 import android.graphics.Bitmap
-import android.view.HapticFeedbackConstants
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import android.view.ViewGroup
 import android.webkit.*
 import com.lormusic.app.ui.components.PreviewBackHandler as BackHandler
@@ -152,7 +153,7 @@ fun SoundCloudScreen(
                                 .size(44.dp)
                                 .clip(CircleShape)
                                 .clickable {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    view.haptic(Haptic.TAP)
                                     if (activeTab != ScTab.HOME) {
                                         onSelectTab(ScTab.HOME)
                                     } else {
@@ -211,7 +212,7 @@ fun SoundCloudScreen(
                                     .size(44.dp)
                                     .clip(CircleShape)
                                     .clickable {
-                                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                        view.haptic(Haptic.TAP)
                                         showAccountMenuDialog = true
                                     }
                                     .liquidGlassBubble(CircleShape, null, enableBlur, false),
@@ -248,7 +249,7 @@ fun SoundCloudScreen(
                                 .height(44.dp)
                                 .clip(RoundedCornerShape(22.dp))
                                 .clickable {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    view.haptic(Haptic.TAP)
                                     if (activeTab != ScTab.HOME) {
                                         onSelectTab(ScTab.HOME)
                                     } else {
@@ -288,7 +289,7 @@ fun SoundCloudScreen(
                                 .size(44.dp)
                                 .clip(CircleShape)
                                 .clickable {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    view.haptic(Haptic.TAP)
                                     showAccountMenuDialog = true
                                 }
                                 .liquidGlassBubble(CircleShape, null, enableBlur, false),
@@ -558,7 +559,7 @@ fun SoundCloudScreen(
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     if (isValidatingToken) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        com.lormusic.app.ui.components.IosSpinner(size = 18.dp)
                     } else {
                         Text(strings.done)
                     }
@@ -634,7 +635,7 @@ private fun ScSignInRequiredGate(
                     .height(44.dp)
                     .clip(RoundedCornerShape(22.dp))
                     .clickable {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        view.haptic(Haptic.TAP)
                         onBackToLocal()
                     }
                     .liquidGlassBubble(RoundedCornerShape(22.dp), null, enableBlur, false)
@@ -929,7 +930,7 @@ private fun ScHomeTab(
                         .padding(32.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(36.dp))
+                    com.lormusic.app.ui.components.IosSpinner(size = 36.dp)
                 }
             }
         } else if (charts.isNotEmpty()) {
@@ -1149,7 +1150,7 @@ private fun ScChartsTab(
         if (isLoading && charts.isEmpty()) {
             item {
                 Box(modifier = Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(modifier = Modifier.size(36.dp))
+                    com.lormusic.app.ui.components.IosSpinner(size = 36.dp)
                 }
             }
         } else if (charts.isEmpty()) {
@@ -1414,7 +1415,7 @@ private fun ScSearchTab(
 
         if (isSearching) {
             Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(modifier = Modifier.size(32.dp))
+                com.lormusic.app.ui.components.IosSpinner(size = 32.dp)
             }
         } else if (searchResults.isNotEmpty()) {
             LazyColumn(
@@ -1572,7 +1573,7 @@ private fun ScRealWebLoginDialog(
                         }
                     }
                     if (isPageLoading) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        com.lormusic.app.ui.components.IosSpinner(size = 20.dp)
                         Spacer(Modifier.width(8.dp))
                     }
                     FilledTonalButton(

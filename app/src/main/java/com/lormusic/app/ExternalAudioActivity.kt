@@ -279,7 +279,7 @@ private fun ExternalAudioCard(model: ExternalAudioViewModel, useSquigglySlider: 
                         IconButton(onClick = { close() }) { Icon(Icons.Filled.Close, strings.betaText("closePlayer")) }
                     }
                     model.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    if (model.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (model.loading) Box(Modifier.fillMaxWidth(), Alignment.Center) { com.lormusic.app.ui.components.IosSpinner() }
                     var drag by remember { mutableStateOf<Float?>(null) }
                     val progress = drag ?: if (model.duration > 0) (model.position.toFloat() / model.duration).coerceIn(0f, 1f) else 0f
                     val seekEnabled = model.duration > 0 && model.error == null

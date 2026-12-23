@@ -113,7 +113,7 @@ fun <T> ModernGlassNavigation(
                 else latest(items[idx.coerceIn(items.indices)])
             },
             backdrop = backdrop,
-            tabsCount = items.size,
+            tabsCount = if (joinSearch) items.size + 1 else items.size,
             modifier = Modifier.weight(1f).height(64.dp).snowTouch("tabs"),
             overlayModifier = Modifier.snowDrift("tabs", touch = false),
         ) {
@@ -162,7 +162,7 @@ fun <T> ModernGlassNavigation(
                 }
             }
         }
-        if (showSearch) {
+        if (showSearch && !joinSearch) {
             val searchPress = io.github.ntvien.liquidglass.rememberGlassInteraction()
             LiquidSurface(
                 interaction = searchPress,

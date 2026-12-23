@@ -35,6 +35,7 @@ internal fun beta190Text(ru: String, en: String, uk: String, de: String, pl: Str
         com.lormusic.app.model.StringsUk -> uk
         com.lormusic.app.model.StringsDe -> de
         com.lormusic.app.model.StringsPl -> pl
+        com.lormusic.app.model.StringsKk -> com.lormusic.app.model.KazakhNotes[en] ?: en
         else -> en
     }
 

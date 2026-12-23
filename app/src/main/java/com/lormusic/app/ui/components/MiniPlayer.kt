@@ -1,6 +1,7 @@
 package com.lormusic.app.ui.components
 
-import android.view.HapticFeedbackConstants
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -140,10 +141,10 @@ fun MiniPlayer(
                         val threshold = 85f
 
                         if (totalDrag < -threshold) {
-                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                            view.haptic(Haptic.SNAP)
                             onNext()
                         } else if (totalDrag > threshold) {
-                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                            view.haptic(Haptic.SNAP)
                             onPrevious()
                         }
                         rawDragX = 0f
@@ -152,7 +153,7 @@ fun MiniPlayer(
                 )
             }
             .clickable {
-                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                view.haptic(Haptic.TAP)
                 onOpen()
             }
     ) {
@@ -199,7 +200,7 @@ fun MiniPlayer(
                 }
                 IconButton(
                     onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        view.haptic(if (isFavorite) Haptic.OFF else Haptic.SUCCESS)
                         onToggleFavorite()
                     },
                     modifier = Modifier.size(36.dp)
@@ -213,7 +214,7 @@ fun MiniPlayer(
                 }
                 IconButton(
                     onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        view.haptic(Haptic.SNAP)
                         onPrevious()
                     },
                     modifier = Modifier.size(36.dp)
@@ -235,7 +236,7 @@ fun MiniPlayer(
                 Spacer(Modifier.width(2.dp))
                 IconButton(
                     onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        view.haptic(Haptic.SNAP)
                         onNext()
                     },
                     modifier = Modifier.size(36.dp)

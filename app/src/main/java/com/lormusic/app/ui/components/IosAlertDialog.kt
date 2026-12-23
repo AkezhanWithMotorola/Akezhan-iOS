@@ -14,6 +14,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -259,6 +261,7 @@ private fun AlertBody(
 
 @Composable
 private fun AlertButton(label: String, fill: Color, color: Color, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 1.05f else 1f, spring(.5f, 420f), label = "alertButton")
@@ -269,7 +272,7 @@ private fun AlertButton(label: String, fill: Color, color: Color, enabled: Boole
             .heightIn(min = 50.dp)
             .clip(CircleShape)
             .background(fill)
-            .clickable(interaction, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(interaction, LocalIndication.current, enabled = enabled, role = Role.Button) { view.haptic(Haptic.TAP); onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {

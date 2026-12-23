@@ -1,6 +1,7 @@
 package com.lormusic.app.ui.components
 
-import android.view.HapticFeedbackConstants
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -236,7 +237,7 @@ fun LorBottomNavBar(
                                 val finalIdx = hoveredIndex.coerceIn(0, tabs.lastIndex)
                                 isDraggingNav = false
                                 hoveredIndex = -1
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                view.haptic(Haptic.TAP)
                                 onSelect(tabs[finalIdx])
                                 break
                             }
@@ -246,19 +247,19 @@ fun LorBottomNavBar(
                                 if (!movedSignificantly) {
                                     movedSignificantly = true
                                     isDraggingNav = true
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    view.haptic(Haptic.TICK)
                                 }
                                 change.consume()
                             } else if (!isDraggingNav && (change.uptimeMillis - down.uptimeMillis) > 160L) {
                                 isDraggingNav = true
-                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                view.haptic(Haptic.LIFT)
                             }
                             val newIdx = (x / slotWidth).toInt().coerceIn(0, tabs.lastIndex)
                             if (newIdx != currentIdx) {
                                 currentIdx = newIdx
                                 hoveredIndex = newIdx
                                 isDraggingNav = true
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                view.haptic(Haptic.TICK)
                             }
                         }
                         } finally {
@@ -480,7 +481,7 @@ fun LorBottomNavBar(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        view.haptic(Haptic.TAP)
                         onToggleLocalSearch()
                     },
                 contentAlignment = Alignment.Center
@@ -604,7 +605,7 @@ fun YtMusicBottomNavBar(
                                 val finalIdx = hoveredIndex.coerceIn(0, mainTabs.lastIndex)
                                 isDraggingNav = false
                                 hoveredIndex = -1
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                view.haptic(Haptic.TAP)
                                 onSelect(mainTabs[finalIdx])
                                 break
                             }
@@ -614,19 +615,19 @@ fun YtMusicBottomNavBar(
                                 if (!movedSignificantly) {
                                     movedSignificantly = true
                                     isDraggingNav = true
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    view.haptic(Haptic.TICK)
                                 }
                                 change.consume()
                             } else if (!isDraggingNav && (change.uptimeMillis - down.uptimeMillis) > 160L) {
                                 isDraggingNav = true
-                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                view.haptic(Haptic.LIFT)
                             }
                             val newIdx = (x / slotWidth).toInt().coerceIn(0, mainTabs.lastIndex)
                             if (newIdx != currentIdx) {
                                 currentIdx = newIdx
                                 hoveredIndex = newIdx
                                 isDraggingNav = true
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                view.haptic(Haptic.TICK)
                             }
                         }
                         } finally {
@@ -848,7 +849,7 @@ fun YtMusicBottomNavBar(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        view.haptic(Haptic.TAP)
                         onSelect(YtMusicTab.SEARCH)
                     },
                 contentAlignment = Alignment.Center
@@ -965,7 +966,7 @@ fun ScMusicBottomNavBar(
                                 val finalIdx = hoveredIndex.coerceIn(0, mainTabs.lastIndex)
                                 isDraggingNav = false
                                 hoveredIndex = -1
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                view.haptic(Haptic.TAP)
                                 onSelect(mainTabs[finalIdx])
                                 break
                             }
@@ -975,19 +976,19 @@ fun ScMusicBottomNavBar(
                                 if (!movedSignificantly) {
                                     movedSignificantly = true
                                     isDraggingNav = true
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    view.haptic(Haptic.TICK)
                                 }
                                 change.consume()
                             } else if (!isDraggingNav && (change.uptimeMillis - down.uptimeMillis) > 160L) {
                                 isDraggingNav = true
-                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                view.haptic(Haptic.LIFT)
                             }
                             val newIdx = (x / slotWidth).toInt().coerceIn(0, mainTabs.lastIndex)
                             if (newIdx != currentIdx) {
                                 currentIdx = newIdx
                                 hoveredIndex = newIdx
                                 isDraggingNav = true
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                view.haptic(Haptic.TICK)
                             }
                         }
                         } finally {
@@ -1142,7 +1143,7 @@ fun ScMusicBottomNavBar(
                         }
                     )
                     .clickable {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        view.haptic(Haptic.TAP)
                         onSelect(ScTab.SEARCH)
                     },
                 contentAlignment = Alignment.Center

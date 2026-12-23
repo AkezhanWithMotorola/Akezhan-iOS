@@ -1,5 +1,6 @@
 package com.lormusic.app.ui.components
 
+import com.lormusic.app.haptic
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -79,7 +80,8 @@ fun GlassBannerHost(state: GlassBannerState, glass: Boolean, now: String, modifi
 @Composable
 private fun BannerView(banner: GlassBanner, glass: Boolean, now: String, onGone: () -> Unit) {
     val context = LocalContext.current
-    LaunchedEffect(banner) { chime(context) }
+    val view = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(banner) { chime(context); view.haptic(com.lormusic.app.Haptic.SUCCESS) }
     LaunchedEffect(banner) { banner.enter.animateTo(1f, spring(.74f, 150f, .0005f)) }
     LaunchedEffect(banner) { delay(STAY); banner.leaving = true }
     val gone by rememberUpdatedState(onGone)

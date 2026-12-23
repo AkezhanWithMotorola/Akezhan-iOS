@@ -1,6 +1,7 @@
 package com.lormusic.app.ui.components
 
-import android.view.HapticFeedbackConstants
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import com.lormusic.app.model.betaText
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -63,7 +64,7 @@ fun SongRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .clickable {
-                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                view.haptic(Haptic.TAP)
                 onClick()
             },
         color = containerColor,
@@ -110,7 +111,7 @@ fun SongRow(
             if (onToggleFavorite != null) {
                 IconButton(
                     onClick = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        view.haptic(if (isFavorite) Haptic.OFF else Haptic.SUCCESS)
                         onToggleFavorite()
                     }
                 ) {

@@ -2,7 +2,8 @@ package com.lormusic.app.ui.components
 
 import com.lormusic.app.ui.components.PhysicsSwitch as Switch
 
-import android.view.HapticFeedbackConstants
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -100,7 +101,6 @@ fun EqualizerSheet(
                 Switch(
                     checked = state.enabled,
                     onCheckedChange = { checked ->
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                         EqualizerManager.setEnabled(checked, prefs)
                         state = state.copy(enabled = checked)
                     }
@@ -122,7 +122,7 @@ fun EqualizerSheet(
                             FilterChip(
                                 selected = isSelected,
                                 onClick = {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    view.haptic(Haptic.TAP)
                                     EqualizerManager.applyPreset(index, prefs)
                                     state = EqualizerManager.loadState(prefs)
                                 },
@@ -291,7 +291,7 @@ fun EqualizerSheet(
 
                     OutlinedButton(
                         onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                            view.haptic(Haptic.TAP)
                             EqualizerManager.reset(prefs)
                             state = EqualizerManager.loadState(prefs)
                         },

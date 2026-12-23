@@ -21,7 +21,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.saveable.rememberSaveable
-import android.view.HapticFeedbackConstants
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
@@ -547,7 +548,7 @@ fun LibraryScreen(
                             .size(44.dp, 38.dp)
                             .clip(CircleShape)
                             .clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                view.haptic(Haptic.TAP)
                                 showMoreMenu = true
                             },
                         contentAlignment = Alignment.Center
@@ -579,7 +580,7 @@ fun LibraryScreen(
                             .then(if (expressiveHeader) Modifier.background(chrome.primaryContainer, sortShape) else bubbleModifier(CircleShape))
                             .clip(if (expressiveHeader) sortShape else CircleShape)
                             .clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                view.haptic(Haptic.TAP)
                                 showSortMenu = true
                             },
                         contentAlignment = Alignment.Center

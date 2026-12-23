@@ -110,7 +110,7 @@ fun ConverterDialog(close: () -> Unit) {
                     job.status = ""
                     showVideoPicker = false
                 }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy) Box(Modifier.fillMaxWidth(), androidx.compose.ui.Alignment.Center) { com.lormusic.app.ui.components.IosSpinner() }
                 Button({ save.launch(values[0].ifBlank { "Audio" } + "." + format.extension) },
                     modifier = Modifier.fillMaxWidth(), enabled = source != null && !busy) {
                     Text(beta190Text("Сохранить", "Save", "Зберегти", "Speichern", "Zapisz") + " .${format.extension}")

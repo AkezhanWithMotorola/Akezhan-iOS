@@ -114,7 +114,7 @@ fun BackupDialogs(onExport: () -> String, onImport: (String) -> Boolean, onDismi
                     TextButton(onClick = { open.launch(arrayOf("application/json", "text/json", "text/plain", "application/octet-stream")) }, enabled = !busy) { Text(strings.betaText("restoreFile")) }
                     TextButton(onClick = { textMode = true; message = null }, enabled = !busy) { Text(strings.betaText("restoreText")) }
                 }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (busy) Box(Modifier.fillMaxWidth(), androidx.compose.ui.Alignment.Center) { com.lormusic.app.ui.components.IosSpinner() }
                 message?.let { Text(it) }
             }
         },

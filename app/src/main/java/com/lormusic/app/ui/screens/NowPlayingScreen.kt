@@ -6,7 +6,8 @@ import androidx.compose.material3.Slider
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.view.HapticFeedbackConstants
+import com.lormusic.app.Haptic
+import com.lormusic.app.haptic
 import android.widget.Toast
 import androidx.collection.LruCache
 import androidx.compose.animation.*
@@ -45,6 +46,7 @@ import com.lormusic.app.ui.components.beneath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import com.lormusic.app.ui.components.parallax
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -139,7 +141,7 @@ fun NowPlayingScreen(
     var lyricsOrigin by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var lyricsFromCover by remember { mutableStateOf(false) }
     fun openLyrics(fromCover: Boolean) {
-        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        view.haptic(Haptic.TAP)
         // While it still closes the window returns along the way it came.
         if (!lyricsWindow.visible) {
             lyricsOrigin = if (fromCover) playerWindow?.coverBounds() else lyricsBanner
@@ -406,7 +408,7 @@ fun NowPlayingScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable {
-                                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                        view.haptic(Haptic.TAP)
                                         onOpenArtistProfile?.invoke(song.artist)
                                     }
                                     .padding(vertical = 2.dp)
@@ -416,7 +418,7 @@ fun NowPlayingScreen(
                         val isSavedAnywhere = isFavorite || playlists.any { pl -> pl.songs.any { it.id == song.id } }
                         IconButton(
                             onClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                view.haptic(Haptic.TAP)
                                 showAddToPlaylistSheet = true
                             }
                         ) {
@@ -492,7 +494,7 @@ fun NowPlayingScreen(
                     ) {
                         IconButton(
                             onClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                view.haptic(Haptic.TAP)
                                 onToggleShuffle()
                             }
                         ) {
@@ -504,7 +506,7 @@ fun NowPlayingScreen(
                         }
                         IconButton(
                             onClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                view.haptic(Haptic.SNAP)
                                 onPrevious()
                             },
                             modifier = Modifier.size(48.dp)
@@ -526,7 +528,7 @@ fun NowPlayingScreen(
 
                         IconButton(
                             onClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                view.haptic(Haptic.SNAP)
                                 onNext()
                             },
                             modifier = Modifier.size(48.dp)
@@ -539,7 +541,7 @@ fun NowPlayingScreen(
                         }
                         IconButton(
                             onClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                view.haptic(Haptic.TAP)
                                 onCycleRepeat()
                             }
                         ) {
@@ -567,7 +569,7 @@ fun NowPlayingScreen(
                     ) {
                         IconButton(
                             onClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                view.haptic(Haptic.TAP)
                                 showSleepDialog = true
                             }
                         ) {
@@ -583,7 +585,7 @@ fun NowPlayingScreen(
                             if (onDownloadTrack != null) {
                                 IconButton(
                                     onClick = {
-                                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                        view.haptic(Haptic.TAP)
                                         onDownloadTrack()
                                     }
                                 ) {
@@ -597,7 +599,7 @@ fun NowPlayingScreen(
                         } else {
                             IconButton(
                                 onClick = {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    view.haptic(Haptic.TAP)
                                     onOpenTagEditor()
                                 }
                             ) {
@@ -612,7 +614,7 @@ fun NowPlayingScreen(
                         if (shareUrl != null) {
                             IconButton(
                                 onClick = {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    view.haptic(Haptic.TAP)
                                     if (scShareUrl != null) {
                                         SoundCloudRepository.shareSongLink(context, song)
                                     } else {
@@ -630,7 +632,7 @@ fun NowPlayingScreen(
 
                         IconButton(
                             onClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                view.haptic(Haptic.TAP)
                                 showQueueSheet = true
                             }
                         ) {
@@ -651,7 +653,7 @@ fun NowPlayingScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(16.dp))
                             .clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                view.haptic(Haptic.TAP)
                                 showAudioOutputSheet = true
                             }
                             .padding(horizontal = 14.dp, vertical = 2.dp)
@@ -716,25 +718,25 @@ fun NowPlayingScreen(
                     enableBlur = enableBlur,
                     useLiquidGlass = useLiquidGlass,
                     onTogglePlay = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        view.haptic(Haptic.FIRM)
                         onTogglePlay()
                     },
                     onPrevious = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        view.haptic(Haptic.SNAP)
                         onPrevious()
                     },
                     onNext = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        view.haptic(Haptic.SNAP)
                         onNext()
                     },
                     onSeekToLine = { timestampMs ->
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        view.haptic(Haptic.TAP)
                         onSeek(timestampMs)
                     },
                     onRefresh = onRefreshLyrics,
                     onTranslate = onTranslateLyrics,
                     onBackToCover = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        view.haptic(Haptic.TAP)
                         showLyrics = false
                     }
                 )
@@ -834,6 +836,7 @@ private fun AddToPlaylistOrFavoritesSheet(
     onCreatePlaylist: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val view = LocalView.current
     val strings = LocalStrings.current
     var showCreateDialog by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
@@ -904,6 +907,7 @@ private fun AddToPlaylistOrFavoritesSheet(
                     }
                 },
                 modifier = Modifier.clickable {
+                    view.haptic(if (isFavorite) Haptic.OFF else Haptic.SUCCESS)
                     onToggleFavorite()
                 }
             )
@@ -1057,7 +1061,7 @@ private fun AddToPlaylistOrFavoritesSheet(
 @Composable
 private fun PlayerBackground(song: Song, blurredCover: Boolean, modifier: Modifier) = Box(modifier.background(MaterialTheme.colorScheme.background)) {
     if (blurredCover && android.os.Build.VERSION.SDK_INT >= 31) {
-        FadingArtwork(song, Modifier.matchParentSize().blur(70.dp))
+        FadingArtwork(song, Modifier.matchParentSize().parallax((-26).dp, spare = 1.14f).blur(70.dp))
         Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.background.copy(alpha = .48f)))
     }
 }
@@ -1632,7 +1636,7 @@ private fun FullScreenLyricsLayout(
                                     isLiquidGlass = useLiquidGlass
                                 )
                                 .clickable {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    view.haptic(Haptic.TAP)
                                     showSourceMenu = !showSourceMenu
                                 }
                                 .padding(horizontal = 12.dp),
@@ -1728,7 +1732,7 @@ private fun FullScreenLyricsLayout(
                                 isLiquidGlass = useLiquidGlass
                             )
                             .clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                view.haptic(Haptic.TAP)
                                 if (isPlainMode) {
                                     val plainText = lyrics
                                         .filter { !it.isInstrumental && !it.isTranslation && it.content.isNotBlank() }

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LocalTextStyle
@@ -17,9 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalCursorBlinkEnabled
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
+import com.lormusic.app.KeyClicks
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -45,6 +48,23 @@ private fun caretAlpha(focused: Boolean, text: String): Float {
     return stepped
 }
 
+/** The same callback, but the keys can be heard. */
+@Composable
+private fun heard(value: String, onValueChange: (String) -> Unit): (String) -> Unit {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { KeyClicks.prepare(context) }
+    return { KeyClicks.typed(context, value, it); onValueChange(it) }
+}
+
+/** Return and its relatives do not change the text, so they click here. Empty actions keep the system's behaviour. */
+@Composable
+private fun heard(actions: KeyboardActions): KeyboardActions {
+    val context = LocalContext.current
+    fun click(action: (KeyboardActionScope.() -> Unit)?): (KeyboardActionScope.() -> Unit)? =
+        action?.let { { KeyClicks.play(context, KeyClicks.Key.WIDE); it() } }
+    return KeyboardActions(click(actions.onDone), click(actions.onGo), click(actions.onNext), click(actions.onPrevious), click(actions.onSearch), click(actions.onSend))
+}
+
 /** [BasicTextField] with a fading caret. */
 @Composable
 fun SmoothTextField(
@@ -65,8 +85,8 @@ fun SmoothTextField(
     // The stock caret switches on and off; hold it on and fade the color instead.
     CompositionLocalProvider(LocalCursorBlinkEnabled provides false) {
         BasicTextField(
-            value, onValueChange, modifier, textStyle = textStyle, keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions, singleLine = singleLine, maxLines = maxLines,
+            value, heard(value, onValueChange), modifier, textStyle = textStyle, keyboardOptions = keyboardOptions,
+            keyboardActions = heard(keyboardActions), singleLine = singleLine, maxLines = maxLines,
             interactionSource = interaction, cursorBrush = SolidColor(cursorColor.copy(alpha = cursorColor.alpha * alpha)),
             decorationBox = decorationBox,
         )
@@ -101,10 +121,10 @@ fun SmoothOutlinedTextField(
     val alpha = caretAlpha(focused, value)
     CompositionLocalProvider(LocalCursorBlinkEnabled provides false) {
         OutlinedTextField(
-            value, onValueChange, modifier, enabled = enabled, textStyle = textStyle, label = label,
+            value, heard(value, onValueChange), modifier, enabled = enabled, textStyle = textStyle, label = label,
             placeholder = placeholder, leadingIcon = leadingIcon, trailingIcon = trailingIcon,
             supportingText = supportingText, isError = isError, visualTransformation = visualTransformation,
-            keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, singleLine = singleLine,
+            keyboardOptions = keyboardOptions, keyboardActions = heard(keyboardActions), singleLine = singleLine,
             maxLines = maxLines, minLines = minLines, interactionSource = interaction, shape = shape,
             colors = colors.copy(
                 cursorColor = colors.cursorColor.copy(alpha = colors.cursorColor.alpha * alpha),
