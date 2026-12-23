@@ -1,13 +1,13 @@
 """Trains mixingbyakezhan, the AutoMix model of AkeHook.
 
-python train.py PAIRS.npz MINIDJ_DIR KEY.json OUT.json [--extra FOLDER]
+python train.py PAIRS.npz MINIDJ_DIR KEY.json PHRASES.json OUT.json [--extra FOLDER]
 
 It starts from the weights of johaness14/AI_MiniDJ (MIT) and learns from real DJ sets (djmix/transitions):
   * fits:   would a DJ put these two tracks side by side? (real neighbours against random pairs)
   * length: how many beats does the overlap last? (8, 16, 32 or 64 and more)
-KEY.json comes from key.py. FOLDER may hold styles.json (how the faders move) and *.csv of your own: bpm_prev,bpm_next,len_prev,len_next,beats — one transition per line, lengths in seconds.
+KEY.json comes from key.py, PHRASES.json from phrases.py; they are put into OUT.json as they are, and what they are checked by goes to check.json beside this script. FOLDER may hold styles.json (how the faders move) and *.csv of your own: bpm_prev,bpm_next,len_prev,len_next,beats — one transition per line, lengths in seconds.
 """
-import argparse, copy, csv, glob, io, json, pickle, sys
+import argparse, copy, csv, glob, json, os, pickle
 import numpy as np
 import torch
 from torch import nn
@@ -100,7 +100,7 @@ def classes(beats):
 
 
 def main():
-    p = argparse.ArgumentParser(); p.add_argument("pairs"); p.add_argument("minidj"); p.add_argument("key"); p.add_argument("out"); p.add_argument("--extra"); o = p.parse_args()
+    p = argparse.ArgumentParser(); p.add_argument("pairs"); p.add_argument("minidj"); p.add_argument("key"); p.add_argument("phrases"); p.add_argument("out"); p.add_argument("--extra"); o = p.parse_args()
     d = np.load(o.pairs); x, target = d["x"][:, :4], classes(d["beats"])
     mixes = np.unique(d["mix"]); np.random.default_rng(7).shuffle(mixes)
     # Whole sets are kept aside: neighbours within a set know too much about each other.
@@ -169,8 +169,10 @@ def main():
     net = min(nets["from MiniDJ"], key=loss)
     layers = [{"w": [[round(v, 5) for v in r] for r in m.weight.tolist()], "b": [round(v, 5) for v in m.bias.tolist()]} for m in (net.a, net.b, net.c, net.fits, net.length)]
     check = x[part == 2][:6]
+    key, phrases = json.load(open(o.key)), json.load(open(o.phrases))
+    json.dump({"key": key.pop("check"), "phrases": phrases.pop("check")}, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "check.json"), "w"), separators=(",", ":"))
     with torch.no_grad(): f, l = net(torch.tensor(inputs(check)))
-    json.dump({"name": "mixingbyakezhan", "version": 2, "lengths": LENGTHS, "layers": layers, "key": json.load(open(o.key)), "styles": json.load(open((o.extra or "chosen") + "/styles.json")),
+    json.dump({"name": "mixingbyakezhan", "version": 3, "lengths": LENGTHS, "layers": layers, "key": key, "phrases": phrases["phrases"], "style": phrases["style"], "styles": json.load(open((o.extra or "chosen") + "/styles.json")),
                "check": [{"x": [round(float(v), 4) for v in c], "fits": float(a), "length": [float(v) for v in b]} for c, a, b in zip(check, f.sigmoid(), l.softmax(1))]}, open(o.out, "w"), separators=(",", ":"))
     for a, b in ((124, 125), (124, 90), (70, 140), (100, 108), (100, 104)):
         with torch.no_grad(): f, l = net(torch.tensor(inputs(np.array([[a, b, 210, 210]], np.float32))))

@@ -24,17 +24,18 @@ internal data class Key(val tonic: Int, val minor: Boolean) {
     }
 }
 
-/** What the picker knows about a song. @property sure how certain the key is, 0 to 1. */
-internal data class TrackTone(val bpm: Double?, val key: Key?, val sure: Double) {
-    fun save() = "${bpm ?: 0.0};${key?.tonic ?: -1};${key?.minor ?: false};$sure"
+/** What the picker knows about a song. @property sure how certain the key is, 0 to 1. @property style see [StyleModel]. */
+internal class TrackTone(val bpm: Double?, val key: Key?, val sure: Double, val style: FloatArray? = null) {
+    fun save() = "${bpm ?: 0.0};${key?.tonic ?: -1};${key?.minor ?: false};$sure;${style?.joinToString(",") ?: ""}"
     val known get() = bpm != null && key != null && sure >= SURE
 
     companion object {
         /** Below that the key is wrong too often to choose songs by it. */
         const val SURE = .5
         fun load(line: String?): TrackTone? = runCatching {
-            val (bpm, tonic, minor, sure) = line!!.split(';')
-            TrackTone(bpm.toDouble().takeIf { it > 0 }, tonic.toInt().takeIf { it >= 0 }?.let { Key(it, minor.toBoolean()) }, sure.toDouble())
+            val (bpm, tonic, minor, sure, style) = line!!.split(';')
+            TrackTone(bpm.toDouble().takeIf { it > 0 }, tonic.toInt().takeIf { it >= 0 }?.let { Key(it, minor.toBoolean()) }, sure.toDouble(),
+                style.takeIf { it.isNotEmpty() }?.split(',')?.map { it.toFloat() }?.toFloatArray())
         }.getOrNull()
     }
 }
@@ -77,84 +78,116 @@ internal class Ear(private val rate: Int, seconds: Int, private val melody: Bool
     }
 
     fun tempo(begins: Double) = findTempo(bands.map { it.copyOf(count) }, 5.0, begins)
-    fun notes() = chroma(sound.copyOf(heard), rate.toDouble() / every)
+    fun notes() = sheetOf(sound.copyOf(heard), rate.toDouble() / every)
+    /** What every beat of [tempo] sounds like; [begins] as it was for the tempo. */
+    fun beats(tempo: Tempo, begins: Double) = beatsOf(bands.map { it.copyOf(count) }, sound.copyOf(heard), rate.toDouble() / every, tempo, begins)
+    /** What the whole of it sounds like. */
+    fun colour(tempo: Tempo?) = colourOf(bands.map { it.copyOf(count) }, sound.copyOf(heard), rate.toDouble() / every, tempo)
 }
 
 private const val FRAME = 8192
+/** Half semitones, six octaves from the lowest C of a piano. */
+private const val STEPS = 144
 
 /**
- * How strong each of the twelve notes is in [sound] (mono, [rate] samples a second): in the bass, the middle and the top.
+ * A sheet of [sound] (mono, [rate] samples a second): how strong each of [STEPS] half semitones is in every frame.
  * tools/automix/key.py does the same when it trains.
  */
-internal fun chroma(sound: FloatArray, rate: Double): DoubleArray? {
-    val low = (35 * FRAME / rate).toInt() + 1
-    val high = minOf((2100 * FRAME / rate).toInt(), FRAME / 2 - 1)
-    val bins = high - low + 1
-    val mean = DoubleArray(bins)
+internal fun sheetOf(sound: FloatArray, rate: Double): Array<FloatArray>? {
+    val frames = (sound.size - FRAME) / (FRAME / 2) + 1
+    if (sound.size < FRAME || frames < 8) return null
+    val bins = FRAME / 2 + 1
+    val window = DoubleArray(FRAME) { .5 - .5 * cos(2 * PI * it / FRAME) }
     val re = DoubleArray(FRAME); val im = DoubleArray(FRAME)
-    var frames = 0
-    var at = 0
-    val near = DoubleArray(41)
-    while (at + FRAME <= sound.size) {
-        for (i in 0 until FRAME) { re[i] = sound[at + i] * (.5 - .5 * cos(2 * PI * i / FRAME)); im[i] = 0.0 }
+    val low = (150 * FRAME / rate).toInt() + 1; val high = minOf((2100 * FRAME / rate).toInt(), bins - 1)
+    val mean = DoubleArray(bins)
+    val power = Array(frames) { frame ->
+        for (i in 0 until FRAME) { re[i] = sound[frame * (FRAME / 2) + i] * window[i]; im[i] = 0.0 }
         transform(re, im)
-        val power = DoubleArray(bins) { sqrt(re[it + low] * re[it + low] + im[it + low] * im[it + low]) }
-        val top = power.max()
-        if (top > 1e-3) {
-            // What stands above its surroundings is a note; an even carpet of sound is drums and noise.
-            for (i in 0 until bins) {
-                for (j in 0..40) near[j] = power.getOrElse(i + j - 20) { 0.0 }
-                near.sort()
-                mean[i] += sqrt(max(power[i] - near[20], 0.0) / top)
-            }
-            frames++
-        }
-        at += FRAME / 2
+        val x = FloatArray(bins) { sqrt(re[it] * re[it] + im[it] * im[it]).toFloat() }
+        var top = 1e-9; for (i in low..high) top = max(top, x[i].toDouble())
+        for (i in low..high) mean[i] += x[i] / top
+        x
     }
-    if (frames < 4) return null
-    val pitch = DoubleArray(bins) { 12 * MixModel.log2((it + low) * rate / FRAME / 440) + 69 }
-    fun hertz(i: Int) = (i + low) * rate / FRAME
+    fun pitch(bin: Int) = 12 * MixModel.log2(max(bin * rate / FRAME, 1.0) / 440) + 69
     // Records are not always tuned to 440.
-    val tuning = (0..19).map { -.5 + it * .05 }.maxByOrNull { shift ->
-        pitch.indices.sumOf { i -> if (hertz(i) > 150) mean[i] * cos(PI * (pitch[i] - shift - round(pitch[i] - shift))).pow(8) else 0.0 }
+    val tuning = (0..19).map { it * .05 - .5 }.maxByOrNull { shift ->
+        (low..high).sumOf { val p = pitch(it) - shift; mean[it] * mean[it] * cos(PI * (p - round(p))).pow(8) }
     }!!
-    val result = DoubleArray(36)
-    for ((band, edges) in listOf(40.0 to 160.0, 160.0 to 640.0, 640.0 to 2000.0).withIndex()) {
-        val notes = DoubleArray(12); val weights = DoubleArray(12)
-        for (i in 0 until bins) if (hertz(i) >= edges.first && hertz(i) < edges.second) {
-            val exact = pitch[i] - tuning; val note = Math.rint(exact)
-            val weight = cos(PI * (exact - note)).pow(4)
-            val name = Math.floorMod(note.toInt(), 12)
-            notes[name] += weight * mean[i]; weights[name] += weight
-        }
-        for (i in 0..11) notes[i] /= max(weights[i], 1e-9)
-        val middle = notes.average()
-        val size = sqrt(notes.sumOf { (it - middle) * (it - middle) }) + 1e-9
-        for (i in 0..11) result[band * 12 + i] = (notes[i] - middle) / size
+    class Part(val bin: Int, val weight: Float)
+    val parts = Array(STEPS) { ArrayList<Part>() }
+    for (bin in (25 * FRAME / rate).toInt() + 1 until bins) {
+        val at = (pitch(bin) - tuning - 24) * 2
+        for (step in at.toInt()..at.toInt() + 1) { val weight = 1 - abs(at - step); if (step in 0 until STEPS && weight > 0) parts[step] += Part(bin, weight.toFloat()) }
     }
-    return result
+    val sums = parts.map { p -> max(p.sumOf { it.weight.toDouble() }, 1e-9).toFloat() }
+    val sheet = Array(STEPS) { FloatArray(frames) }
+    for (frame in 0 until frames) {
+        var level = 0f
+        for (step in 0 until STEPS) { var v = 0f; for (part in parts[step]) v += part.weight * power[frame][part.bin]; v /= sums[step]; sheet[step][frame] = v; level += v }
+        level = level / STEPS + 1e-6f
+        for (step in 0 until STEPS) sheet[step][frame] = kotlin.math.ln(1 + sheet[step][frame] / level)
+    }
+    return sheet
 }
 
-/** Tells the key by the notes. It learned that from two hundred tracks whose keys are known. */
+/** Tells the key by the sheet: a small network which learned from the electronic tracks of GiantSteps. */
 internal class KeyModel(json: JSONObject) {
-    private val weights = json.getJSONArray("w").let { all -> List(2) { i -> all.getJSONArray(i).let { w -> DoubleArray(36) { w.getDouble(it) } } } }
-    private val bias = json.getJSONArray("b").let { doubleArrayOf(it.getDouble(0), it.getDouble(1)) }
+    private class Conv(json: JSONObject) {
+        val shape = json.getJSONArray("shape").let { s -> IntArray(4) { s.getInt(it) } }
+        val weights = json.getJSONArray("w").floats(); val bias = json.getJSONArray("b").floats()
 
-    fun tell(notes: DoubleArray): Pair<Key, Double> {
+        /** The size stays the same: outside there is silence. */
+        operator fun invoke(x: Array<Array<FloatArray>>): Array<Array<FloatArray>> {
+            val (outs, ins, tall, wide) = shape; val height = x[0].size; val width = x[0][0].size
+            return Array(outs) { o ->
+                val y = Array(height) { FloatArray(width) { bias[o] } }
+                for (i in 0 until ins) for (a in 0 until tall) for (b in 0 until wide) {
+                    val weight = weights[((o * ins + i) * tall + a) * wide + b]; val dy = a - tall / 2; val dx = b - wide / 2
+                    for (h in max(0, -dy) until minOf(height, height - dy)) { val from = x[i][h + dy]; val to = y[h]; for (w in max(0, -dx) until minOf(width, width - dx)) to[w] += weight * from[w + dx] }
+                }
+                for (row in y) for (w in row.indices) if (row[w] < 0) row[w] = 0f
+                y
+            }
+        }
+    }
+    private val convs = json.getJSONArray("convs").let { all -> List(all.length()) { Conv(all.getJSONObject(it)) } }
+    private val fold = json.getJSONArray("fold").floats(); private val foldBias = json.getJSONArray("foldBias").floats()
+    private val ask = json.getJSONArray("ask").floats(); private val askBias = json.getJSONArray("askBias").floats()
+
+    fun tell(sheet: Array<FloatArray>): Pair<Key, Double> {
+        val chances = chances(sheet); val best = chances.indices.maxByOrNull { chances[it] }!!
+        return Key(best % 12, best >= 12) to chances[best]
+    }
+
+    /** A chance for each of the twelve major and then the twelve minor keys. */
+    fun chances(sheet: Array<FloatArray>): DoubleArray {
+        var x = arrayOf(sheet)
+        for (conv in convs) x = conv(x)
+        val channels = x.size; val size = foldBias.size; val octaves = STEPS / 24
+        val means = Array(channels) { c -> FloatArray(STEPS) { x[c][it].average().toFloat() } }
+        // The same note of all octaves together.
+        val notes = Array(24) { note -> FloatArray(size) { h ->
+            var sum = foldBias[h]
+            for (c in 0 until channels) for (o in 0 until octaves) sum += fold[h * channels * octaves + c * octaves + o] * means[c][o * 24 + note]
+            max(sum, 0f)
+        } }
         val scores = DoubleArray(24) { k ->
-            val tonic = k % 12; val kind = k / 12
-            bias[kind] + (0..35).sumOf { weights[kind][it] * notes[it / 12 * 12 + (it + tonic) % 12] }
+            val kind = k / 12; var sum = askBias[kind]
+            for (n in 0 until 24) for (h in 0 until size) sum += ask[(kind * 24 + n) * size + h] * notes[(n + 2 * (k % 12)) % 24][h]
+            sum.toDouble()
         }
         val top = scores.max()
         val parts = scores.map { exp(it - top) }
-        val best = scores.indices.maxByOrNull { scores[it] }!!
-        return Key(best % 12, best >= 12) to parts[best] / parts.sum()
+        return DoubleArray(24) { parts[it] / parts.sum() }
     }
 }
 
+internal fun org.json.JSONArray.floats() = FloatArray(length()) { getDouble(it).toFloat() }
+
 /**
  * Which of [songs] should follow [now]: one in the same key, as fast or faster. Null when there is none.
- * The nearest tempo wins, and among about equal ones the pair which the model likes.
+ * The nearest tempo wins, and among about equal ones the pair which the model likes and which sounds alike.
  */
 internal fun pickNext(now: TrackTone, songs: List<TrackTone?>, model: MixModel?): Int? {
     if (!now.known) return null
@@ -165,7 +198,7 @@ internal fun pickNext(now: TrackTone, songs: List<TrackTone?>, model: MixModel?)
         val ratio = MixModel.log2(song!!.bpm!! / bpm)
         val faster = ratio - round(ratio)
         if (faster < -.006 || faster > .084) null
-        else i to faster * 12 - (model?.judge(bpm, song.bpm, 210.0, 210.0)?.fits ?: 0.0)
+        else i to faster * 12 - (model?.judge(bpm, song.bpm, 210.0, 210.0)?.fits ?: 0.0) - (if (now.style != null && song.style != null) alike(now.style, song.style) * .3 else 0.0)
     }
     close.minByOrNull { it.second }?.let { return it.first }
     return fits.filter { it.value!!.bpm!! >= bpm }.minByOrNull { it.value!!.bpm!! }?.index
@@ -178,7 +211,7 @@ internal fun <T> inOrder(songs: List<T>, ids: List<String>, id: (T) -> String): 
     return ids.map { waiting[it]?.removeFirstOrNull() ?: return songs }
 }
 
-private fun transform(re: DoubleArray, im: DoubleArray) {
+internal fun transform(re: DoubleArray, im: DoubleArray) {
     val size = re.size
     var j = 0
     for (i in 1 until size) {

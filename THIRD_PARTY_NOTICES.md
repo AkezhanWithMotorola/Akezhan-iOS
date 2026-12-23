@@ -39,4 +39,6 @@ SOFTWARE.
 ## AutoMix model (app/src/main/assets/automix/mixingbyakezhan.json)
 - Trained by tools/automix/train.py, starting from the weights of AI Mini-DJ by johaness14 (MIT), https://huggingface.co/johaness14/AI_MiniDJ
 - Training data: djmix/transitions and djmix/beats-tracks, https://huggingface.co/djmix (no licence is stated there; the data itself is not a part of this repository)
-- Keys: learned from 200 tracks of GiantSteps Key, https://huggingface.co/datasets/DynamicSuperb/MARBLEKeyDetection_Giantstepskey (the tracks are not a part of this repository)
+- Keys: learned from 1202 tracks of GiantSteps Key and GiantSteps MTG Key (CC BY-SA 4.0), https://huggingface.co/datasets/ltuncay/chime-giantsteps-key
+- Bars, phrases and styles: learned from the answers of Beat This! by CPJKU (MIT), https://github.com/CPJKU/beat_this, CUE-DETR by ETH DISCO (MIT), https://github.com/eth-disco/cue-detr, and CLAP by LAION (Apache 2.0), https://huggingface.co/laion/clap-htsat-unfused
+- The music which they were asked about (GiantSteps, Free Music Archive) and their weights are not a part of this repository

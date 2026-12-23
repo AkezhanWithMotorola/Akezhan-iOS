@@ -93,6 +93,43 @@ class MixModelTest {
         }
     }
 
+    @Test fun `new parts of both tracks meet`() {
+        val bar = 60_000 / 125.0 * 4
+        fun part(first: Double, count: Int, vararg clear: Int) = Phrases(first, .9, DoubleArray(count) { if (it in clear) 1.5 else 0.0 })
+        fun sound(first: Double, from: Long, until: Long, phrases: Phrases?) = EdgeSound(Tempo(60_000 / 125.0, first), from, until, phrases)
+        val out = TrackEdge(.1, .09, null, sound(150_000.0, 150_000, 209_000, part(150_000.0, 30, 19)))
+        for (loud in listOf(.09, .01)) {
+            val quietly = TrackEdge(.1, loud, null, sound(300.0, 200, 60_000, part(300.0, 30, 12)))
+            val plan = planMix(210_000, 200_000, out to quietly, model); val plain = planMix(210_000, 200_000, edge(125.0, 150_000.0, 150_000, 209_000) to edge(125.0, 300.0, 200, 60_000), model)
+            assertTrue(plan.matched); assertEquals("a little earlier, where a part begins", 150_000 + 19 * bar, plan.start.toDouble(), 1.0)
+            assertTrue("${plain.start}", plain.start > plan.start && plain.start - plan.start <= 10_000)
+            // The bass of the next one comes with its new part, unless too much of the song would be lost.
+            val at = (plan.cue + plan.style!!.swap * plan.overlap - 300) / bar
+            if (plan.style!!.swap > 0) assertEquals(12.0, at, .5) else assertEquals(0.0, at, .5)
+        }
+    }
+
+    @Test fun `silence has neither beats nor phrases`() {
+        val silence = Ear(8000, 30, true); repeat(8000 * 30) { silence.hear(0.0) }
+        val edge = edgeOf(silence, 0.0, false, model)!!
+        assertNull(edge.sound!!.tempo); assertNull(edge.sound!!.phrases)
+    }
+
+    @Test fun `hears drums in bars`() {
+        val rate = 11025; val ear = Ear(rate, 40, true); val random = Random(3); val beat = rate * 60 / 120
+        // Two seconds of silence, then a kick on every beat, a clap on the second and the fourth, and a new chord with every bar.
+        for (i in 0 until rate * 40) {
+            val t = i - rate * 2
+            if (t < 0) { ear.hear(0.0); continue }
+            val n = t / beat; val inside = (t % beat).toDouble() / rate; val between = ((t + beat / 2) % beat).toDouble() / rate; val chord = listOf(220.0, 174.6, 261.6, 196.0)[n / 4 % 4]
+            ear.hear(.5 * exp(-inside * 25) * kotlin.math.sin(2 * Math.PI * 55 * inside) + (if (n % 2 == 1) .2 * exp(-inside * 30) * random.nextGaussian() else 0.0) +
+                .06 * exp(-between * 80) * random.nextGaussian() + .05 * (kotlin.math.sin(2 * Math.PI * chord * t / rate) + kotlin.math.sin(2 * Math.PI * chord * 1.5 * t / rate)))
+        }
+        val sound = edgeOf(ear, 10_000.0, false, model)!!.sound!!
+        assertEquals(120.0, sound.tempo!!.bpm, .2); assertEquals(sound.phrases!!.first, sound.tempo!!.bar, 0.0)
+        val away = (sound.tempo!!.bar - 12_000) / 2000; assertEquals("sure ${sound.phrases!!.sure}", 0.0, away - Math.round(away), .02)
+    }
+
     @Test fun `grooves are turned to fall together`() {
         // Kick on the first and the third beat, snare on the second and the fourth, hats between them.
         val now = DoubleArray(48).apply { this[0] = .7; this[8] = .5; this[4] = .6; this[12] = .6; this[16] = .8; this[24] = .5; this[36] = .5; this[44] = .5; for (i in 34..46 step 4) this[i] = .3 }

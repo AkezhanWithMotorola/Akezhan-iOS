@@ -115,7 +115,7 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
             cancelAnalysis()
             analyzedPair = currentUri to nextUri
             analysis = analysisScope.launch {
-                val both = analyzer.measure(currentUri, true) to analyzer.measure(nextUri, false)
+                val both = analyzer.measure(currentUri, true, model) to analyzer.measure(nextUri, false, model)
                 val keys = model?.let { listOf(analyzer.tone(currentUri, it), analyzer.tone(nextUri, it)) }.orEmpty().filterNotNull().filter { it.known }
                 clash = keys.size == 2 && !keys[0].key!!.near(keys[1].key!!)
                 // Too late for a new plan: the next track is already coming in.

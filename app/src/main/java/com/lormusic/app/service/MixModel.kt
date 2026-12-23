@@ -22,6 +22,8 @@ internal class MixModel(json: JSONObject) {
     } }
     private val lengths = json.getJSONArray("lengths").numbers()
     val key = KeyModel(json.getJSONObject("key"))
+    val phrases = PhraseModel(json.getJSONObject("phrases"))
+    val style = StyleModel(json.getJSONObject("style"))
     val styles = json.getJSONArray("styles").let { all -> List(all.length()) { MixStyle(all.getJSONObject(it)) } }
 
     /** @property fits how much the pair looks like neighbours in a DJ set, 0 to 1. @property beats how long a DJ would overlap them. */
@@ -70,11 +72,14 @@ internal class MixStyle(json: JSONObject) {
     /** @property out volume of the ending track. @property outBass how much of its bass is left. The same for the next one. */
     class Faders(val out: Double, val outBass: Double, val into: Double, val inBass: Double)
 
+    /** When the next track gets its bass. */
+    val swap = (0..100).firstOrNull { curves[3](it / 100.0) >= .5 }?.div(100.0) ?: 0.0
+
     fun at(time: Double) = Faders(curves[0](time), curves[1](time), curves[2](time), curves[3](time))
 }
 
 /** Where the music of one end of a track lies. Times are in milliseconds of the track. */
-internal data class EdgeSound(val tempo: Tempo?, val from: Long, val until: Long)
+internal data class EdgeSound(val tempo: Tempo?, val from: Long, val until: Long, val phrases: Phrases? = null)
 
 /**
  * @property bar the time of a strong beat; the others stand every [period] from it.
@@ -83,16 +88,18 @@ internal data class EdgeSound(val tempo: Tempo?, val from: Long, val until: Long
  */
 internal class Tempo(val period: Double, val bar: Double, val strength: Double = 9.0, val groove: DoubleArray? = null) { val bpm get() = 60_000 / period }
 
+/** How much louder than twenty milliseconds before it every moment of [x] is. */
+internal fun onsetsOf(x: FloatArray, hop: Double): DoubleArray {
+    val loud = DoubleArray(x.size) { ln(1 + 300.0 * x[it]) }
+    val back = (20 / hop).toInt().coerceAtLeast(1)
+    return DoubleArray(x.size) { if (it < back) 0.0 else (loud[it] - loud[it - back]).coerceAtLeast(0.0) }
+}
+
 /** Finds the pulse in [bands] (loudness of the whole, the bass and the treble for every [hop] milliseconds), or null when there is no steady one. */
 internal fun findTempo(bands: List<FloatArray>, hop: Double, begins: Double): Tempo? {
     val size = bands[0].size
     if (size * hop < 8000) return null
-    fun onsets(x: FloatArray): DoubleArray {
-        val loud = DoubleArray(size) { ln(1 + 300.0 * x[it]) }
-        // A hit is louder than the twenty milliseconds before it.
-        val back = (20 / hop).toInt().coerceAtLeast(1)
-        return DoubleArray(size) { if (it < back) 0.0 else (loud[it] - loud[it - back]).coerceAtLeast(0.0) }
-    }
+    fun onsets(x: FloatArray) = onsetsOf(x, hop)
     // Hats are heard in the treble even when a wall of sound hides them in the whole.
     val hits = DoubleArray(size)
     for (band in bands) { val part = onsets(band); val mean = part.average(); if (mean > 1e-3) for (i in 0 until size) hits[i] += part[i] / mean }
@@ -121,11 +128,7 @@ internal fun findTempo(bands: List<FloatArray>, hop: Double, begins: Double): Te
     }
     var period = lag.toDouble()
     for (step in doubleArrayOf(.005, .001, .0002)) period = (-6..6).map { period * (1 + it * step) }.maxByOrNull { strength(it) }!!
-    fun on(x: DoubleArray, first: Double, every: Double): Double {
-        var sum = 0.0; var n = 0; var at = first
-        while (at < size - 1) { val i = at.toInt(); sum += maxOf(x[i], x[i + 1], if (i > 0) x[i - 1] else 0.0); n++; at += every }
-        return if (n == 0) 0.0 else sum / n
-    }
+    fun on(x: DoubleArray, first: Double, every: Double) = strike(x, first, every)
     val offsets = DoubleArray(period.toInt()) { on(hits, it.toDouble(), period) }
     // In noise every offset is about as good as the best one; a real pulse stands far above the others.
     if (offsets.max() < 1.7 * offsets.average()) return null
@@ -135,14 +138,26 @@ internal fun findTempo(bands: List<FloatArray>, hop: Double, begins: Double): Te
     val offset = offsets.indices.maxByOrNull { offsets[it] + 2 * on(low, it.toDouble(), period) / kick }!!.toDouble()
     val bar = (0..3).maxByOrNull { on(low, offset + it * period, period * 4) }!!
     val first = offset + bar * period
+    return Tempo(period * hop, begins + first * hop, offsets.max() / offsets.average(), grooveOf(bands, first, period, hop))
+}
+
+/** How strong the hits of [x] are at [first] and every [every] places after it. */
+private fun strike(x: DoubleArray, first: Double, every: Double): Double {
+    var sum = 0.0; var n = 0; var at = first
+    while (at < x.size - 1) { val i = at.toInt(); sum += maxOf(x[i], x[i + 1], if (i > 0) x[i - 1] else 0.0); n++; at += every }
+    return if (n == 0) 0.0 else sum / n
+}
+
+/** The hits at the sixteen steps of a bar which begins at [first]. */
+internal fun grooveOf(bands: List<FloatArray>, first: Double, period: Double, hop: Double): DoubleArray {
     val groove = DoubleArray(48)
     for (band in 0..2) {
-        val part = if (band == 1) low else onsets(bands[band])
-        val steps = DoubleArray(16) { on(part, (first + it * period / 4) % (period * 4), period * 4) }
+        val part = onsetsOf(bands[band], hop)
+        val steps = DoubleArray(16) { strike(part, (first + it * period / 4) % (period * 4), period * 4) }
         val middle = steps.average(); val size = kotlin.math.sqrt(steps.sumOf { (it - middle) * (it - middle) }) + 1e-9
         for (i in 0..15) groove[band * 16 + i] = (steps[i] - middle) / size
     }
-    return Tempo(period * hop, begins + first * hop, offsets.max() / offsets.average(), groove)
+    return groove
 }
 
 /** By how many sixteenths [next] is to be turned so that its hits fall on those of [now]. Its own first beat is kept unless another one is clearly better. */
@@ -183,16 +198,31 @@ internal fun planMix(duration: Long, nextDuration: Long, ends: Pair<TrackEdge?, 
     var beats = 2.0.pow(round(MixModel.log2(opinion.beats))).coerceIn(16.0, if (clash) 16.0 else 64.0)
     while (beats > 8 && beats * a.period > minOf(36_000L, duration / 5)) beats /= 2
     val overlap = beats * a.period
-    val bars = kotlin.math.floor((end - overlap - a.bar) / (a.period * 4))
-    val start = a.bar + bars * a.period * 4
-    if (start < duration / 2) return simple
     // A track which begins at full strength takes over at once; a quiet beginning is brought in slowly.
     val strong = !clash && ends.second!!.run { edgeRms > rms * .7 }
     val style = model.styles.firstOrNull { it.name == if (strong) "takeover" else "blend" } ?: model.styles.first()
-    // At half or double tempo the bars differ in length, and there is nothing to compare.
-    val first = b.bar + (if (round(ratio) == 0.0) turnOf(a.groove, b.groove) else 0) * b.period / 4
-    val ahead = kotlin.math.ceil((next.from - first - b.period * .2) / (b.period * 4))
-    return MixPlan(round(start).toLong(), round(first + ahead * b.period * 4).toLong().coerceAtLeast(0), round(overlap).toLong(), speed.toFloat(), style)
+    val bar = a.period * 4
+    val latest = a.bar + kotlin.math.floor((end - overlap - a.bar) / bar) * bar
+    // Better a little earlier than in the middle of a phrase. More than a few bars of a song are not to be lost for that.
+    val start = (0..minOf(8, (10_000 / bar).toInt())).map { latest - it * bar }.filter { it >= duration / 2 }
+        .maxByOrNull { news(out.phrases, it, bar) - (latest - it) / bar * .06 } ?: return simple
+    // At half or double tempo the bars differ in length, and there is nothing to compare. Bars which are surely known need no turning.
+    val known = listOf(out, next).all { (it.phrases?.sure ?: 0.0) >= .7 }
+    val first = b.bar + (if (round(ratio) == 0.0 && !known) turnOf(a.groove, b.groove) else 0) * b.period / 4
+    val nextBar = b.period * 4
+    val ahead = kotlin.math.ceil((next.from - first - b.period * .2) / nextBar)
+    // The next track gets its bass where a new part of it begins.
+    val swap = round(style.swap * overlap * speed / nextBar) * nextBar
+    val cue = (0..8).map { first + (ahead + it) * nextBar }.maxByOrNull { news(next.phrases, it + swap, nextBar) + (if (swap > 0) .3 * news(next.phrases, it, nextBar) else 0.0) - (it - first - ahead * nextBar) / nextBar * .06 }!!
+    return MixPlan(round(start).toLong(), round(cue).toLong().coerceAtLeast(0), round(overlap).toLong(), speed.toFloat(), style)
+}
+
+/** How new the music sounds at [time]; 0 when nothing is known. */
+private fun news(phrases: Phrases?, time: Double, bar: Double): Double {
+    val place = (time - (phrases ?: return 0.0).first) / bar
+    // Where the count was turned by some beats, the phrases do not apply.
+    if (abs(place - round(place)) > .1) return 0.0
+    return phrases.news.getOrElse(round(place).toInt()) { 0.0 }
 }
 
 /** By how many milliseconds of its own the next track is behind the beat of the ending one; negative when it is ahead. */

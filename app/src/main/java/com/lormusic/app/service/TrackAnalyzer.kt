@@ -22,20 +22,21 @@ internal class TrackAnalyzer(private val context: Context) {
     /** What was heard of a file. @property begins where the hearing began, in milliseconds of the track. */
     private class Heard(val ear: Ear, val begins: Double)
 
-    suspend fun measure(uri: Uri, ending: Boolean): TrackEdge? = withContext(Dispatchers.IO) {
+    suspend fun measure(uri: Uri, ending: Boolean, model: MixModel?): TrackEdge? = withContext(Dispatchers.IO) {
         val key = "${stamp(uri) ?: return@withContext null}:$ending"
         cache.get(key)?.let { return@withContext it }
-        val heard = listen(uri, if (ending) 60 else 30, false) { if (ending) (it - 60_000_000L).coerceAtLeast(0) else 0L } ?: return@withContext null
-        edgeOf(heard.ear, heard.begins, ending)?.also { cache.put(key, it) }
+        val heard = listen(uri, 60, model != null) { if (ending) (it - 60_000_000L).coerceAtLeast(0) else 0L } ?: return@withContext null
+        edgeOf(heard.ear, heard.begins, ending, model)?.also { cache.put(key, it) }
     }
 
     /** Tempo and key of a whole song by forty seconds from its middle. Remembered for good: a song does not change. */
     suspend fun tone(uri: Uri, model: MixModel): TrackTone? = withContext(Dispatchers.IO) {
-        val key = "2:${stamp(uri) ?: return@withContext null}"
+        val key = "3:${stamp(uri) ?: return@withContext null}"
         TrackTone.load(tones.getString(key, null))?.let { return@withContext it }
         val heard = listen(uri, 40, true) { (it / 2 - 20_000_000L).coerceAtLeast(0) } ?: return@withContext null
         val told = heard.ear.notes()?.let { model.key.tell(it) }
-        TrackTone(heard.ear.tempo(0.0)?.bpm, told?.first, told?.second ?: 0.0).also { tones.edit().putString(key, it.save()).apply() }
+        val tempo = heard.ear.tempo(0.0)
+        TrackTone(tempo?.bpm, told?.first, told?.second ?: 0.0, heard.ear.colour(tempo)?.let { model.style.tell(it) }).also { tones.edit().putString(key, it.save()).apply() }
     }
 
     private val tones = context.getSharedPreferences("mix_tones", Context.MODE_PRIVATE)
@@ -123,7 +124,7 @@ internal class TrackAnalyzer(private val context: Context) {
 }
 
 /** Sums up one end of a track. @param begins where [ear] began to listen, in milliseconds of the track. */
-internal fun edgeOf(ear: Ear, begins: Double, ending: Boolean): TrackEdge? {
+internal fun edgeOf(ear: Ear, begins: Double, ending: Boolean, model: MixModel? = null): TrackEdge? {
     val count = ear.count
     val energy = ear.bands[0]
     if (count < 400) return null
@@ -134,7 +135,9 @@ internal fun edgeOf(ear: Ear, begins: Double, ending: Boolean): TrackEdge? {
     fun sounds(i: Int) = (i until minOf(i + 10, count)).sumOf { energy[it].toDouble() } / 10 > maxOf(.003, rms * .08)
     val from = (0 until count step 10).firstOrNull(::sounds) ?: 0
     val until = (0 until count step 10).lastOrNull(::sounds)?.plus(10) ?: count
-    val sound = EdgeSound(ear.tempo(begins), (begins + from * 5).toLong(), (begins + until * 5).toLong())
+    val tempo = ear.tempo(begins)
+    val bars = tempo?.let { model?.phrases?.hear(ear, it, begins) }
+    val sound = EdgeSound(bars?.first ?: tempo, (begins + from * 5).toLong(), (begins + until * 5).toLong(), bars?.second)
     val edge = if (ending) frames.takeLast(40) else frames.take(40)
     return TrackEdge(frames.average(), edge.average(), beatPeriod(frames), sound)
 }

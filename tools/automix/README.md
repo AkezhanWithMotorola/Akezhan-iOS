@@ -1,14 +1,17 @@
 # mixingbyakezhan
 
-The AutoMix model of AkeHook. It is about 3,300 numbers in a JSON file and runs on the phone, so AutoMix needs no server. It has four parts:
+The AutoMix model of AkeHook. It is about 16,300 numbers in a JSON file and runs on the phone, so AutoMix needs no server. Its parts:
 
 * **fits** - would a DJ put these two tracks side by side? Below 0.5 they only fade.
 * **length** - for how many beats should they overlap?
-* **key** - which of the 24 keys is a song in, by the strength of its notes?
+* **key** - which of the 24 keys is a song in?
+* **bars** - which beat is the first one of a bar?
+* **news** - where does a new part of the song begin? Transitions begin and end there.
+* **style** - what does a song sound like? Of two songs in the same key and at the same tempo the more similar one plays next.
 * **styles** - how the volume and the bass of both tracks move during the transition.
 
-Where the beats are is found by the app itself (`service/MixModel.kt`, `service/TrackTone.kt`). With AutoMix on, the app looks
-through the queue and puts a song of the same key and the same or a higher tempo next.
+The tempo is found by the app itself (`service/MixModel.kt`). With AutoMix on, the app looks through the queue and puts a song of
+the same key and the same or a higher tempo next.
 
 ## Results
 
@@ -32,8 +35,28 @@ picked by hand from videos of AutoMix on iOS and mixes on Spotify (64, 64, 64, 3
 
 The last line is the honest one: five examples teach these five, not taste in general.
 
-**key**, on 200 tracks of GiantSteps, each judged by weights which never saw it: right for 57% of them. The model is sure of half of
-them, and then it is right in 78% of cases. The app ignores the others. Major keys are recognised worse than minor ones: only 32 tracks were major.
+**key**, learned from the 599 tracks of GiantSteps MTG Key and judged by the 603 tracks of GiantSteps Key, no artist in both; after that it learns from all of them:
+
+| | right | sure of | right when sure |
+|---|---|---|---|
+| strength of the twelve notes, same tracks | 0.57 | 0.53 | 0.76 |
+| **convolutions on the spectrum** | **0.61** | **0.49** | **0.79** |
+
+When it is sure and wrong, half of the time the key is a neighbour on the wheel, which sounds well too (0.89 together). The app chooses songs only by keys
+it is sure of. Major keys are recognised much worse than minor ones (0.34 against 0.66): only a fifth of the tracks are major.
+
+**bars, news, style** are small pupils of large models which are too heavy for a phone. Judged by tracks which they never saw, and by the
+answers of the large models, not by people:
+
+| | before | now | by chance |
+|---|---|---|---|
+| bars: the first beat found (558 ends of 339 tracks, by Beat This!) | 0.43 | **0.75** | 0.13 |
+| bars: found, when sure (0.44 of them) | | **0.92** | |
+| bars: all beats half a beat off | 0.18 | **0.10** | |
+| news: the right phase of the eight-bar phrases (487 ends, by CUE-DETR) | | **0.57** | 0.13 |
+| style: the nearest song is nearer than ... of the others (874 songs, by CLAP) | | **0.78** | 0.50 |
+
+On 39 pairs of songs from the Free Music Archive, mixed by the code of the app, the hits of both fall together within 30 ms in 67% (56% before).
 
 **styles** (`chosen/styles.json`) were read off the curves on the screen of the videos.
 
@@ -44,10 +67,30 @@ python -m venv v && v/bin/pip install torch numpy scipy pyarrow
 sh download.sh data                       # 1.5 GB
 v/bin/python prepare.py data pairs.npz
 v/bin/python key.py TRACKS_DIR LABELS.tsv key.json   # see the beginning of key.py
-v/bin/python train.py pairs.npz data/minidj key.json ../../app/src/main/assets/automix/mixingbyakezhan.json --extra chosen
+
+# What the large models say of a folder of NAME.RATE.raw (mono, 16 bit)...
+v/bin/pip install librosa onnxruntime transformers timm matplotlib
+sh download.sh models teachers
+for t in beat cue clap; do v/bin/python teach.py $t MUSIC models answers; done
+# ...what the app hears of it...
+(cd ../.. && AUTOMIX_MUSIC=MUSIC AUTOMIX_OUT=heard ./gradlew :app:testDebugUnitTest --tests '*TeachDump*')
+# ...and the lesson.
+v/bin/python phrases.py heard answers phrases.json
+
+v/bin/python train.py pairs.npz data/minidj key.json phrases.json ../../app/src/main/assets/automix/mixingbyakezhan.json --extra chosen
 ```
 
-It takes about two minutes on four cores; no GPU is needed.
+No GPU is needed. `train.py` takes about two minutes on four cores, `key.py` about ten, `teach.py` about ten seconds per track.
+
+## What was looked at and not taken
+
+* [automix-engine](https://github.com/VertexSelection/automix-engine): the idea that both tracks meet at the beginning of a part comes from there; it separates stems with Demucs, which a phone cannot do in time.
+* [ai-dj-v4](https://github.com/Uday-461/ai-dj-v4): no licence and no weights.
+* [DJtransGAN](https://github.com/ChenPaulYu/DJtransGAN) and [SCNet](https://github.com/starrytong/SCNet): the weights are only on Google Drive, which could not be reached.
+* [unified-source-separation](https://github.com/merlresearch/unified-source-separation) (AGPL): separates sources; too heavy for a phone.
+* [real_time_plp](https://github.com/groupmm/real_time_plp): follows the beat of live sound; the app hears its files in advance.
+* [anira](https://github.com/anira-project/anira): runs large networks inside an audio thread; the networks here are small and do not run there.
+* [stable-audio-open](https://huggingface.co/stabilityai/stable-audio-open-1.0): makes new sounds from text, does not mix; 5 GB behind a licence form.
 
 ## Teaching it your own mixes
 
