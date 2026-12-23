@@ -21,8 +21,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** What was heard of a track. @property begins where the hearing began, in milliseconds of the recording. */
-internal class Heard(val ear: Ear, val begins: Double)
+/** What was heard of a track. @property begins where the hearing began, in milliseconds of the recording. @property whole whether all of it was heard. */
+internal class Heard(val ear: Ear, val begins: Double, val whole: Boolean = true)
 
 /**
  * Listens to [seconds] of a track without playing them, as fast as they can be decoded. The player does it, so this works for whatever the
@@ -31,26 +31,26 @@ internal class Heard(val ear: Ear, val begins: Double)
  */
 @UnstableApi
 internal suspend fun hear(context: Context, item: MediaItem, seconds: Int, from: Long): Heard? = withContext(Dispatchers.Main.immediate) {
-    val done = CompletableDeferred<Unit>()
-    val sink = EarSink(seconds, from.toDouble()) { done.complete(Unit) }
+    val done = CompletableDeferred<Boolean>()
+    val sink = EarSink(seconds, from.toDouble()) { done.complete(true) }
     val player = ExoPlayer.Builder(context.applicationContext, object : DefaultRenderersFactory(context.applicationContext) {
         override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink = sink
     }).setMediaSourceFactory(SharedPlayerHolder.sources(context.applicationContext)).build()
-    try {
+    val whole = try {
         player.addListener(object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) { done.complete(Unit) }
-            override fun onPlaybackStateChanged(playbackState: Int) { if (playbackState == Player.STATE_ENDED) done.complete(Unit) }
+            override fun onPlayerError(error: PlaybackException) { done.complete(false) }
+            override fun onPlaybackStateChanged(playbackState: Int) { if (playbackState == Player.STATE_ENDED) done.complete(true) }
         })
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         player.setMediaItem(item, from.coerceAtLeast(0))
         player.prepare()
         player.play()
-        withTimeoutOrNull(40_000) { done.await() }
+        withTimeoutOrNull(90_000) { done.await() } ?: false
     } finally {
         // After this nothing is written into the ear any more.
         player.release()
     }
-    sink.heard()
+    sink.heard(whole)
 }
 
 /** Takes all sound at once and gives it to an ear instead of a speaker. */
@@ -65,7 +65,7 @@ private class EarSink(private val seconds: Int, private val from: Double, privat
     private var ended = false
     private var parameters = PlaybackParameters.DEFAULT
 
-    @Synchronized fun heard() = ear?.let { Heard(it, begins) }
+    @Synchronized fun heard(whole: Boolean) = ear?.let { Heard(it, begins, whole) }
 
     override fun setListener(listener: AudioSink.Listener) = Unit
     override fun supportsFormat(format: Format) = getFormatSupport(format) != AudioSink.SINK_FORMAT_UNSUPPORTED

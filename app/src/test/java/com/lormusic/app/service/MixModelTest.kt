@@ -101,10 +101,28 @@ class MixModelTest {
         assertTrue(plan.matched); assertEquals(70.0 / 71, plan.speed.toDouble(), 1e-4)
     }
 
-    @Test fun `keys which clash sound together only briefly`() {
+    @Test fun `keys which clash are not heard together`() {
         val out = edge(128.0, 180_000.0, 140_000, 209_000); val next = edge(128.0, 900.0, 200, 30_000)
-        val long = planMix(210_000, 200_000, out to next, model); val short = planMix(210_000, 200_000, out to next, model, clash = true)
-        assertTrue("${long.overlap}", long.overlap >= 15_000); assertEquals(16 * 60_000 / 128.0, short.overlap.toDouble(), 2.0)
+        assertTrue(planMix(210_000, 200_000, out to next, model).matched)
+        assertEquals("drop", planMix(210_000, 200_000, out to next, model, clash = true).style!!.name)
+    }
+
+    @Test fun `ten seconds before the end there is still a mix`() {
+        // The slider was moved to 2:06 of 2:17.
+        val out = edge(154.0, 100_000.0, 30_000, 136_800)
+        val near = planMix(137_000, 240_000, out to edge(150.0, 900.0, 200, 30_000), model, after = 129_500)
+        assertEquals("takeover", near.style!!.name); assertTrue("${near.start}", near.start >= 129_500 && near.start + near.overlap <= 137_000)
+        val far = planMix(137_000, 240_000, out to edge(120.0, 900.0, 200, 30_000), model, after = 129_500)
+        assertEquals("drop", far.style!!.name); assertTrue("${far.start}", far.start >= 129_500 && far.start + far.overlap <= 137_000)
+        assertEquals("drop", planMix(137_000, 240_000, null, model, after = 129_500).style!!.name)
+    }
+
+    @Test fun `a quiet beginning is left out`() {
+        // Sixteen seconds of a soft introduction, then the drums and the bass.
+        val loud = FloatArray(240) { if (it < 64) .02f else .1f }
+        val next = TrackEdge(.1, .02, null, EdgeSound(Tempo(500.0, 0.0), 0, 60_000, loud = loud, level = .1))
+        val plan = planMix(210_000, 200_000, edge(120.0, 180_000.0, 140_000, 209_000) to next, model)
+        assertEquals("takeover", plan.style!!.name); assertTrue("${plan.cue}", plan.cue in 16_000..24_000)
     }
 
     @Test fun `knobs end where the next track plays alone`() {
@@ -127,8 +145,11 @@ class MixModelTest {
         // The next one opens after a quiet beginning.
         val quietly = TrackEdge(.1, .01, null, sound(300.0, 200, 60_000, part(300.0, 30, 12), FloatArray(240) { if (it * 250 < 300 + 12 * bar) .03f else .1f }))
         val plan = planMix(210_000, 200_000, out to quietly, model)
-        assertEquals("blend", plan.style!!.name); assertEquals("where a part begins", 130_000 + 19 * bar, plan.start.toDouble(), 1.0)
-        assertEquals("its bass comes with its new part", 12.0, (plan.cue + plan.style!!.swap * plan.overlap - 300) / bar, .05)
+        assertEquals("takeover", plan.style!!.name); assertEquals("where a part begins", 130_000 + 19 * bar, plan.start.toDouble(), 1.0)
+        assertEquals("it takes over with its new part", 12.0, (plan.cue - 300) / bar, .05)
+        // One which stays quiet for long is brought in slowly.
+        val long = TrackEdge(.1, .01, null, sound(300.0, 200, 60_000, part(300.0, 30, 12), FloatArray(240) { if (it * 250 < 45_000) .03f else .1f }))
+        assertEquals("blend", planMix(210_000, 200_000, out to long, model).style!!.name)
         // Another one is loud at once and takes over.
         assertEquals("takeover", planMix(210_000, 200_000, out to TrackEdge(.1, .09, null, sound(300.0, 200, 60_000, part(300.0, 30))), model).style!!.name)
     }

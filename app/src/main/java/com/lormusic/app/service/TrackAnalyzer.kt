@@ -30,7 +30,7 @@ internal class TrackAnalyzer(private val context: Context) {
         cache.get(key)?.let { return it }
         if (ending && length <= 0) return null
         val seconds = if (ending) ENDING else BEGINNING
-        val heard = hear(context, item, seconds, if (ending) (length - seconds * 1000L).coerceAtLeast(0) else 0L) ?: return null
+        val heard = hear(context, item, seconds, if (ending) (length - seconds * 1000L).coerceAtLeast(0) else 0L)?.takeIf { it.whole } ?: return null
         return withContext(Dispatchers.Default) { edgeOf(heard.ear, heard.begins, ending, model) }?.also { cache.put(key, it) }
     }
 

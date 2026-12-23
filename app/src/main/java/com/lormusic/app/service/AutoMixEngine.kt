@@ -51,6 +51,13 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
     /** The next track plays already, without being heard yet. */
     private var running = false
     private var stalledAt = 0L
+    /** How long before it is heard the next track starts. */
+    private var lead = LEAD
+    /** How often it was not ready in time. */
+    private var failed = 0
+    /** When to listen to the pair of tracks, and how often that was tried. */
+    private var listenAt = 0L
+    private var listened = 0
     /** When to look again whether the beats fall together, and until when the next track is hurried or held back. */
     private var checkAt = 0L
     private var nudgeUntil = 0L
@@ -95,8 +102,10 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
                 Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
                 Player.EVENT_REPEAT_MODE_CHANGED, Player.EVENT_PLAYBACK_PARAMETERS_CHANGED
             )) {
+            // What was heard of the tracks stays right wherever the slider is moved; [update] sees when other tracks are to follow.
             transitionAttempted = false
-            cancelAnalysis()
+            plan = null
+            failed = 0
             reset()
         } else if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && !primary.isPlaying) reset()
     }
@@ -123,33 +132,53 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
         }
         val remaining = duration - primary.currentPosition
         pick(remaining)
-        if (picking?.isActive == true) return
+        if (picking?.isActive == true) {
+            if (remaining > LISTEN) return
+            // The slider was moved near the end: no time to choose any more.
+            picking?.cancel()
+        }
         val currentUri = primary.currentMediaItem?.localConfiguration?.uri
         val nextUri = primary.getMediaItemAt(next).localConfiguration?.uri
-        if (remaining in 0..LISTEN && currentUri != null && nextUri != null && analyzedPair != (currentUri to nextUri)) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (currentUri != null && nextUri != null && analyzedPair != (currentUri to nextUri)) {
             cancelAnalysis()
             analyzedPair = currentUri to nextUri
-            val now = primary.currentMediaItem!!; val then = primary.getMediaItemAt(next)
+            // Whoever only leafs through the queue does not load every track for nothing.
+            listenAt = now + 2500
+            listened = 0
+        }
+        if (analysis?.isActive != true && currentUri != null && nextUri != null && listened < 3 && edges?.let { it.first != null && it.second != null } != true &&
+            (now >= listenAt || remaining < LISTEN && listened == 0)) {
+            // Early, so that a mix is ready wherever the slider is moved.
+            listened++
+            listenAt = now + 15_000
+            val current = primary.currentMediaItem!!; val then = primary.getMediaItemAt(next)
             analysis = analysisScope.launch {
-                val both = analyzer.measure(now, duration, true, model) to analyzer.measure(then, 0, false, model)
+                val ending = async { analyzer.measure(current, duration, true, model) }
+                // One after the other while there is time, so that the phone has less to do at once
+                while (ending.isActive && primary.duration - primary.currentPosition > LISTEN) delay(200)
+                val both = coroutineScope { val beginning = async { analyzer.measure(then, 0, false, model) }; ending.await() to beginning.await() }
                 val keys = listOfNotNull(both.first?.sound, both.second?.sound).filter { it.key != null && it.sure >= .5 }
-                clash = keys.size == 2 && !keys[0].key!!.near(keys[1].key!!)
                 // Too late for a new plan: the next track is already coming in.
-                if (!autoMixActive) { edges = both; plan = null }
+                if (!autoMixActive && !running) { clash = keys.size == 2 && !keys[0].key!!.near(keys[1].key!!); edges = both; plan = null }
             }
         }
         // While the tracks are still being listened to there is nothing to go by, unless the end is near.
-        if (analysis?.isActive == true && remaining > 20_000) return
+        if (analysis?.isActive == true && remaining > 9_000) return
         val position = primary.currentPosition + outgoing.shift
         if (!autoMixActive) {
             val nextDuration = primary.currentTimeline.getWindow(next, androidx.media3.common.Timeline.Window()).durationMs
-            var wanted = plan ?: planMix(duration, nextDuration, edges, model, clash, position + READY)
+            // A track which is loaded already needs less; one which was not ready in time gets more.
+            val after = position + (if (incoming?.playbackState == Player.STATE_READY) 2500 else READY) + failed * 2500
+            var wanted = plan ?: planMix(duration, nextDuration, edges, model, clash, after)
             // Someone moved the slider past the beginning, or the next track was not ready in time.
-            if (position > wanted.start + 300 && (wanted.style != null || incoming == null)) wanted = planMix(duration, nextDuration, edges, model, clash, position + READY)
+            if (!running && position > wanted.start - (if (wanted.style != null) (LEAST - wanted.enter).coerceAtLeast(0) else 0) + 100 && (wanted.style != null || incoming == null)) {
+                failed++
+                wanted = planMix(duration, nextDuration, edges, model, clash, after + 1000)
+            }
             if (incoming != null && wanted != plan) {
                 // The next track was made ready for another beginning.
-                reset()
-                transitionAttempted = false
+                if (running || index != next || incoming?.playerError != null) { reset(); transitionAttempted = false } else aim(incoming!!, wanted, position)
             }
             plan = wanted
         }
@@ -159,20 +188,16 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
             return
         }
         if (incoming == null && transitionAttempted) return
-        // It starts silent and early: players do not start at once, and never equally late.
-        val lead = minOf(LEAD, (mix.cue / mix.speed).toLong())
-        val outRms = edges?.first?.let { it.sound?.level ?: it.rms }; val inRms = edges?.second?.let { it.sound?.level ?: it.rms }
-        val match = if (outRms != null && inRms != null && outRms > .005 && inRms > .005) (outRms / inRms).coerceIn(.70, 1.35) else 1.0
         val secondary = incoming ?: run {
             transitionAttempted = true
             index = next
             running = false
-            coming = MixSound().apply { script = mix.next(match) }
+            coming = MixSound()
             SharedPlayerHolder.newPlayer(context, false, coming).also {
                 incoming = it
                 it.volume = primary.volume
-                it.setMediaItem(primary.getMediaItemAt(next), mix.cue - (lead * mix.speed).toLong())
-                it.setPlaybackSpeed(mix.speed)
+                it.setMediaItem(primary.getMediaItemAt(next))
+                aim(it, mix, position)
                 it.prepare()
             }
         }
@@ -184,9 +209,11 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
             if (remaining < 550 || secondary.playbackState != Player.STATE_READY) return
             val early = mix.start + mix.enter - lead - position
             if (early > 5) { wait = early.coerceAtMost(35); return }
+            // It took longer to load: what it has missed is left out.
+            if (early < -200 && mix.style != null && mix.start + mix.enter - position > LEAST + 100 && lead > maxOf(LEAST, mix.enter)) { aim(secondary, mix, position); return }
             running = true
             // The sound of the next second is made now, so its knobs have to be known before it is heard.
-            outgoing.script = mix.ending(match)
+            outgoing.script = mix.ending(match())
             checkAt = position + 450
             nudgeUntil = 0
             secondary.play()
@@ -209,6 +236,24 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
             tries = 0
             sendPrimary(secondary)
         }
+    }
+
+    /** How much louder the next track has to be to be as loud as the ending one. */
+    private fun match(): Double {
+        val outRms = edges?.first?.let { it.sound?.level ?: it.rms } ?: return 1.0
+        val inRms = edges?.second?.let { it.sound?.level ?: it.rms } ?: return 1.0
+        return if (outRms > .005 && inRms > .005) (outRms / inRms).coerceIn(.70, 1.35) else 1.0
+    }
+
+    /**
+     * Makes the next track ready for [mix]. It starts silent and early: players do not start at once, and never equally late.
+     * When there is little time it starts less early; but in a drop it has to run from the beginning on.
+     */
+    private fun aim(secondary: ExoPlayer, mix: MixPlan, position: Long) {
+        lead = minOf((mix.start + mix.enter - position - 2000).coerceIn(maxOf(LEAST, mix.enter), LEAD.coerceAtLeast(mix.enter)), (mix.cue / mix.speed).toLong())
+        coming.script = mix.next(match())
+        secondary.seekTo(mix.cue - (lead * mix.speed).toLong())
+        secondary.setPlaybackSpeed(mix.speed)
     }
 
     /** Puts the main player, silent, where the next track is going to be when it has found the place. */
@@ -250,6 +295,8 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
         val tones = arrayOfNulls<TrackTone>(songs.size)
         picking = analysisScope.launch {
             val now = analyzer.tone(current.localConfiguration?.uri ?: return@launch, network)?.takeIf { it.known } ?: return@launch
+            // The slider may be moved near the end meanwhile. This is remembered.
+            analyzer.measure(current, primary.duration, true, network)
             for ((i, song) in songs.withIndex()) {
                 if (i > 1 && android.os.SystemClock.elapsedRealtime() > until) break
                 tones[i] = song.localConfiguration?.uri?.let { analyzer.tone(it, network) }
@@ -351,15 +398,19 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
         analyzedPair = null
         edges = null
         plan = null
+        clash = false
+        failed = 0
     }
 
     private companion object {
-        /** How long before its end a track and the one after it are listened to, in milliseconds. */
+        /** So long before the end of a track the next one has to be known, and is listened to at once, in milliseconds. */
         const val LISTEN = 110_000L
         /** The next track plays unheard for so long before it comes in. */
         const val LEAD = 4000L
-        /** The least time to prepare another transition. */
-        const val READY = 6500L
+        /** The same when there is little time. */
+        const val LEAST = 1300L
+        /** The least time to prepare a transition. */
+        const val READY = 3500L
     }
 
     fun close() {

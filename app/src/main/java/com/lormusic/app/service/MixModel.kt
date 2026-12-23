@@ -216,11 +216,19 @@ internal fun planMix(duration: Long, nextDuration: Long, ends: Pair<TrackEdge?, 
     if (model == null) return simple
     // The song still plays at full strength when it is left.
     val end = minOf(out?.strong ?: until, until - leaves(duration.toDouble()).toLong()).coerceAtLeast(duration * 6 / 10).toDouble()
-    return together(duration, nextDuration, ends, model, clash, after, end) ?: drop(duration, out, next, model, after, minOf(end, until - minOf(28_000.0, duration / 7.0))) ?: simple
+    val last = (minOf(until, duration - 400)).toDouble()
+    return together(duration, nextDuration, ends, model, clash, after, end)
+        // Someone moved the slider near the end: there is room for less, but it is still a mix.
+        ?: listOf(16.0, 8.0).firstNotNullOfOrNull { together(duration, nextDuration, ends, model, clash, after, last, it) }
+        ?: drop(duration, out, next, model, after, minOf(end, until - minOf(28_000.0, duration / 7.0)), 4)
+        ?: drop(duration, out, next, model, after, last, 2)
+        ?: simple
 }
 
-/** Both tracks play beat to beat for some bars. Null when they do not go together. */
-private fun together(duration: Long, nextDuration: Long, ends: Pair<TrackEdge?, TrackEdge?>?, model: MixModel, clash: Boolean, after: Long, end: Double): MixPlan? {
+/** Both tracks play beat to beat for some bars. Null when they do not go together. @param room how many beats there is still time for, when it is late. */
+private fun together(duration: Long, nextDuration: Long, ends: Pair<TrackEdge?, TrackEdge?>?, model: MixModel, clash: Boolean, after: Long, end: Double, room: Double? = null): MixPlan? {
+    // Melodies which do not go together are not to be heard together.
+    if (clash) return null
     val out = ends?.first?.sound ?: return null
     val next = ends.second?.sound ?: return null
     val a = out.tempo ?: return null
@@ -235,16 +243,17 @@ private fun together(duration: Long, nextDuration: Long, ends: Pair<TrackEdge?, 
     val x = out.phrases?.onBeat ?: 1.0; val y = next.phrases?.onBeat ?: 1.0
     if (x * y + (1 - x) * (1 - y) < .6) return null
     val opinion = model.judge(a.bpm, b.bpm, duration / 1000.0, (if (nextDuration > 0) nextDuration else 210_000) / 1000.0)
-    // Whole phrases: 4, 8 or 16 bars, like AutoMix on a phone.
-    var beats = 2.0.pow(round(MixModel.log2(opinion.beats))).coerceIn(if (clash) 16.0 else 32.0, if (clash) 16.0 else 64.0)
-    while (beats > 16 && beats * a.period > minOf(36_000L, duration / 5)) beats /= 2
-    val overlap = beats * a.period
     val nextBar = b.period * 4
     val first = b.bar
     val ahead = first + kotlin.math.ceil((next.from - first - b.period * .2) / nextBar) * nextBar
-    // A track which begins at full strength takes over at once; another one is brought in without its bass, up to where it opens.
-    val strong = !clash && next.loudAt(ahead, nextBar * 2) > .8
-    val style = model.styles.firstOrNull { it.name == if (strong) "takeover" else "blend" } ?: model.styles.first()
+    // The next track takes over on one beat, where it plays at full strength: with its drums and its bass at once. A long quiet beginning is left out.
+    val opens = (0..16).map { ahead + it * nextBar }.filter { it - ahead < 32_000 && next.loudAt(it, nextBar) > .75 && next.loudAt(it, nextBar * 4) > .75 }
+    // Only a track which stays quiet is brought in slowly, without its bass at first.
+    val style = model.styles.firstOrNull { it.name == if (opens.isNotEmpty() || room != null) "takeover" else "blend" } ?: model.styles.first()
+    // Four bars, eight when they are short. A blend takes whole phrases: 8 or 16 bars, like AutoMix on a phone.
+    var beats = room ?: if (style.swap < .1) (if (a.period * 16 < 8000) 32.0 else 16.0) else 2.0.pow(round(MixModel.log2(opinion.beats))).coerceIn(32.0, 64.0)
+    while (beats > 16 && beats * a.period > minOf(36_000L, duration / 5)) beats /= 2
+    val overlap = beats * a.period
     val bar = a.period * 4
     val half = style.swap * overlap
     val latest = a.bar + kotlin.math.floor((end - overlap - a.bar) / bar + .02) * bar
@@ -255,20 +264,21 @@ private fun together(duration: Long, nextDuration: Long, ends: Pair<TrackEdge?, 
             1.5 * (0 until round(overlap / bar).toInt()).minOf { n -> out.loudAt(it + n * bar, bar) } - (latest - it) / bar * .05 } ?: return null
     // The next track gets its bass where a new part of it begins, and where it is as loud as it can be: the ending one gives way to more, not to less.
     val swap = round(half * speed / nextBar) * nextBar
-    val cue = (0..8).map { ahead + it * nextBar }.filter { it == ahead || it - ahead < 24_000 }.maxByOrNull {
+    val cue = opens.ifEmpty { (0..8).map { ahead + it * nextBar }.filter { it == ahead || it - ahead < 24_000 } }.maxByOrNull {
         news(next.phrases, it + swap, nextBar) + (if (swap > 0) .3 * news(next.phrases, it, nextBar) else 0.0) + 2 * next.loudAt(it + swap, nextBar * 4) - (it - ahead) / nextBar * .06 }!!
     return MixPlan(round(start).toLong(), round(cue).toLong().coerceAtLeast(0), round(overlap).toLong(), speed.toFloat(), style, beat = a.period)
 }
 
 /** The beats do not go together: the ending track is thinned out and thrown into an echo, and the next one comes in at full strength on its first beat. */
-private fun drop(duration: Long, out: EdgeSound?, next: EdgeSound?, model: MixModel, after: Long, end: Double): MixPlan? {
+private fun drop(duration: Long, out: EdgeSound?, next: EdgeSound?, model: MixModel, after: Long, end: Double, bars: Int): MixPlan? {
     val style = model.styles.firstOrNull { it.name == "drop" } ?: return null
     val a = out?.tempo
     val beat = a?.period ?: 500.0
     val bar = beat * 4
-    val enter = style.swap * bar * 4
-    val possible = { it: Double -> it - enter >= after && it - enter >= duration * .4 && it - enter + bar * 4 <= duration - 180 }
-    val at = if (a == null) maxOf(end, after + enter).takeIf(possible) else {
+    val length = bar * bars
+    val enter = style.swap * length
+    val possible = { it: Double -> it - enter >= after && it - enter >= duration * .4 && it - enter + length <= duration - 180 }
+    val at = if (a == null) maxOf(minOf(end, duration - 200 - length + enter), after + enter).takeIf(possible) else {
         val latest = a.bar + kotlin.math.floor((end - a.bar) / bar + .02) * bar
         (-6..8).map { latest - it * bar }.filter { (it <= latest || latest - enter < after) && possible(it) }
             .maxByOrNull { news(out.phrases, it, bar) + 1.5 * minOf(out.loudAt(it - bar, bar), out.loudAt(it - bar * 2, bar)) - abs(latest - it) / bar * .05 }
@@ -285,7 +295,7 @@ private fun drop(duration: Long, out: EdgeSound?, next: EdgeSound?, model: MixMo
         (0..8).map { ahead + it * nextBar }.filter { it == ahead || it - ahead < 20_000 }
             .maxByOrNull { 2 * next.loudAt(it, nextBar) + next.loudAt(it, nextBar * 4) + .5 * news(next.phrases, it, nextBar) - (it - ahead) / nextBar * .06 }!!
     }
-    return MixPlan(round(at - enter).toLong(), round(cue).toLong().coerceAtLeast(0), round(bar * 4).toLong(), 1f, style, round(enter).toLong(), beat)
+    return MixPlan(round(at - enter).toLong(), round(cue).toLong().coerceAtLeast(0), round(length).toLong(), 1f, style, round(enter).toLong(), beat)
 }
 
 /** How new the music sounds at [time]; 0 when nothing is known. */

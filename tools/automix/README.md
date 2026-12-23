@@ -61,18 +61,23 @@ of Beat This!. When it is not certain enough that both are heard on the beat (a 
 
 | | all pairs matched | only when certain |
 |---|---|---|
-| beats fall on beats | 0.78 | **0.87** |
-| half a beat off | 0.21 | **0.13** |
-| the first beats of the bars fall together | 0.57 | **0.64** |
+| beats fall on beats | 0.78 | **0.84** |
+| half a beat off | 0.21 | **0.10** |
+| the first beats of the bars fall together | 0.57 | **0.66** |
 
 ## How it mixes
 
 The end of a song is not waited for: the app looks for the place until which the song plays at full strength and leaves it before that, at the beginning of a part.
 There are three ways (`chosen/styles.json`; the lengths and the change of the basses were read off the videos, the filter and the echo were added by hand):
 
-* **blend** - the next song comes in thin, without its bass; in the middle the basses change places, and the ending song is filtered out and goes with an echo.
-* **takeover** - the next song is loud at once: it takes the bass on the first beat.
-* **drop** - the tempos are too far apart, or a beat is not certain: the ending song is filtered into an echo, and the next one comes in at full strength on its first beat.
+* **takeover** - the usual one: four bars, eight when they are short. The next song comes in on one beat where it plays at full strength and takes the bass at once; the
+  ending one goes on without its bass. A quiet beginning of up to half a minute is left out.
+* **drop** - the tempos are too far apart, a beat is not certain, or the keys clash: the ending song is filtered into an echo, and the next one comes in at full strength on its
+  first beat.
+* **blend** - only for a song which stays quiet for long: it comes in thin, without its bass; in the middle the basses change places, and the ending song is filtered out.
+
+Both songs are listened to as soon as the first one has begun to play, so that there is a mix wherever the slider is moved. Eleven seconds before the end there is still
+time for two bars.
 
 ## Training
 
