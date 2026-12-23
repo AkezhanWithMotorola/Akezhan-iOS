@@ -59,12 +59,14 @@ fun Settings(
                             6 -> Color(0xFFE8A3B2)
                             7 -> Color(0xFFB2B5EF)
                             8 -> Color(0xFFF0B98F)
+                            9 -> Color(0xFFD5B4D2)
                             else -> lerp(v, Color.White, .35f)
                         }
                         val deep = when (i) {
                             6 -> Color(0xFF713344)
                             7 -> Color(0xFF393C76)
                             8 -> Color(0xFF80502F)
+                            9 -> Color(0xFF432C46)
                             else -> lerp(v, Color.Black, .42f)
                         }
                         Canvas(Modifier.fillMaxSize()) {
@@ -202,6 +204,7 @@ fun Settings(
         SettingsGroup("Язык интерфейса") {
             listOf(
                     "ru" to "Русский",
+                    "kk" to "Қазақша",
                     "en" to "English",
                     "uk" to "Українська",
                     "pl" to "Polski",

@@ -1582,6 +1582,133 @@ private fun FullScreenLyricsLayout(
                 LocalAppBackdrop provides lyricsBackdrop,
                 LocalLiquidGlassEnabled provides useLiquidGlass
             ) {
+                var showSourceMenu by remember { mutableStateOf(false) }
+                val currentLyricsSource by com.lormusic.app.data.LyricsRepository.preferredSource
+                val resolvedSource by com.lormusic.app.data.LyricsRepository.resolvedSource
+                val availableSources by com.lormusic.app.data.LyricsRepository.availableSources
+
+                LaunchedEffect(song.id) {
+                    com.lormusic.app.data.LyricsRepository.probeAvailableSources(song)
+                }
+
+                val activeDisplaySource = resolvedSource
+                    ?: currentLyricsSource.takeIf { it != com.lormusic.app.data.LyricsSource.AUTO }
+                val sourcePrefix = when (strings) {
+                    com.lormusic.app.model.StringsRu, com.lormusic.app.model.StringsRandom -> "Источник"
+                    com.lormusic.app.model.StringsKk -> "Дереккөз"
+                    com.lormusic.app.model.StringsUk -> "Джерело"
+                    com.lormusic.app.model.StringsDe -> "Quelle"
+                    com.lormusic.app.model.StringsPl -> "Źródło"
+                    else -> "Source"
+                }
+
+                if (showSourceMenu) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null
+                            ) { showSourceMenu = false }
+                    )
+                }
+
+                if (availableSources.isNotEmpty() || activeDisplaySource != null) {
+                    val menuItems = if (availableSources.isNotEmpty()) availableSources
+                    else listOfNotNull(activeDisplaySource)
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 12.dp, end = 12.dp),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .height(34.dp)
+                                .lyricsGlassBubble(
+                                    shape = CircleShape,
+                                    hazeState = lyricsHazeState,
+                                    enableBlur = enableBlur,
+                                    isLiquidGlass = useLiquidGlass
+                                )
+                                .clickable {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    showSourceMenu = !showSourceMenu
+                                }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "$sourcePrefix: ",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                            )
+                            Text(
+                                text = activeDisplaySource?.label ?: menuItems.first().label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = showSourceMenu,
+                            enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.92f, animationSpec = tween(150)),
+                            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.92f, animationSpec = tween(120))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .padding(top = 6.dp)
+                                    .widthIn(min = 165.dp, max = 210.dp)
+                                    .lyricsGlassBubble(
+                                        shape = RoundedCornerShape(20.dp),
+                                        hazeState = lyricsHazeState,
+                                        enableBlur = enableBlur,
+                                        isLiquidGlass = useLiquidGlass
+                                    )
+                                    .padding(vertical = 6.dp)
+                            ) {
+                                menuItems.forEach { src ->
+                                    val isCurrent = src == activeDisplaySource
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                showSourceMenu = false
+                                                com.lormusic.app.data.LyricsRepository.preferredSource.value = src
+                                                onRefresh()
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = src.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isCurrent) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (isCurrent) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)

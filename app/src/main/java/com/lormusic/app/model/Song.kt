@@ -133,7 +133,8 @@ enum class AppAccentColor(
     DUSTY_ROSE("Dusty Rose", 0xFFC47FA3),
     CHERRY_WINE("Cherry Wine", 0xFFB65D70, lightHex = 0xFFE8A3B2, deepHex = 0xFF713344),
     SMOKY_INDIGO("Smoky Indigo", 0xFF6469AD, lightHex = 0xFFB2B5EF, deepHex = 0xFF393C76),
-    BURNT_AMBER("Burnt Amber", 0xFFC48250, lightHex = 0xFFF0B98F, deepHex = 0xFF80502F);
+    BURNT_AMBER("Burnt Amber", 0xFFC48250, lightHex = 0xFFF0B98F, deepHex = 0xFF80502F),
+    VELVET_PLUM("Velvet Plum", 0xFF805477, lightHex = 0xFFD5B4D2, deepHex = 0xFF432C46);
 
     fun getDisplayName(strings: AppStrings): String {
         if (!isDefault) return baseName
@@ -155,7 +156,8 @@ enum class AppIconOption(val label: String, val subtitle: String, val aliasClass
     OLD("Классическая", "Классическая старая иконка", "com.lormusic.app.MainActivityAliasOld"),
     WINTER("Зимняя", "Зимняя иконка LorMusic", "com.lormusic.app.MainActivityAliasWinter"),
     VICE_CITY("Vice City", "Vice City", "com.lormusic.app.MainActivityAliasViceCity"),
-    MINT("Mint", "Mint", "com.lormusic.app.MainActivityAliasMint");
+    MINT("Mint", "Mint", "com.lormusic.app.MainActivityAliasMint"),
+    IOS_STYLE("Стиль iOS", "Объёмная иконка в стиле iOS", "com.lormusic.app.MainActivityAliasIosStyle");
 
     fun getDisplayName(strings: AppStrings): String {
         return when (this) {
@@ -168,7 +170,16 @@ enum class AppIconOption(val label: String, val subtitle: String, val aliasClass
                 StringsUk -> "Зимова"
                 StringsDe -> "Winter"
                 StringsPl -> "Zimowa"
+                StringsKk -> "Қысқы"
                 else -> label
+            }
+            IOS_STYLE -> when (strings) {
+                StringsEn -> "iOS Style"
+                StringsUk -> "Стиль iOS"
+                StringsDe -> "iOS-Stil"
+                StringsPl -> "Styl iOS"
+                StringsKk -> "iOS стилі"
+                else -> "Стиль iOS"
             }
             VICE_CITY, MINT -> label
         }
@@ -197,7 +208,7 @@ enum class AppIconOption(val label: String, val subtitle: String, val aliasClass
                 StringsPl -> "Kwiat 3D z korektorem"
                 else -> subtitle
             }
-            WINTER, VICE_CITY, MINT -> getDisplayName(strings)
+            WINTER, VICE_CITY, MINT, IOS_STYLE -> getDisplayName(strings)
             OLD -> when (strings) {
                 StringsEn -> "Classic original icon"
                 StringsUk -> "Класична стара іконка"

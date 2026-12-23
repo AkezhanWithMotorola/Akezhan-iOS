@@ -1,5 +1,6 @@
 package com.lormusic.app.data
 
+import androidx.compose.runtime.mutableStateOf
 import com.lormusic.app.model.LyricLine
 import com.lormusic.app.model.Song
 import java.io.File
@@ -15,13 +16,37 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
+enum class LyricsSource(val label: String) {
+    AUTO("Auto"),
+    BETTER_LYRICS("BetterLyrics"),
+    LRCLIB("LRCLIB"),
+    LYRICS_PLUS("LyricsPlus"),
+    SIMP_MUSIC("SimpMusic"),
+    NETEASE("NetEase"),
+    KUGOU("KuGou"),
+    GENIUS("Genius"),
+}
+
 object LyricsRepository {
+
+    val preferredSource = mutableStateOf(LyricsSource.AUTO)
+    val resolvedSource = mutableStateOf<LyricsSource?>(null)
+    val availableSources = mutableStateOf<List<LyricsSource>>(emptyList())
 
     private val memoryCache =
         java.util.Collections.synchronizedMap(
             object : LinkedHashMap<String, List<LyricLine>>(120, 0.75f, true) {
                 override fun removeEldestEntry(
                     eldest: MutableMap.MutableEntry<String, List<LyricLine>>?
+                ) = size > 120
+            }
+        )
+
+    private val resolvedSourceCache =
+        java.util.Collections.synchronizedMap(
+            object : LinkedHashMap<String, LyricsSource>(120, 0.75f, true) {
+                override fun removeEldestEntry(
+                    eldest: MutableMap.MutableEntry<String, LyricsSource>?
                 ) = size > 120
             }
         )
@@ -51,34 +76,151 @@ object LyricsRepository {
                 if (parsed.isNotEmpty()) return@withContext parsed
             }
 
-            val cacheKey =
+            val source = preferredSource.value
+            val songKey =
                 "${song.artist.lowercase().trim()}|${song.title.lowercase().trim()}|${song.durationMs}"
-            memoryCache.get(cacheKey)?.let { cached ->
-                if (cached.isNotEmpty()) return@withContext cached
-            }
-
-            val localLrc = findSidecarLrcFile(song)
-            if (!localLrc.isNullOrBlank()) {
-                val parsed = parseRawToLines(localLrc)
-                if (parsed.isNotEmpty()) {
-                    memoryCache.put(cacheKey, parsed)
-                    return@withContext parsed
+            val cacheKey = "${source.name}|$songKey"
+            memoryCache[cacheKey]?.let { cached ->
+                if (cached.isNotEmpty()) {
+                    val resSrc = if (source == LyricsSource.AUTO) resolvedSourceCache[songKey] else source
+                    resolvedSource.value = resSrc
+                    if (resSrc != null && availableSources.value.none { it == resSrc }) {
+                        availableSources.value = (availableSources.value + resSrc).distinct()
+                    }
+                    return@withContext cached
                 }
             }
 
-            val remoteLines = fetchMultiSourceLyrics(song)
+            if (source == LyricsSource.AUTO) {
+                val localLrc = findSidecarLrcFile(song)
+                if (!localLrc.isNullOrBlank()) {
+                    val parsed = parseRawToLines(localLrc)
+                    if (parsed.isNotEmpty()) {
+                        memoryCache[cacheKey] = parsed
+                        return@withContext parsed
+                    }
+                }
+            }
+
+            val (remoteLines, origin) = if (source == LyricsSource.AUTO) {
+                fetchMultiSourceLyricsWithOrigin(song)
+            } else {
+                fetchLyricsFromSpecificSource(song, source) to source
+            }
             if (remoteLines.isNotEmpty()) {
-                memoryCache.put(cacheKey, remoteLines)
+                memoryCache[cacheKey] = remoteLines
+                if (origin != null) {
+                    resolvedSourceCache[songKey] = origin
+                    resolvedSource.value = origin
+                    if (availableSources.value.none { it == origin }) {
+                        availableSources.value = (availableSources.value + origin).distinct()
+                    }
+                }
                 return@withContext remoteLines
             }
 
             emptyList()
         }
 
+    suspend fun probeAvailableSources(song: Song): List<LyricsSource> =
+        withContext(Dispatchers.IO) {
+            val songKey =
+                "${song.artist.lowercase().trim()}|${song.title.lowercase().trim()}|${song.durationMs}"
+            val sourcesToCheck = listOf(
+                LyricsSource.BETTER_LYRICS,
+                LyricsSource.LRCLIB,
+                LyricsSource.LYRICS_PLUS,
+                LyricsSource.SIMP_MUSIC,
+                LyricsSource.NETEASE,
+                LyricsSource.KUGOU,
+                LyricsSource.GENIUS,
+            )
+            val found = coroutineScope {
+                sourcesToCheck.map { src ->
+                    async {
+                        val ck = "${src.name}|$songKey"
+                        val existing = memoryCache[ck]
+                        if (!existing.isNullOrEmpty()) {
+                            src
+                        } else {
+                            val fetched = runCatching { fetchLyricsFromSpecificSource(song, src) }.getOrDefault(emptyList())
+                            if (fetched.isNotEmpty()) {
+                                memoryCache[ck] = fetched
+                                src
+                            } else null
+                        }
+                    }
+                }.awaitAll().filterNotNull()
+            }
+            availableSources.value = found
+            found
+        }
+
+    private suspend fun fetchMultiSourceLyricsWithOrigin(song: Song): Pair<List<LyricLine>, LyricsSource?> =
+        coroutineScope {
+            val rawTitle = song.title.trim()
+            val rawArtist = song.artist.trim()
+            val cleanTitle = cleanQueryTitle(rawTitle).ifBlank { rawTitle }
+            val cleanArtist = cleanQueryArtist(rawArtist).ifBlank { rawArtist }
+            val durationSec = (song.durationMs / 1000L).toInt().coerceAtLeast(0)
+            val videoId = extractYtVideoId(song)
+
+            val better = queryBetterLyrics(cleanTitle, cleanArtist, song.album, durationSec)
+            if (better.isNotEmpty()) return@coroutineScope better to LyricsSource.BETTER_LYRICS
+
+            if (videoId != null) {
+                val simp = querySimpMusicByVideoId(videoId)
+                if (simp.isNotEmpty() && simp.any { it.timeStampMs > 0L }) return@coroutineScope simp to LyricsSource.SIMP_MUSIC
+            }
+
+            val lrclib = queryLrclibGet(cleanTitle, cleanArtist, song.album, durationSec)
+                .ifEmpty { queryLrclibSearch(cleanTitle, cleanArtist, durationSec) }
+            if (lrclib.isNotEmpty() && lrclib.any { it.timeStampMs > 0L }) return@coroutineScope lrclib to LyricsSource.LRCLIB
+
+            val parallel = listOf(
+                async { LyricsSource.LYRICS_PLUS to queryLyricsPlus(cleanTitle, cleanArtist, song.album, durationSec) },
+                async { LyricsSource.NETEASE to queryNetEase(cleanTitle, cleanArtist, durationSec) },
+                async { LyricsSource.KUGOU to queryKuGou(cleanTitle, cleanArtist, durationSec) },
+            ).awaitAll()
+            for ((src, lines) in parallel) {
+                if (lines.isNotEmpty() && lines.any { it.timeStampMs > 0L }) return@coroutineScope lines to src
+            }
+            if (lrclib.isNotEmpty()) return@coroutineScope lrclib to LyricsSource.LRCLIB
+            for ((src, lines) in parallel) {
+                if (lines.isNotEmpty()) return@coroutineScope lines to src
+            }
+            val genius = queryGenius(cleanTitle, cleanArtist)
+            if (genius.isNotEmpty()) return@coroutineScope genius to LyricsSource.GENIUS
+
+            val fallback = fetchMultiSourceLyrics(song)
+            fallback to if (fallback.isNotEmpty()) LyricsSource.LRCLIB else null
+        }
+
+    private suspend fun fetchLyricsFromSpecificSource(song: Song, source: LyricsSource): List<LyricLine> {
+        val rawTitle = song.title.trim()
+        val rawArtist = song.artist.trim()
+        val cleanTitle = cleanQueryTitle(rawTitle).ifBlank { rawTitle }
+        val cleanArtist = cleanQueryArtist(rawArtist).ifBlank { rawArtist }
+        val durationSec = (song.durationMs / 1000L).toInt().coerceAtLeast(0)
+        val videoId = extractYtVideoId(song)
+        return when (source) {
+            LyricsSource.AUTO -> fetchMultiSourceLyrics(song)
+            LyricsSource.BETTER_LYRICS -> queryBetterLyrics(cleanTitle, cleanArtist, song.album, durationSec)
+            LyricsSource.LRCLIB -> queryLrclibGet(cleanTitle, cleanArtist, song.album, durationSec)
+                .ifEmpty { queryLrclibSearch(cleanTitle, cleanArtist, durationSec) }
+            LyricsSource.LYRICS_PLUS -> queryLyricsPlus(cleanTitle, cleanArtist, song.album, durationSec)
+            LyricsSource.SIMP_MUSIC -> videoId?.let { querySimpMusicByVideoId(it) }.orEmpty()
+            LyricsSource.NETEASE -> queryNetEase(cleanTitle, cleanArtist, durationSec)
+            LyricsSource.KUGOU -> queryKuGou(cleanTitle, cleanArtist, durationSec)
+            LyricsSource.GENIUS -> queryGenius(cleanTitle, cleanArtist)
+        }
+    }
+
     fun clearCacheForSong(song: Song) {
-        val cacheKey =
-            "${song.artist.lowercase().trim()}|${song.title.lowercase().trim()}|${song.durationMs}"
-        memoryCache.remove(cacheKey)
+        val suffix = "|${song.artist.lowercase().trim()}|${song.title.lowercase().trim()}|${song.durationMs}"
+        LyricsSource.entries.forEach { src ->
+            memoryCache.remove("${src.name}$suffix")
+        }
     }
 
     private fun findSidecarLrcFile(song: Song): String? {

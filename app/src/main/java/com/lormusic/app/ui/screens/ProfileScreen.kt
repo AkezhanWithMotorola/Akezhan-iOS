@@ -261,6 +261,7 @@ internal fun ProfileScreen(
         AppIconOption.WINTER -> Color(0xFF729FED)
         AppIconOption.VICE_CITY -> Color(0xFFCD478F)
         AppIconOption.MINT -> Color(0xFF58C88C)
+        AppIconOption.IOS_STYLE -> Color(0xFF69A8FF)
     }
     val screenWidthPx = with(headerDensity) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx() }
     val previewOffset = Modifier.graphicsLayer {
@@ -354,11 +355,12 @@ internal fun ProfileScreen(
                 }
 
                 val waveGradTitle = when (strings) {
-                    com.lormusic.app.model.StringsEn -> "Live 'My Wave' cover gradient"
-                    com.lormusic.app.model.StringsUk -> "Живий градієнт «Моєї хвилі»"
-                    com.lormusic.app.model.StringsDe -> "Lebendiger Farbverlauf für Meine Welle"
-                    com.lormusic.app.model.StringsPl -> "Żywy gradient «Mojej fali»"
-                    else -> "Живой градиент «Моей волны»"
+                    com.lormusic.app.model.StringsEn -> "Live 'Flow' cover gradient"
+                    com.lormusic.app.model.StringsUk -> "Живий градієнт «Потоку»"
+                    com.lormusic.app.model.StringsDe -> "Lebendiger Farbverlauf für Flow"
+                    com.lormusic.app.model.StringsPl -> "Żywy gradient «Strumienia»"
+                    com.lormusic.app.model.StringsKk -> "«Ағын» тірі градиенті"
+                    else -> "Живой градиент «Потока»"
                 }
                 val waveGradDesc = when (strings) {
                     com.lormusic.app.model.StringsEn -> "Powerful moving gradient and Play button color from wave track covers"
@@ -400,8 +402,24 @@ internal fun ProfileScreen(
                                 }
                             )
                             SettingsDivider()
-
-
+                            val newYearMode by remember(context) { com.lormusic.app.ui.components.newYearModePreference(context) }
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text(beta190Text("Новогодний режим", "New Year mode", "Новорічний режим", "Neujahrsmodus", "Tryb noworoczny")) },
+                                supportingContent = { Text(beta190Text("Гирлянда вверху экрана", "A garland along the top of the screen", "Гірлянда вгорі екрана", "Lichterkette am oberen Rand", "Lampki u góry ekranu")) },
+                                leadingContent = { Icon(Icons.Filled.AutoAwesome, contentDescription = null) },
+                                trailingContent = { Switch(checked = newYearMode, onCheckedChange = { com.lormusic.app.ui.components.setNewYearMode(context, it) }) }
+                            )
+                            SettingsDivider()
+                            val snowMode by remember(context) { com.lormusic.app.ui.components.snowModePreference(context) }
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text(beta190Text("Снегопад", "Snowfall", "Снігопад", "Schneefall", "Opad śniegu")) },
+                                supportingContent = { Text(beta190Text("Лёгкий снег поверх экрана и без Liquid Glass", "Gentle snow over the screen, even without Liquid Glass", "Легкий сніг поверх екрана й без Liquid Glass", "Leichter Schnee, auch ohne Liquid Glass", "Lekki śnieg na ekranie, także bez Liquid Glass")) },
+                                leadingContent = { Icon(Icons.Filled.AcUnit, contentDescription = null) },
+                                trailingContent = { Switch(checked = snowMode, onCheckedChange = { com.lormusic.app.ui.components.setSnowMode(context, it) }) }
+                            )
+                            SettingsDivider()
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                 headlineContent = { Text(strings.themeModeTitle) },
@@ -950,6 +968,15 @@ internal fun ProfileScreen(
                                         }
                                     )
                                 }
+                            )
+                            SettingsDivider()
+                            val joinedNav by remember(context) { com.lormusic.app.ui.components.liquidGlassJoinedNavPreference(context) }
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text(beta190Text("Поиск внутри дока", "Search inside the dock", "Пошук усередині дока", "Suche im Dock", "Wyszukiwanie w docku")) },
+                                supportingContent = { Text(beta190Text("Кнопка поиска становится вкладкой дока", "The search button becomes a dock tab", "Кнопка пошуку стає вкладкою дока", "Die Suche wird ein Tab im Dock", "Przycisk wyszukiwania staje się kartą docka")) },
+                                leadingContent = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                trailingContent = { Switch(checked = joinedNav, onCheckedChange = { com.lormusic.app.ui.components.setLiquidGlassJoinedNav(context, it) }) }
                             )
                     } }
                     Spacer(Modifier.height(12.dp))

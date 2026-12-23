@@ -3,6 +3,7 @@ package com.lormusic.app.model
 enum class AppLanguage(val code: String, val displayName: String) {
     SYSTEM("system", "По умолчанию (Система)"),
     RU("ru", "Русский"),
+    KK("kk", "Қазақша"),
     EN("en", "English"),
     UK("uk", "Українська"),
     PL("pl", "Polski"),
@@ -15,6 +16,7 @@ enum class AppLanguage(val code: String, val displayName: String) {
         return when (this) {
             SYSTEM -> strings.systemLanguage
             RU -> "Русский"
+            KK -> "Қазақша"
             EN -> "English"
             UK -> "Українська"
             PL -> "Polski"

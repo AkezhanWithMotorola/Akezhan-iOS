@@ -11,11 +11,17 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-internal data class Turn(val role: String, val content: String, val regenerable: Boolean = false)
+internal data class Turn(
+    val role: String,
+    val content: String,
+    val regenerable: Boolean = false,
+    val images: List<String> = emptyList(),
+)
 internal data class LorraineThread(val id: String = UUID.randomUUID().toString(), val turns: List<Turn> = emptyList(), val savedTitle: String = "") {
     val title: String get() = savedTitle.ifBlank {
         turns.firstOrNull { it.role == "user" }?.content.orEmpty().trim()
             .split(Regex("\\s+")).take(6).joinToString(" ").take(64)
+            .ifBlank { if (turns.any { it.images.isNotEmpty() }) "Фото" else "" }
     }
 }
 
@@ -80,7 +86,9 @@ internal class LorraineHistory(private val directory: File) {
         chats.forEach { chat ->
             val messages = JSONArray()
             chat.turns.forEach {
-                messages.put(JSONObject().put("role", it.role).put("text", it.content).put("regenerate", it.regenerable))
+                val obj = JSONObject().put("role", it.role).put("text", it.content).put("regenerate", it.regenerable)
+                if (it.images.isNotEmpty()) obj.put("images", JSONArray(it.images))
+                messages.put(obj)
             }
             array.put(JSONObject().put("id", chat.id).put("messages", messages).put("title", chat.title))
         }
@@ -103,7 +111,11 @@ internal class LorraineHistory(private val directory: File) {
                 val role = message.getString("role")
                 val content = message.getString("text")
                 require(role in setOf("user", "assistant") && content.length <= 6000)
-                Turn(role, content, role == "assistant" && message.optBoolean("regenerate"))
+                val imgArr = message.optJSONArray("images")
+                val imgs = if (imgArr != null) {
+                    List(imgArr.length().coerceAtMost(8)) { idx -> imgArr.optString(idx) }.filter { it.isNotBlank() }
+                } else emptyList()
+                Turn(role, content, role == "assistant" && message.optBoolean("regenerate"), imgs)
             }, chat.optString("title").take(64))
         }.filter { it.turns.isNotEmpty() }.distinctBy { it.id }
     }

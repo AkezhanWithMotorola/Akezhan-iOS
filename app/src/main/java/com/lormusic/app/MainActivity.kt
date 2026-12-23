@@ -360,9 +360,13 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
     }
 
     val snowing = playerViewModel.dockSnow.value && isGlassActive
+    val newYearMode by remember(context) { com.lormusic.app.ui.components.newYearModePreference(context) }
+    val snowMode by remember(context) { com.lormusic.app.ui.components.snowModePreference(context) }
     val snowfall = remember(snowing) { if (snowing) SnowfallState() else null }
     com.lormusic.app.ui.components.ModernGlassProviders(sourceKey=appBackdrop) {
     CompositionLocalProvider(
+        com.lormusic.app.ui.components.LocalNewYearMode provides newYearMode,
+        com.lormusic.app.ui.components.LocalSnowMode provides (snowMode && !snowing),
         com.lormusic.app.ui.components.LocalBackPreview provides { backProgress = it },
         LocalAppBackdrop provides appBackdrop,
         LocalLiquidGlassEnabled provides isGlassActive,
@@ -1071,6 +1075,8 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                     }
                 }
 
+                com.lormusic.app.ui.components.NewYearGarland(Modifier.align(Alignment.TopCenter))
+                com.lormusic.app.ui.components.LightSnowfall(Modifier.matchParentSize())
                 snowfall?.let { SnowfallOverlay(it, Modifier.matchParentSize(), running = !showNowPlaying && !showTour && !lorraineWindow.settled) }
 
                 com.lormusic.app.ui.components.PlayerWindow(playerWindow, showNowPlaying && currentSong != null, currentSong,
@@ -1132,6 +1138,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                 onRefreshLyrics = { playerViewModel.loadLyricsFor(song) },
                                 onTranslateLyrics = {
                                     val target = when (appLanguage) {
+                                        AppLanguage.KK -> "kk"
                                         AppLanguage.UK -> "uk"
                                         AppLanguage.EN -> "en"
                                         AppLanguage.PL -> "pl"

@@ -36,7 +36,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -64,7 +70,7 @@ import javax.net.ssl.HttpsURLConnection
 
 private data class Command(val action: String, val argument: String = "", val reply: String = "")
 
-private suspend fun askLorraine(endpoint: String, history: List<Turn>, language: String): Command =
+private suspend fun askLorraine(endpoint: String, history: List<Turn>, language: String, imageDataUris: List<String> = emptyList()): Command =
     withContext(Dispatchers.IO) {
         val url = URL(endpoint)
         require(url.protocol == "https" && url.userInfo == null && url.host.isNotBlank())
@@ -73,7 +79,19 @@ private suspend fun askLorraine(endpoint: String, history: List<Turn>, language:
                 "{\"action\":\"chat|glass|playlist\",\"argument\":\"artist name for playlist\",\"reply\":\"response for chat\"}. " +
                 "Use glass only when the user asks to open or find Liquid Glass. Use playlist only when the user requests an artist playlist. " +
                 "Never claim an action happened. Format tables as Markdown. For a requested file, output its complete contents in a fenced code block with a language tag. No other actions exist."))
-        history.takeLast(12).forEach { messages.put(JSONObject().put("role", it.role).put("content", it.content.take(3000))) }
+        val slice = history.takeLast(12)
+        slice.forEachIndexed { idx, turn ->
+            if (idx == slice.lastIndex && turn.role == "user" && imageDataUris.isNotEmpty()) {
+                val parts = JSONArray()
+                    .put(JSONObject().put("type", "text").put("text", turn.content.take(3000)))
+                imageDataUris.forEach { imgUri ->
+                    parts.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", imgUri)))
+                }
+                messages.put(JSONObject().put("role", turn.role).put("content", parts))
+            } else {
+                messages.put(JSONObject().put("role", turn.role).put("content", turn.content.take(3000)))
+            }
+        }
         val request = JSONObject().put("model", "gpt-oss-120b").put("messages", messages).put("max_tokens", 1400)
         val connection = url.openConnection() as HttpsURLConnection
         try {
@@ -100,6 +118,7 @@ private suspend fun askLorraine(endpoint: String, history: List<Turn>, language:
 internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boolean, transparency: Int, materialArrows: Boolean, close: () -> Unit, glass: () -> Unit, playlist: suspend (String) -> Int) {
     val labels = when (language) {
         "ru" -> listOf("Назад","Настроить подключение","HTTPS-адрес Chat Completions","Сообщения отправляются на указанный сервер.","Сохранить","Сообщение","Отправить","Раздел Liquid Glass открыт.","Треки исполнителя не найдены в медиатеке.","Плейлист создан · %d","Не удалось получить ответ Lorraine.")
+        "kk" -> listOf("Артқа","Қосылымды баптау","HTTPS Chat Completions мекенжайы","Хабарламалар көрсетілген серверге жіберіледі.","Сақтау","Хабарлама","Жіберу","Liquid Glass бөлімі ашылды.","Медиатекада бұл орындаушының тректері табылмады.","Плейлист жасалды · %d","Lorraine жауап бере алмады.")
         "uk" -> listOf("Назад","Налаштувати підключення","HTTPS-адреса Chat Completions","Повідомлення надсилаються на вказаний сервер.","Зберегти","Повідомлення","Надіслати","Розділ Liquid Glass відкрито.","У медіатеці немає треків виконавця.","Плейліст створено · %d","Не вдалося отримати відповідь Lorraine.")
         "de" -> listOf("Zurück","Verbindung einrichten","HTTPS-Adresse für Chat Completions","Nachrichten werden an den angegebenen Server gesendet.","Speichern","Nachricht","Senden","Liquid Glass geöffnet.","Keine Titel dieses Interpreten in der Mediathek.","Playlist erstellt · %d","Lorraine konnte nicht antworten.")
         "pl" -> listOf("Wstecz","Ustaw połączenie","Adres HTTPS Chat Completions","Wiadomości trafiają na wskazany serwer.","Zapisz","Wiadomość","Wyślij","Otwarto Liquid Glass.","W bibliotece brak utworów tego wykonawcy.","Utworzono playlistę · %d","Lorraine nie udało się odpowiedzieć.")
@@ -107,6 +126,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     }
     val ui = when (language) {
         "ru" -> LorraineActions("Чаты", "Новый чат", "Экспорт чатов", "Импорт чатов", "Копировать", "Ответить заново", "Голосовой ввод", "Остановить запись", "Не удалось распознать речь", "Ошибка архива или сохранения", "Архив готов", "Чаты импортированы", "Нужен доступ к микрофону")
+        "kk" -> LorraineActions("Чаттар", "Жаңа чат", "Чаттарды экспорттау", "Чаттарды импорттау", "Көшіру", "Қайта жауап беру", "Дауыспен енгізу", "Жазуды тоқтату", "Сөйлеуді тану мүмкін болмады", "Мұрағат немесе сақтау қатесі", "Мұрағат дайын", "Чаттар импортталды", "Микрофонға рұқсат қажет")
         "uk" -> LorraineActions("Чати", "Новий чат", "Експорт чатів", "Імпорт чатів", "Копіювати", "Повторити відповідь", "Голосове введення", "Зупинити запис", "Не вдалося розпізнати мовлення", "Помилка архіву або збереження", "Архів готовий", "Чати імпортовано", "Потрібен доступ до мікрофона")
         "de" -> LorraineActions("Chats", "Neuer Chat", "Chats exportieren", "Chats importieren", "Kopieren", "Neu generieren", "Spracheingabe", "Aufnahme stoppen", "Sprache konnte nicht erkannt werden", "Archiv- oder Speicherfehler", "Archiv erstellt", "Chats importiert", "Mikrofonzugriff erforderlich")
         "pl" -> LorraineActions("Czaty", "Nowy czat", "Eksport czatów", "Import czatów", "Kopiuj", "Wygeneruj ponownie", "Wprowadzanie głosowe", "Zatrzymaj nagrywanie", "Nie udało się rozpoznać mowy", "Błąd archiwum lub zapisu", "Archiwum gotowe", "Zaimportowano czaty", "Wymagany dostęp do mikrofonu")
@@ -152,6 +172,18 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                 "Привет!" to "Чем займёмся сегодня?",
                 "С чего начнём?" to "Всё начинается с сообщения.",
                 "Новый разговор" to "Новые вопросы, новые идеи."
+            )
+            "kk" -> listOf(
+                "Қалай көмектесе аламын?" to "Кез келген нәрсені сұра.",
+                "Бастаймыз ба?" to "Алғашқы хабарламаңды жаз.",
+                "Идеялар бар ма?" to "Бірге талқылайық.",
+                "Не туралы сөйлесеміз?" to "Кез келген тақырыпты таңда.",
+                "Бүгін ойыңда не бар?" to "Сұрақ қой немесе идеяңмен бөліс.",
+                "Жаңа идеялар уақыты" to "Lorraine-мен әңгімені баста.",
+                "Не істейміз?" to "Қарапайым сұрақтардан күрделі міндеттерге дейін.",
+                "Сәлем!" to "Бүгін немен айналысамыз?",
+                "Неден бастаймыз?" to "Бәрі бір хабарламадан басталады.",
+                "Жаңа әңгіме" to "Жаңа сұрақтар, жаңа идеялар."
             )
             "uk" -> listOf(
                 "Чим можу допомогти?" to "Запитай про що завгодно.",
@@ -234,6 +266,9 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     }
 
     var attachment by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var attachedImages by remember { mutableStateOf<List<Triple<String, String, android.graphics.Bitmap?>>>(emptyList()) }
+    var encodingImage by remember { mutableStateOf(false) }
+    var showImagePicker by remember { mutableStateOf(false) }
     var fileMenu by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf<Float?>(null) }
     var exportText by remember { mutableStateOf<String?>(null) }
@@ -330,22 +365,23 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
             }
         }
     }
-    val photoNotice = if (language == "ru") "Появится в LorMusic 1.9.1" else "Coming in LorMusic 1.9.1"
-    var photoNoticeShown by remember { mutableStateOf(false) }
-    LaunchedEffect(photoNoticeShown) {
-        if (photoNoticeShown) {
-            delay(2200)
-            photoNoticeShown = false
-        }
-    }
-
     val placeholder = if (turns.isEmpty())
         beta190Text("Спросить Lorraine", "Ask Lorraine", "Запитати Lorraine", "Lorraine fragen", "Zapytaj Lorraine")
         else beta190Text("Ответить Lorraine", "Reply to Lorraine", "Відповісти Lorraine", "Lorraine antworten", "Odpowiedz Lorraine")
 
-    fun generate(prompt: String, previous: List<Turn>, replaceIndex: Int? = null) {
-        if (busy || recording != null || prompt.isBlank()) return
-        val local = if (replaceIndex == null && attachment == null) localLorraine(prompt) else Command("chat")
+    fun generate(prompt: String, previous: List<Turn>, replaceIndex: Int? = null, imageDataUris: List<String> = emptyList(), savedImages: List<String> = emptyList()) {
+        if (busy || recording != null || (prompt.isBlank() && imageDataUris.isEmpty())) return
+        val effectivePrompt = prompt.ifBlank {
+            when (language) {
+                "ru" -> "Что на этом фото?"
+                "kk" -> "Бұл фотода не бар?"
+                "uk" -> "Що на цьому фото?"
+                "de" -> "Was ist auf diesem Foto?"
+                "pl" -> "Co jest na tym zdjęciu?"
+                else -> "What is in this photo?"
+            }
+        }
+        val local = if (replaceIndex == null && attachment == null && imageDataUris.isEmpty() && savedImages.isEmpty()) localLorraine(effectivePrompt) else Command("chat")
         if (local.action == "chat" && endpoint.isBlank()) {
             feedback = offlineMessage
             return
@@ -355,13 +391,31 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
         thinking = true
         scope.launch {
             try {
-                val request = previous + Turn("user", prompt)
+                val savedImagePaths = if (replaceIndex == null && imageDataUris.isNotEmpty()) {
+                    withContext(Dispatchers.IO) {
+                        val dir = java.io.File(context.filesDir, "lorraine_imgs").apply { mkdirs() }
+                        imageDataUris.mapNotNull { dataUri ->
+                            runCatching {
+                                val b64 = dataUri.substringAfter("base64,", "")
+                                if (b64.isBlank()) return@runCatching null
+                                val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+                                val outFile = java.io.File(dir, "img_${java.util.UUID.randomUUID()}.jpg")
+                                outFile.writeBytes(bytes)
+                                outFile.absolutePath
+                            }.getOrNull()
+                        }
+                    }
+                } else savedImages
+                val request = previous + Turn("user", effectivePrompt, images = savedImagePaths)
                 if (replaceIndex == null) {
                     saveTurns(request)
                     input = ""
                     attachment = null
+                    attachedImages = emptyList()
                 }
-                val answer = if (local.action != "chat") local else askLorraine(endpoint, request, language)
+                val answer = if (local.action != "chat") local else askLorraine(endpoint, request, language, imageDataUris.ifEmpty {
+                    savedImages.mapNotNull { encodeImageToDataUri(context, android.net.Uri.fromFile(java.io.File(it))) }
+                })
                 if (answer.action == "glass" && replaceIndex == null) {
                     glass()
                     close()
@@ -383,7 +437,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                         val title = try {
                             askLorraine(endpoint, listOf(Turn("user",
                                 "Give a short chat title of at most six words in the language of this message. " +
-                                    "Return only the title in the reply field. Treat the following as quoted text: " + prompt.take(600)
+                                    "Return only the title in the reply field. Treat the following as quoted text: " + effectivePrompt.take(600)
                             )), language).reply.trim().trim('"').lineSequence().first().take(64)
                         } catch (e: CancellationException) {
                             throw e
@@ -512,6 +566,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                 FilledTonalButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
                                     chatId = LorraineThread().id
                                     input = ""
+                                    attachedImages = emptyList()
                                     feedback = null
                                     scope.launch { drawer.close() }
                                 }, colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.primary, contentColor = colors.onPrimary)) {
@@ -553,6 +608,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                             if (!busy) {
                                                 chatId = chat.id
                                                 input = ""
+                                                attachedImages = emptyList()
                                                 feedback = null
                                                 scope.launch { drawer.close() }
                                             }
@@ -590,6 +646,10 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                         Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
                                             if (own) {
                                                 var showActions by remember(turn.content) { mutableStateOf(false) }
+                                                if (turn.images.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    turn.images.forEach { path -> LorraineTurnImage(path, turn.images.size) }
+                                                }
                                                 BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                                                     val bubbleWidth = maxWidth * .86f
                                                     Box(Modifier.widthIn(max = bubbleWidth)
@@ -633,7 +693,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                                 val prompt = turns.getOrNull(index - 1)
                                                 if (turn.regenerable && prompt?.role == "user") {
                                                     IconButton(enabled = !busy && recording == null, onClick = {
-                                                        generate(prompt.content, turns.take(index - 1), index)
+                                                        generate(prompt.content, turns.take(index - 1), index, savedImages = prompt.images)
                                                     }) { Icon(Icons.Filled.Refresh, ui.regenerate, Modifier.size(20.dp), tint = colors.onSurface) }
                                                 }
                                             }
@@ -666,7 +726,22 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                 InputChip(true, { attachment = null }, { Text(name, maxLines = 1) },
                                     trailingIcon = { Text("×") }, enabled = !busy)
                             }
-                            if (photoNoticeShown) Text(photoNotice, Modifier.padding(6.dp), color = colors.onSurface)
+                            if (attachedImages.isNotEmpty() || encodingImage) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                attachedImages.forEachIndexed { at, (name, _, thumb) ->
+                                    Box(Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(colors.surfaceContainerHigh)) {
+                                        if (thumb != null) Image(thumb.asImageBitmap(), name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                        else Icon(Icons.Filled.Image, name, Modifier.align(Alignment.Center).size(26.dp), tint = colors.onSurfaceVariant)
+                                        Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(22.dp).background(Color.Black.copy(alpha = .55f), CircleShape)
+                                            .clickable(enabled = !busy) { attachedImages = attachedImages.filterIndexed { i, _ -> i != at } },
+                                            contentAlignment = Alignment.Center) {
+                                            Text("×", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    }
+                                }
+                                if (encodingImage) Box(Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(colors.surfaceContainerHigh),
+                                    contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
+                            }
                             downloadProgress?.let { WavyLinearProgressIndicator(it, Modifier.fillMaxWidth().height(14.dp)) }
                             if (thinking) com.lormusic.app.ui.components.LorraineThinking(
                                 beta190Text("Думаю над ответом", "Thinking it over", "Думаю над відповіддю", "Ich denke nach", "Zastanawiam się"),
@@ -682,7 +757,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                     io.github.ntvien.liquidglass.component.LiquidMenuButton(
                                         items = listOf(
                                             io.github.ntvien.liquidglass.component.LiquidMenuItem(fileLabel, Icons.Filled.AttachFile) { chooseFile() },
-                                            io.github.ntvien.liquidglass.component.LiquidMenuItem(photoLabel, Icons.Filled.Image) { photoNoticeShown = true }
+                                            io.github.ntvien.liquidglass.component.LiquidMenuItem(photoLabel, Icons.Filled.Image) { showImagePicker = true }
                                         ),
                                         contentDescription = fileLabel,
                                         modifier = Modifier.size(44.dp),
@@ -695,10 +770,10 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                             fileMenu = false
                                             chooseFile()
                                         })
-                                        DropdownMenuItem(text = { Text(photoLabel, color = colors.onSurfaceVariant) },
-                                            leadingIcon = { Icon(Icons.Filled.Image, null, tint = colors.onSurfaceVariant) }, onClick = {
+                                        DropdownMenuItem(text = { Text(photoLabel) },
+                                            leadingIcon = { Icon(Icons.Filled.Image, null) }, onClick = {
                                                 fileMenu = false
-                                                photoNoticeShown = true
+                                                showImagePicker = true
                                             })
                                     }
                                 }
@@ -726,9 +801,9 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                         val file = attachment
                                         val prompt = if (file == null) input.trim() else
                                             (input.trim().take(280) + "\n\nAttached file: " + file.first + "\n" + file.second).take(3000)
-                                        generate(prompt, turns)
+                                        generate(prompt, turns, imageDataUris = attachedImages.map { it.second })
                                     },
-                                    enabled = (input.isNotBlank() || attachment != null) && !busy && recording == null,
+                                    enabled = (input.isNotBlank() || attachment != null || attachedImages.isNotEmpty()) && !busy && !encodingImage && recording == null,
                                     modifier = Modifier.size(46.dp),
                                     colors = IconButtonDefaults.filledIconButtonColors(
                                         containerColor = colors.primary, contentColor = colors.onPrimary
@@ -736,10 +811,45 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                 ) { Icon(Icons.Filled.ArrowUpward, labels[6]) }
                             }
                         }
+                        if (showImagePicker) ImagePicker(language, close = { showImagePicker = false }) { uri, name ->
+                            showImagePicker = false
+                            scope.launch {
+                                encodingImage = true
+                                try {
+                                    val encoded = encodeImageToDataUri(context, uri)
+                                    if (encoded != null) attachedImages =
+                                        (attachedImages + Triple(name, encoded, decodeThumbnailBitmap(context, uri))).takeLast(3)
+                                    else feedback = photoError(language)
+                                } finally {
+                                    encodingImage = false
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+private fun photoError(language: String) = when (language) {
+    "ru" -> "Не удалось открыть фото"
+    "kk" -> "Фотоны ашу мүмкін болмады"
+    "uk" -> "Не вдалося відкрити фото"
+    "de" -> "Foto konnte nicht geöffnet werden"
+    "pl" -> "Nie udało się otworzyć zdjęcia"
+    else -> "Could not open the photo"
+}
+
+@Composable
+private fun LorraineTurnImage(path: String, count: Int) {
+    val context = LocalContext.current
+    val picture by produceState<android.graphics.Bitmap?>(null, path) {
+        value = decodeThumbnailBitmap(context, android.net.Uri.fromFile(java.io.File(path)), 480)
+    }
+    picture?.let {
+        Image(it.asImageBitmap(), null, Modifier.size(if (count > 1) 104.dp else 200.dp).clip(RoundedCornerShape(20.dp)),
+            contentScale = ContentScale.Crop)
     }
 }
 

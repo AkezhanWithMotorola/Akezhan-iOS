@@ -91,7 +91,7 @@ fun parseLorTabOrder(raw: String?): List<LorTab> {
 enum class YtMusicTab(val label: String, val filled: ImageVector, val outline: ImageVector) {
     HOME("Home", Icons.Filled.Home, Icons.Outlined.Home),
     LIBRARIES("Libraries", Icons.Filled.LibraryMusic, Icons.Outlined.LibraryMusic),
-    MY_WAVE("My Wave", Icons.Filled.GraphicEq, Icons.Outlined.GraphicEq),
+    MY_WAVE("Flow", Icons.Filled.GraphicEq, Icons.Outlined.GraphicEq),
     SEARCH("", Icons.Filled.Search, Icons.Outlined.Search);
 
     fun getDisplayName(strings: com.lormusic.app.model.AppStrings): String {
