@@ -1751,6 +1751,54 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Carries out an order given to Lorraine and returns what she says about it. */
+    suspend fun obey(action: String, argument: String, language: String): String? {
+        fun say(line: String, detail: String = "") = com.lormusic.app.commandReply(language, line, detail)
+        fun name(song: Song) = "${song.artist} — ${song.title}"
+        val playing = currentSong.value
+        return when (action) {
+            "play" -> {
+                val known = (allSongs.value + savedYtSongs.value + savedScSongs.value).distinctBy { it.id }
+                val found = com.lormusic.app.bestMatches(argument, known, { it.title }, { it.artist }).ifEmpty {
+                    com.lormusic.app.data.YouTubeMusicRepository.searchYtMusic(argument, 20)
+                }.take(100)
+                if (found.isEmpty()) say("missing", argument) else {
+                    setQueueAndPlay(found, 0)
+                    say("play", name(found.first()))
+                }
+            }
+            "pause" -> {
+                if (isPlaying.value) togglePlayPause()
+                say("pause")
+            }
+            "resume" -> {
+                if (playing == null && allSongs.value.isEmpty()) return say("silence")
+                if (!isPlaying.value) togglePlayPause()
+                say("resume")
+            }
+            "next", "previous" -> {
+                if (queue.value.isEmpty()) return say("silence")
+                if (action == "next") skipNext() else skipPrevious(restart = false)
+                // The player reports the new track a moment later.
+                kotlinx.coroutines.withTimeoutOrNull(1500) { while (currentSong.value?.id == playing?.id) delay(50) }
+                currentSong.value?.let { say("play", name(it)) }
+            }
+            "current" -> playing?.let { say("current", name(it)) } ?: say("silence")
+            "favorite" -> when {
+                playing == null -> say("silence")
+                playing.id in localFavoriteIds.value -> say("liked", name(playing))
+                else -> { toggleFavorite(playing); say("favorite", name(playing)) }
+            }
+            "shuffle" -> { toggleShuffle(); say(if (shuffleOn.value) "shuffled" else "ordered") }
+            "sleep" -> {
+                val minutes = argument.filter(Char::isDigit).toIntOrNull()?.coerceAtMost(720) ?: return null
+                setSleepTimer(minutes.takeIf { it > 0 })
+                if (minutes > 0) say("sleep", minutes.toString()) else say("awake")
+            }
+            else -> null
+        }
+    }
+
     fun cycleRepeatMode() {
         com.lormusic.app.service.ExternalPlaybackSession.end(exoPlayer)
         val next = when (repeatMode.value) {

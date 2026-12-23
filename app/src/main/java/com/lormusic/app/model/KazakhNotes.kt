@@ -63,4 +63,21 @@ internal val KazakhNotes = mapOf(
     "Keyboard sounds" to "Пернетақта дыбыстары",
     "Clicks while you type in LorMusic. Turn off the sound of your keyboard, or you will hear both" to
         "LorMusic ішінде терген кездегі шертілдер. Екеуі қатар естілмесін десең, пернетақтаның өз дыбысын өшір",
+    // Lorraine
+    "The key was refused. Check it and connect again." to "Кілт қабылданбады. Тексеріп, қайта қос.",
+    "The request limit is reached. Try again a little later." to "Сұрау шегі таусылды. Сәл кейінірек көр.",
+    "This model cannot see photos. Connect another service." to "Бұл модель фотоны көре алмайды. Басқа сервисті қос.",
+    "The model was not found. Leave the model field empty." to "Модель табылмады. Модель өрісін бос қалдыр.",
+    "The server does not answer. Check the internet or connect your own key." to "Сервер жауап бермейді. Интернетті тексер немесе өз кілтіңді қос.",
+    "AI connection" to "ЖИ қосылымы",
+    "Connect" to "Қосу",
+    "Now: %s" to "Қазір: %s",
+    "Now: the LorMusic server. With your own key the answers do not depend on it." to "Қазір: LorMusic сервері. Өз кілтіңмен жауаптар оған тәуелді болмайды.",
+    "Lorraine needs a key of an AI service." to "Lorraine-ге ЖИ сервисінің кілті керек.",
+    "API key" to "API кілті",
+    "Get a %s key" to "%s кілтін алу",
+    "Model (optional)" to "Модель (міндетті емес)",
+    "Questions and photos go to the chosen service. The key stays encrypted on this phone only." to "Сұрақтар мен фотолар таңдалған сервиске жіберіледі. Кілт тек осы телефонда шифрланып сақталады.",
+    "Remove my key" to "Кілтімді өшіру",
+    "Set up" to "Баптау",
 )

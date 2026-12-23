@@ -4,11 +4,6 @@ import android.content.Context
 import android.media.MediaRecorder
 import android.os.Build
 import java.io.File
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
 internal class LorraineVoice(context: Context, onLimit: () -> Unit) {
     val file = File.createTempFile("lorraine-voice-", ".m4a", context.cacheDir)
@@ -54,24 +49,5 @@ internal class LorraineVoice(context: Context, onLimit: () -> Unit) {
     fun discard() {
         recorder.release()
         file.delete()
-    }
-}
-
-internal suspend fun transcribeLorraine(endpoint: String, file: File): String = withContext(Dispatchers.IO) {
-    val url = URL(URL(endpoint), "/v1/audio/transcriptions")
-    val connection = url.openConnection() as HttpsURLConnection
-    try {
-        connection.instanceFollowRedirects = false
-        connection.connectTimeout = 12000
-        connection.readTimeout = 65000
-        connection.requestMethod = "POST"
-        connection.setRequestProperty("Content-Type", "audio/mp4")
-        connection.setFixedLengthStreamingMode(file.length())
-        connection.doOutput = true
-        connection.outputStream.use { out -> file.inputStream().use { it.copyTo(out) } }
-        check(connection.responseCode == 200)
-        connection.inputStream.bufferedReader().use { JSONObject(it.readText()).getString("text").trim() }
-    } finally {
-        connection.disconnect()
     }
 }

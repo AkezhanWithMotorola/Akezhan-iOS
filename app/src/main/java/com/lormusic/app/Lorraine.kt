@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
@@ -69,54 +70,38 @@ import org.json.JSONObject
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
-private data class Command(val action: String, val argument: String = "", val reply: String = "")
-
-private suspend fun askLorraine(endpoint: String, history: List<Turn>, language: String, imageDataUris: List<String> = emptyList()): Command =
-    withContext(Dispatchers.IO) {
-        val url = URL(endpoint)
-        require(url.protocol == "https" && url.userInfo == null && url.host.isNotBlank())
-        val messages = JSONArray().put(JSONObject().put("role", "system").put("content",
-            "You are Lorraine, a LorMusic assistant. Reply in language $language with exactly one JSON object: " +
-                "{\"action\":\"chat|glass|playlist\",\"argument\":\"artist name for playlist\",\"reply\":\"response for chat\"}. " +
-                "Use glass only when the user asks to open or find Liquid Glass. Use playlist only when the user requests an artist playlist. " +
-                "Never claim an action happened. Format tables as Markdown. For a requested file, output its complete contents in a fenced code block with a language tag. No other actions exist."))
-        val slice = history.takeLast(12)
-        slice.forEachIndexed { idx, turn ->
-            if (idx == slice.lastIndex && turn.role == "user" && imageDataUris.isNotEmpty()) {
-                val parts = JSONArray()
-                    .put(JSONObject().put("type", "text").put("text", turn.content.take(3000)))
-                imageDataUris.forEach { imgUri ->
-                    parts.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", imgUri)))
-                }
-                messages.put(JSONObject().put("role", turn.role).put("content", parts))
-            } else {
-                messages.put(JSONObject().put("role", turn.role).put("content", turn.content.take(3000)))
-            }
-        }
-        val request = JSONObject().put("model", "gpt-oss-120b").put("messages", messages).put("max_tokens", 1400)
-        val connection = url.openConnection() as HttpsURLConnection
-        try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 12000
-            connection.readTimeout = 90000
-            connection.requestMethod = "POST"
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.doOutput = true
-            connection.outputStream.use { it.write(request.toString().toByteArray()) }
-            check(connection.responseCode in 200..299)
-            val envelope = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
-            val raw = envelope.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim()
-            val result = runCatching { JSONObject(raw.removePrefix("```json").removePrefix("```").removeSuffix("```").trim()) }.getOrNull()
-            if (result == null) return@withContext Command("chat", reply = raw.take(3000))
-            Command(result.optString("action"), result.optString("argument").trim().take(100), result.optString("reply").take(3000))
-        } finally {
-            connection.disconnect()
-        }
+private suspend fun askLorraine(link: LorraineLink, history: List<Turn>, language: String, imageDataUris: List<String> = emptyList()): Command {
+    val messages = JSONArray().put(JSONObject().put("role", "system").put("content",
+        "You are Lorraine, a friendly and concise assistant in the LorMusic music player. Reply in language $language with exactly one JSON object: " +
+            "{\"action\":\"chat\",\"argument\":\"\",\"reply\":\"response for chat\"}. " +
+            "Actions, only when the user asks for them: glass (open the Liquid Glass settings), playlist (make a playlist of the artist in argument), " +
+            "play (argument: song or artist), pause, resume, next, previous, current (what is playing), favorite, shuffle, sleep (argument: minutes, 0 cancels). " +
+            "Otherwise use chat. Never claim an action happened. Users may be teenagers: keep replies age-appropriate. " +
+            "Format tables as Markdown. For a requested file, output its complete contents in a fenced code block with a language tag. No other actions exist."))
+    val slice = history.takeLast(12)
+    slice.forEachIndexed { idx, turn ->
+        // An answer longer than a server accepts would block the whole chat.
+        val text = turn.content.take(3000)
+        if (idx == slice.lastIndex && turn.role == "user" && imageDataUris.isNotEmpty()) {
+            val parts = JSONArray().put(JSONObject().put("type", "text").put("text", text))
+            imageDataUris.forEach { parts.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", it))) }
+            messages.put(JSONObject().put("role", turn.role).put("content", parts))
+        } else messages.put(JSONObject().put("role", turn.role).put("content", text))
     }
+    return readCommand(lorraineChat(link, messages, imageDataUris.isNotEmpty()))
+}
+
+/** The model answers with an object, but small ones forget about it and just talk. */
+internal fun readCommand(raw: String): Command {
+    val bare = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+    val result = runCatching { JSONObject(bare) }.getOrNull()?.takeIf { it.has("reply") || it.has("action") }
+        ?: return Command("chat", reply = raw.trim().take(6000))
+    return Command(result.optString("action", "chat").ifBlank { "chat" }, result.optString("argument").trim().take(100), result.optString("reply").take(6000))
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boolean, transparency: Int, materialArrows: Boolean, close: () -> Unit, glass: () -> Unit, playlist: suspend (String) -> Int) {
+internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boolean, transparency: Int, materialArrows: Boolean, close: () -> Unit, glass: () -> Unit, act: suspend (String, String) -> String?, playlist: suspend (String) -> Int) {
     val labels = when (language) {
         "ru" -> listOf("Назад","Настроить подключение","HTTPS-адрес Chat Completions","Сообщения отправляются на указанный сервер.","Сохранить","Сообщение","Отправить","Раздел Liquid Glass открыт.","Треки исполнителя не найдены в медиатеке.","Плейлист создан · %d","Не удалось получить ответ Lorraine.")
         "kk" -> listOf("Артқа","Қосылымды баптау","HTTPS Chat Completions мекенжайы","Хабарламалар көрсетілген серверге жіберіледі.","Сақтау","Хабарлама","Жіберу","Liquid Glass бөлімі ашылды.","Медиатекада бұл орындаушының тректері табылмады.","Плейлист жасалды · %d","Lorraine жауап бере алмады.")
@@ -146,7 +131,10 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     val view = androidx.compose.ui.platform.LocalView.current
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
-    val endpoint = BuildConfig.LORRAINE_ENDPOINT
+    val links = remember { LorraineLinks.of(context) }
+    val link = links.current
+    var connecting by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<Throwable?>(null) }
     var busy by remember { mutableStateOf(false) }
     var thinking by remember { mutableStateOf(false) }
     var glow by remember { mutableIntStateOf(0) }
@@ -239,6 +227,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     }
     val emptyTitle = when (language) {
         "ru" -> "Здесь пока нет чатов"
+        "kk" -> "Мұнда әзірге чат жоқ"
         "uk" -> "Тут поки немає чатів"
         "de" -> "Noch keine Chats"
         "pl" -> "Nie ma jeszcze czatów"
@@ -246,17 +235,11 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     }
     val emptySubtitle = when (language) {
         "ru" -> "Начните общение с Lorraine!"
+        "kk" -> "Lorraine-мен сөйлесуді баста!"
         "uk" -> "Почніть спілкування з Lorraine!"
         "de" -> "Beginne einen Chat mit Lorraine!"
         "pl" -> "Rozpocznij rozmowę z Lorraine!"
         else -> "Start a conversation with Lorraine!"
-    }
-    val offlineMessage = when (language) {
-        "ru" -> "ИИ Lorraine недоступен в этой сборке."
-        "uk" -> "ШІ Lorraine недоступний у цій збірці."
-        "de" -> "Die KI von Lorraine ist in diesem Build nicht verfügbar."
-        "pl" -> "AI Lorraine jest niedostępna w tej kompilacji."
-        else -> "Lorraine AI is unavailable in this build."
     }
     var feedback by remember { mutableStateOf<String?>(null) }
 
@@ -383,12 +366,13 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                 else -> "What is in this photo?"
             }
         }
-        val local = if (replaceIndex == null && attachment == null && imageDataUris.isEmpty() && savedImages.isEmpty()) localLorraine(effectivePrompt) else Command("chat")
-        if (local.action == "chat" && endpoint.isBlank()) {
-            feedback = offlineMessage
+        val local = if (replaceIndex == null && attachment == null && imageDataUris.isEmpty() && savedImages.isEmpty()) localCommand(effectivePrompt) else Command("chat")
+        if (local.action == "chat" && link == null) {
+            connecting = true
             return
         }
         feedback = null
+        failure = null
         busy = true
         thinking = true
         view.haptic(Haptic.FIRM)
@@ -416,7 +400,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                     attachment = null
                     attachedImages = emptyList()
                 }
-                val answer = if (local.action != "chat") local else askLorraine(endpoint, request, language, imageDataUris.ifEmpty {
+                val answer = if (local.action != "chat") local else askLorraine(link!!, request, language, imageDataUris.ifEmpty {
                     savedImages.mapNotNull { encodeImageToDataUri(context, android.net.Uri.fromFile(java.io.File(it))) }
                 })
                 if (answer.action == "glass" && replaceIndex == null) {
@@ -426,6 +410,8 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                     val reply = when {
                         answer.action == "playlist" && replaceIndex == null ->
                             playlist(answer.argument).let { if (it > 0) labels[9].format(it) else labels[8] }
+                        answer.action in PLAYER_ACTIONS && replaceIndex == null ->
+                            act(answer.action, answer.argument) ?: error("The player did not answer")
                         else -> answer.reply.takeIf(String::isNotBlank) ?: error("Empty Lorraine reply")
                     }
                     val message = Turn("assistant", reply, answer.action == "chat")
@@ -437,9 +423,9 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                     saveTurns(if (replaceIndex == null) request + message else turns.toMutableList().apply {
                         this[replaceIndex] = message
                     })
-                    if (replaceIndex == null && previous.isEmpty() && endpoint.isNotBlank()) {
+                    if (replaceIndex == null && previous.isEmpty() && answer.action == "chat" && link != null) {
                         val title = try {
-                            askLorraine(endpoint, listOf(Turn("user",
+                            askLorraine(link, listOf(Turn("user",
                                 "Give a short chat title of at most six words in the language of this message. " +
                                     "Return only the title in the reply field. Treat the following as quoted text: " + effectivePrompt.take(600)
                             )), language).reply.trim().trim('"').lineSequence().first().take(64)
@@ -457,8 +443,8 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                feedback = labels[10]
+            } catch (e: Exception) {
+                failure = e
                 view.haptic(Haptic.WARN)
             } finally {
                 thinking = false
@@ -510,7 +496,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
             try {
                 val file = active.finish()
                 try {
-                    val text = transcribeLorraine(endpoint, file)
+                    val text = transcribeLorraine(link ?: error("No connection"), file)
                     require(text.isNotBlank())
                     input = listOf(input, text).filter(String::isNotBlank).joinToString(" ").take(2000)
                 } finally {
@@ -538,6 +524,22 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
 
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startVoice() else feedback = ui.microphoneRequired
+    }
+    // A service which only writes: the phone's own recognizer listens instead.
+    val dictation = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let {
+            input = listOf(input, it).filter(String::isNotBlank).joinToString(" ").take(2000)
+        }
+    }
+    fun dictate() {
+        sounds.hush()
+        try {
+            dictation.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, language))
+        } catch (_: android.content.ActivityNotFoundException) {
+            feedback = ui.voiceError
+        }
     }
     DisposableEffect(Unit) {
         onDispose { recording?.discard() }
@@ -583,6 +585,8 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                     onClick = { export.launch("Lorraine-chats.zip") }) { Icon(Icons.Filled.FileUpload, null); Spacer(Modifier.width(8.dp)); Text(ui.export) }
                                 FilledTonalButton(modifier = Modifier.fillMaxWidth(), enabled = !busy,
                                     onClick = { import.launch(arrayOf("application/zip", "application/octet-stream")) }) { Icon(Icons.Filled.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(ui.importLabel) }
+                                FilledTonalButton(modifier = Modifier.fillMaxWidth(), enabled = !busy,
+                                    onClick = { connecting = true }) { Icon(Icons.Filled.Key, null); Spacer(Modifier.width(8.dp)); Text(connectionLabel()) }
                             }
                             LazyColumn(contentPadding = PaddingValues(12.dp)) {
                                 val query = chatQuery.trim()
@@ -725,6 +729,16 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                         }
                         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(horizontal = 16.dp)
                             .padding(bottom = 10.dp).onSizeChanged { composerHeight = it.height }) {
+                            if (failure != null) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).background(colors.surfaceContainerHigh, RoundedCornerShape(18.dp)).padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(failureText(failure), Modifier.weight(1f), color = colors.onSurface, style = MaterialTheme.typography.bodyMedium)
+                                turns.lastOrNull()?.takeIf { it.role == "user" }?.let { last ->
+                                    IconButton({ generate(last.content, turns.dropLast(1), savedImages = last.images) }, enabled = !busy) {
+                                        Icon(Icons.Filled.Refresh, ui.regenerate, tint = colors.onSurface)
+                                    }
+                                }
+                                TextButton({ connecting = true }) { Text(beta190Text("Настроить", "Set up", "Налаштувати", "Einrichten", "Ustaw")) }
+                            }
                             feedback?.let { Text(it, Modifier.background(colors.surface, RoundedCornerShape(8.dp)).padding(6.dp),
                                 color = colors.onSurface, style = MaterialTheme.typography.bodySmall) }
                             attachment?.let { (name, _) ->
@@ -793,7 +807,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                     })
                                 IconButton(enabled = !busy, onClick = {
                                     if (recording != null) finishVoice()
-                                    else if (endpoint.isBlank()) feedback = offlineMessage
+                                    else if (link?.voice == null) dictate()
                                     else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                                         startVoice()
                                     } else microphone.launch(Manifest.permission.RECORD_AUDIO)
@@ -816,6 +830,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                 ) { Icon(Icons.Filled.ArrowUpward, labels[6]) }
                             }
                         }
+                        if (connecting) LorraineConnectDialog(links) { connecting = false; failure = null }
                         if (showImagePicker) ImagePicker(language, close = { showImagePicker = false }) { uri, name ->
                             showImagePicker = false
                             scope.launch {
@@ -885,16 +900,3 @@ private data class LorraineActions(
     val voiceError: String, val archiveError: String, val exported: String, val imported: String,
     val microphoneRequired: String
 )
-
-private fun localLorraine(text: String): Command {
-    val query = text.trim()
-    val lower = query.lowercase()
-    if (lower.contains("liquid glass") || lower.contains("ликвид гласс") || lower.contains("рідке скло")) {
-        return Command("glass")
-    }
-    val artist = Regex(
-        "(?:из песен|из треков|з пісень|songs by|tracks by|playlist (?:of|by|for)(?! (?:songs|tracks) by)|playlist von|playlistę z utworów)\\s+(.+)",
-        RegexOption.IGNORE_CASE
-    ).find(query)?.groupValues?.get(1)?.trim(' ', '.', '!', '?').orEmpty()
-    return if (artist.isNotBlank()) Command("playlist", artist.take(100)) else Command("chat")
-}

@@ -1363,6 +1363,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                     materialArrows = playerViewModel.materialArrows.value,
                     close = { showLorraine = false },
                     glass = { glassRequest = true; selectedTab = LorTab.SETTINGS },
+                    act = { action, argument -> playerViewModel.obey(action, argument, appLanguage.contentLanguageCode) },
                     playlist = { artist ->
                         val search = artist.trim().replace("рамштайн", "rammstein", ignoreCase = true)
                         val local = if (search.isBlank()) emptyList() else (playerViewModel.allSongs.value + playerViewModel.savedYtSongs.value + playerViewModel.savedScSongs.value).distinctBy { it.id }.filter {

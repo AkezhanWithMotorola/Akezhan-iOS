@@ -15,7 +15,9 @@ android {
         applicationId = "com.lorvance.lormusic"
         minSdk = 26
         targetSdk = 35
-        val lorraineEndpoint = providers.gradleProperty("lorraineEndpoint").orNull.orEmpty()
+        // The same server as in the desktop app. It is a temporary tunnel: pass -PlorraineEndpoint=… when it moves.
+        val lorraineEndpoint = providers.gradleProperty("lorraineEndpoint").orNull
+            ?: "https://january-temporal-sapphire-guided.trycloudflare.com/v1/chat/completions"
         require(lorraineEndpoint.isEmpty() || URI(lorraineEndpoint).let {
             it.scheme == "https" && it.host != null && it.userInfo == null && it.query == null && it.fragment == null
         }) { "lorraineEndpoint must be an HTTPS URL without credentials or query parameters" }
