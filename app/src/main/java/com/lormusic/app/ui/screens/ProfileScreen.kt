@@ -1102,6 +1102,9 @@ internal fun ProfileScreen(
                             }
                         }
                         Surface(modifier = cardChrome(), shape = systemShape, color = if (glassCards || enableBlur && !pureMaterialYou) Color.Transparent else card) {
+                            Column { com.lormusic.app.ui.components.NoticeSettings { SettingsDivider() } }
+                        }
+                        Surface(modifier = cardChrome(), shape = systemShape, color = if (glassCards || enableBlur && !pureMaterialYou) Color.Transparent else card) {
                             Column {
                                 Entry("GitHub", Icons.Filled.Code, systemLabels.source, githubMark = true) { confirmGithub = true }
                                 SettingsDivider()

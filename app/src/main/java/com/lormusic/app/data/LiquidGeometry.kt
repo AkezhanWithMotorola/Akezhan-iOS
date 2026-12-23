@@ -70,6 +70,29 @@ object LiquidGeometry {
         return start + shift to end + shift
     }
 
+    /** How strongly a window bends at [progress] of its way; none at either end. */
+    fun jelly(progress: Float): Float {
+        val p = progress.coerceIn(0f, 1f)
+        return .36f * sin(PI.toFloat() * p) * smooth(0f, .12f, p)
+    }
+
+    /**
+     * Glass of a banner under the status bar of [status] px. It starts as a thin strip on the left, dips a little and
+     * unfolds to the whole width; on the way out it shrinks to the strip again and slips under the status bar.
+     */
+    fun banner(width: Float, status: Float, height: Float, margin: Float, enter: Float, leave: Float): Box4 {
+        val full = width - 2 * margin
+        val out = 1f - leave.coerceIn(0f, 1f)
+        // The height runs ahead of the width, and the width overshoots only as far as half of the margin.
+        val tall = mix(.1f, 1f, smooth(0f, .75f, enter)) * mix(.08f, 1f, out)
+        val wide = minOf(mix(.1f, 1f, enter) * mix(.1f, 1f, out * out), 1f + margin / full)
+        val rest = status + margin * .7f
+        val dip = height * .28f * sin(PI.toFloat() * enter.coerceIn(0f, 1f))
+        val top = mix(status - height * .1f, mix(status - height * .1f, rest, smooth(0f, .5f, enter)) + dip, out)
+        val left = margin + margin * 1.4f * (1f - enter.coerceIn(0f, 1f)) - full * (wide - 1f).coerceAtLeast(0f) / 2f
+        return Box4(left, top, left + full * wide, top + height * tall)
+    }
+
     /** One frame of an icon that melts into the camera at the top of the screen. */
     data class Melt(
         val centerX: Float, val centerY: Float, val size: Float,

@@ -25,7 +25,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -125,7 +124,12 @@ fun LiquidWindow(
                 awaitEachGesture { awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
             })
     ) {
-        if (!state.settled) {
+        // The glass and the page bend alike, each in a layer of its own: glass which joins a layer that already
+        // exists stays invisible in it. The shade behind them does not bend.
+        @Composable
+        fun Modifier.bent() = jellyWarp({ state.settled }, { progress.value },
+            { size -> box(size, this).let { Rect(it.left, it.top, it.right, it.bottom) } }, { origin?.translate(-place) })
+        if (!state.settled) Box(Modifier.fillMaxSize().bent()) {
             val shape = remember {
                 RoundedCornerShape(object : CornerSize {
                     override fun toPx(shapeSize: Size, density: Density) = corner(density).coerceAtMost(shapeSize.minDimension / 2f)
@@ -153,26 +157,20 @@ fun LiquidWindow(
                     }
             ) {
                 cover?.let {
-                    Box(Modifier.fillMaxSize().clip(shape).drawWithContent {
-                        // Not a layer with alpha: inside the glass such a layer loses content that did not change size.
-                        val seen = 1f - smooth(0f, .38f, progress.value)
-                        if (seen <= 0f) return@drawWithContent
-                        drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { alpha = seen })
-                        drawContent()
-                        drawContext.canvas.restore()
-                    }) { it() }
+                    Box(Modifier.fillMaxSize().clip(shape).dissolve { 1f - smooth(0f, .38f, progress.value) }) { it() }
                 }
             }
         }
         Box(
             Modifier
                 .fillMaxSize()
+                .bent()
                 .graphicsLayer {
                     if (state.settled) return@graphicsLayer
                     shape = SlabShape(box(size, this), corner(this))
                     clip = true
-                    alpha = smooth(.3f, .74f, progress.value)
                 }
+                .dissolve { if (state.settled) 1f else smooth(.3f, .74f, progress.value) }
         ) {
             Box(
                 Modifier

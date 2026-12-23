@@ -35,10 +35,14 @@ fun LorMusicTheme(
         }
     }
 
+    val emoji = EmojiFont.file
+    val typography = remember(emoji) {
+        if (emoji != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) lorTypography(emoji) else LorTypography
+    }
     CompositionLocalProvider(LocalAdaptiveColors provides adaptive) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = LorTypography,
+            typography = typography,
             content = content
         )
     }

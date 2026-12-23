@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppNotices.readIntent(intent)
         enableEdgeToEdge()
         setContent {
             val themeMode by playerViewModel.themeMode
@@ -91,6 +92,11 @@ class MainActivity : ComponentActivity() {
                 LorMusicMainContent(playerViewModel)
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        AppNotices.readIntent(intent)
     }
 }
 
@@ -291,8 +297,34 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val banners = remember { com.lormusic.app.ui.components.GlassBannerState() }
+    val noticeSwitches = remember { NoticeSwitches.of(context) }
+    fun onScreen() = (context as? androidx.activity.ComponentActivity)?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) == true
     LaunchedEffect(playerViewModel) {
-        for (message in playerViewModel.achievements.notifications) snackbarHostState.showSnackbar(playerViewModel.achievements.notification(message, appLanguage.contentLanguageCode), duration = SnackbarDuration.Short)
+        for (id in playerViewModel.achievements.notifications) {
+            if (!noticeSwitches.achievements) continue
+            val (title, name) = playerViewModel.achievements.notification(id, appLanguage.contentLanguageCode).split(" · ", limit = 2)
+            if (onScreen()) {
+                banners.show(com.lormusic.app.ui.components.GlassBanner(Icons.Filled.EmojiEvents, listOf(Color(0xFFFFC53D), Color(0xFFFF8A00)), title, name))
+                // Several at once would push each other away before anyone reads them.
+                kotlinx.coroutines.delay(2600)
+            } else AppNotices.achievement(context, id, title, name)
+        }
+    }
+    LaunchedEffect(playerViewModel) {
+        AppNotices.schedule(context, noticeSwitches.updates)
+        for (update in playerViewModel.updateNotices) {
+            val language = appLanguage.contentLanguageCode
+            if (onScreen()) banners.show(com.lormusic.app.ui.components.GlassBanner(Icons.Filled.SystemUpdate, listOf(Color(0xFF4FA8FF), Color(0xFF0A6CFF)),
+                AppNotices.updateTitle(language), AppNotices.updateText(language, update.versionName)) { playerViewModel.showUpdateDialog.value = true })
+            else if (noticeSwitches.firstTime(update.versionName)) AppNotices.update(context, update.versionName)
+        }
+    }
+    LaunchedEffect(AppNotices.updateRequested) {
+        if (AppNotices.updateRequested) {
+            AppNotices.updateRequested = false
+            playerViewModel.checkForUpdates(silent = false)
+        }
     }
     LaunchedEffect(statusMessage) {
         statusMessage?.let { msg ->
@@ -1339,6 +1371,9 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                 )
             }
         }
+        com.lormusic.app.ui.components.GlassBannerHost(banners,
+            glass = !showNowPlaying && !playerWindow.visible && !lorraineWindow.visible && isOnboardingCompleted && !showTour,
+            now = beta190Text("сейчас", "now", "зараз", "jetzt", "teraz"))
     }
     }
     }

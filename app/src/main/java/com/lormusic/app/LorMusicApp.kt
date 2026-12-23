@@ -11,6 +11,7 @@ class LorMusicApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.lormusic.app.ui.theme.EmojiFont.load(this)
 
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->

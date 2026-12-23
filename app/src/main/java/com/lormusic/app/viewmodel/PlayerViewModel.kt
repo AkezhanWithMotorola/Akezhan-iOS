@@ -213,6 +213,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val updateManager = UpdateManager(application)
     val updateState = mutableStateOf<UpdateState>(UpdateState.Idle)
     val showUpdateDialog = mutableStateOf(false)
+    val updateNotices = kotlinx.coroutines.channels.Channel<AppUpdateInfo>(kotlinx.coroutines.channels.Channel.CONFLATED)
     val availableUpdateInfo = mutableStateOf<AppUpdateInfo?>(null)
 
     private fun isLegacyPreviewSong(song: Song): Boolean {
@@ -2256,7 +2257,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             updateState.value = result
             if (result is UpdateState.Available) {
                 availableUpdateInfo.value = result.info
-                showUpdateDialog.value = true
+                // Found on its own: a banner tells about it instead of a dialog in the way.
+                if (silent && com.lormusic.app.NoticeSwitches.of(getApplication()).updates) updateNotices.trySend(result.info)
+                else showUpdateDialog.value = true
             } else if (!silent) {
                 if (result is UpdateState.UpToDate) {
                     val currentStrings = resolveStrings(appLanguage.value)

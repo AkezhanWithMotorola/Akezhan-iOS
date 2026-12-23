@@ -1,6 +1,11 @@
 package com.lormusic.app.ui.theme
 
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.material3.Typography
+import java.io.File
+import androidx.compose.ui.text.EmojiSupportMatch
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -25,12 +30,18 @@ private fun interFamily(opticalSize: Float) = FontFamily(
     }
 )
 
-private val InterText = interFamily(14f)
-private val InterDisplay = interFamily(32f)
+private val PlainText = interFamily(14f)
+private val PlainDisplay = interFamily(32f)
 
 private val Base = Typography()
 
-val LorTypography = Typography(
+val LorTypography = typography(PlainText, PlainDisplay)
+
+/** The same styles with emoji from the user's [emoji] font. */
+@RequiresApi(Build.VERSION_CODES.Q)
+fun lorTypography(emoji: File): Typography = typography(EmojiFont.family(emoji, 14f), EmojiFont.family(emoji, 32f)).withoutEmojiCompat()
+
+private fun typography(InterText: FontFamily, InterDisplay: FontFamily) = Typography(
     displayLarge = TextStyle(fontFamily = InterDisplay, fontWeight = FontWeight.Black, fontSize = 40.sp, lineHeight = 46.sp),
     displayMedium = Base.displayMedium.copy(fontFamily = InterDisplay),
     displaySmall = Base.displaySmall.copy(fontFamily = InterDisplay),
@@ -47,3 +58,25 @@ val LorTypography = Typography(
     labelMedium = TextStyle(fontFamily = InterText, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
     labelSmall = Base.labelSmall.copy(fontFamily = InterText, letterSpacing = 0.sp),
 )
+
+/** EmojiCompat would draw the newest emoji with its own font. */
+private fun Typography.withoutEmojiCompat(): Typography {
+    fun TextStyle.own() = copy(platformStyle = PlatformTextStyle(emojiSupportMatch = EmojiSupportMatch.None))
+    return copy(
+        displayLarge = displayLarge.own(),
+        displayMedium = displayMedium.own(),
+        displaySmall = displaySmall.own(),
+        headlineLarge = headlineLarge.own(),
+        headlineMedium = headlineMedium.own(),
+        headlineSmall = headlineSmall.own(),
+        titleLarge = titleLarge.own(),
+        titleMedium = titleMedium.own(),
+        titleSmall = titleSmall.own(),
+        bodyLarge = bodyLarge.own(),
+        bodyMedium = bodyMedium.own(),
+        bodySmall = bodySmall.own(),
+        labelLarge = labelLarge.own(),
+        labelMedium = labelMedium.own(),
+        labelSmall = labelSmall.own(),
+    )
+}

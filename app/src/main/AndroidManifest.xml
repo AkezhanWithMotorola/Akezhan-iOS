@@ -188,6 +188,11 @@
         </provider>
 
         <service
+            android:name=".UpdateCheckService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
             android:name=".service.PlaybackService"
             android:exported="true"
             android:stopWithTask="false"

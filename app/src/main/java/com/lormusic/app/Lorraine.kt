@@ -126,6 +126,15 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     var input by remember { mutableStateOf("") }
     val endpoint = BuildConfig.LORRAINE_ENDPOINT
     var busy by remember { mutableStateOf(false) }
+    var thinking by remember { mutableStateOf(false) }
+    var glow by remember { mutableIntStateOf(0) }
+    val sounds = remember { LorraineSounds(context.applicationContext) }
+    DisposableEffect(sounds) { onDispose { sounds.release() } }
+    LaunchedEffect(sounds) { sounds.play(LorraineSounds.Cue.OPEN); glow++ }
+    LaunchedEffect(thinking) {
+        // Answers found on the phone come at once and need no thinking sound.
+        if (thinking) { delay(350); sounds.play(LorraineSounds.Cue.THINK) } else sounds.quiet()
+    }
 
     LaunchedEffect(chatId, turns) { if (turns.isNotEmpty()) scroll.scrollToItem(turns.lastIndex) }
     var chatQuery by remember { mutableStateOf("") }
@@ -343,6 +352,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
         }
         feedback = null
         busy = true
+        thinking = true
         scope.launch {
             try {
                 val request = previous + Turn("user", prompt)
@@ -362,6 +372,10 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                         else -> answer.reply.takeIf(String::isNotBlank) ?: error("Empty Lorraine reply")
                     }
                     val message = Turn("assistant", reply, answer.action == "chat")
+                    thinking = false
+                    sounds.play(LorraineSounds.Cue.DONE)
+                    glow++
+                    scope.launch { delay(420); sounds.play(LorraineSounds.Cue.ANSWER) }
                     saveTurns(if (replaceIndex == null) request + message else turns.toMutableList().apply {
                         this[replaceIndex] = message
                     })
@@ -388,6 +402,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
             } catch (_: Exception) {
                 feedback = labels[10]
             } finally {
+                thinking = false
                 busy = false
             }
         }
@@ -453,6 +468,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     }
 
     fun startVoice() {
+        sounds.hush()
         try {
             feedback = null
             recording = LorraineVoice(context, ::finishVoice)
@@ -626,6 +642,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                 }
                             }
                         }
+                        com.lormusic.app.ui.components.LorraineGlow(glow, Modifier.matchParentSize())
                         if (enableBlur) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(statusTop + 100.dp)
                             .topBackdropBlur(haze, colors.background))
                         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().height(62.dp).padding(horizontal = 16.dp),
@@ -651,7 +668,10 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                             }
                             if (photoNoticeShown) Text(photoNotice, Modifier.padding(6.dp), color = colors.onSurface)
                             downloadProgress?.let { WavyLinearProgressIndicator(it, Modifier.fillMaxWidth().height(14.dp)) }
-                            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            if (thinking) com.lormusic.app.ui.components.LorraineThinking(
+                                beta190Text("Думаю над ответом", "Thinking it over", "Думаю над відповіддю", "Ich denke nach", "Zastanawiam się"),
+                                Modifier.padding(bottom = 8.dp).bubble(RoundedCornerShape(20.dp)))
+                            else if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                             Row(Modifier.fillMaxWidth().bubble(RoundedCornerShape(30.dp))
                                 .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically) {

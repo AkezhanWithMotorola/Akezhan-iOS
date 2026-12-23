@@ -41,6 +41,7 @@ private const val GESTURE_TRAVEL = .3f
 class PlayerWindowState(open: Boolean) {
     internal val progress = Animatable(if (open) 1f else 0f)
     internal var present by mutableStateOf(open)
+    val visible get() = present
     internal var bar by mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy())
     internal var small by mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy())
     internal var large by mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy())
@@ -121,6 +122,7 @@ fun PlayerWindow(state: PlayerWindowState, open: Boolean, song: Song?, onBack: (
                 awaitEachGesture { awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
             })
     ) {
+        Box(Modifier.fillMaxSize().jellyWarp({ state.settled }, { progress.value }, { size -> slab(size, this) }, { state.bar.within(host) })) {
         Box(
             Modifier.fillMaxSize().graphicsLayer {
                 if (state.settled) return@graphicsLayer
@@ -128,8 +130,7 @@ fun PlayerWindow(state: PlayerWindowState, open: Boolean, song: Song?, onBack: (
                 val now = progress.value
                 shape = object : Shape by outline {}
                 clip = true
-                alpha = smooth(.04f, .5f, now)
-            }
+            }.dissolve { if (state.settled) 1f else smooth(.04f, .5f, progress.value) }
         ) {
             Box(
                 Modifier
@@ -163,6 +164,7 @@ fun PlayerWindow(state: PlayerWindowState, open: Boolean, song: Song?, onBack: (
             ) {
                 SongArtwork(song.coverColorSeed, Modifier.fillMaxSize(), song.albumArtUri, song.uri, cornerRadius = 0.dp, large = true)
             }
+        }
         }
     }
 }
