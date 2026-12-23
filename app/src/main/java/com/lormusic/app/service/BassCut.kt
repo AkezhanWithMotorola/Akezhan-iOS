@@ -30,6 +30,8 @@ internal class BassCut : BaseAudioProcessor() {
     }
 
     override fun queueInput(input: ByteBuffer) {
+        // Asked with nothing to give, the player hands over the very buffer which it would get back, and that is an error.
+        if (!input.hasRemaining()) return
         val output = replaceOutputBuffer(input.remaining())
         if (amount == 0f && now < .001f) { now = 0f; low.fill(0f); output.put(input); output.flip(); return }
         while (input.remaining() >= low.size * 2) {
