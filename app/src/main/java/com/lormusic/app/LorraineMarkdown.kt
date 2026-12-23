@@ -17,17 +17,23 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.lormusic.app.ui.components.ScriptText
+import com.lormusic.app.ui.components.rising
 
 @Composable
-internal fun LorraineMarkdown(text: String, copy: (String) -> Unit, save: (String, String) -> Unit) {
+internal fun LorraineMarkdown(text: String, script: com.lormusic.app.ui.components.RisingScript? = null, copy: (String) -> Unit, save: (String, String) -> Unit) {
     val palette = MaterialTheme.colorScheme
     val blocks = text.split("```")
+    // How many letters stand above: every part rises after the previous one.
+    var above = 0
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         blocks.forEachIndexed { index, block ->
             if (index % 2 == 1) {
                 val type = block.substringBefore('\n', "").trim()
                 val code = block.substringAfter('\n', block).trimEnd()
-                Surface(shape = RoundedCornerShape(12.dp), color = palette.surfaceContainerHigh) {
+                val here = above
+                above += code.length
+                Surface(Modifier.rising(script, here), shape = RoundedCornerShape(12.dp), color = palette.surfaceContainerHigh) {
                     Column(Modifier.padding(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(type.ifBlank { "Text" }, Modifier.weight(1f))
@@ -45,7 +51,9 @@ internal fun LorraineMarkdown(text: String, copy: (String) -> Unit, save: (Strin
                     val line = lines[row]
                     if (line.contains('|') && lines.getOrNull(row + 1)?.matches(Regex("[|:\\s-]+")) == true) {
                         val table = listOf(line) + lines.drop(row + 2).takeWhile { it.contains('|') }
-                        Surface(shape = RoundedCornerShape(10.dp), color = palette.surfaceContainer) {
+                        val here = above
+                        above += table.sumOf { it.length }
+                        Surface(Modifier.rising(script, here), shape = RoundedCornerShape(10.dp), color = palette.surfaceContainer) {
                             Column(Modifier.horizontalScroll(rememberScrollState()).padding(6.dp)) {
                                 table.forEachIndexed { i, cells ->
                                     Row {
@@ -62,12 +70,15 @@ internal fun LorraineMarkdown(text: String, copy: (String) -> Unit, save: (Strin
                     } else {
                         if (line.isNotBlank()) {
                             val heading = line.startsWith("#")
-                            Text(buildAnnotatedString {
+                            val rich = buildAnnotatedString {
                                 line.trimStart('#').trimStart().replace(Regex("^[-*] "), "• ")
                                     .split("**").forEachIndexed { i, part ->
                                         withStyle(SpanStyle(fontWeight = if (i % 2 == 1) FontWeight.Bold else null)) { append(part) }
                                     }
-                            }, style = if (heading) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium)
+                            }
+                            val here = above
+                            above += rich.length
+                            ScriptText(rich, script, here, style = if (heading) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium)
                         }
                         row++
                     }

@@ -4,24 +4,31 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalCursorBlinkEnabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
 import com.lormusic.app.KeyClicks
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -82,13 +89,15 @@ fun SmoothTextField(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val alpha = caretAlpha(focused, value)
+    val typed = rememberTypedLetters(value)
     // The stock caret switches on and off; hold it on and fade the color instead.
     CompositionLocalProvider(LocalCursorBlinkEnabled provides false) {
         BasicTextField(
             value, heard(value, onValueChange), modifier, textStyle = textStyle, keyboardOptions = keyboardOptions,
             keyboardActions = heard(keyboardActions), singleLine = singleLine, maxLines = maxLines,
             interactionSource = interaction, cursorBrush = SolidColor(cursorColor.copy(alpha = cursorColor.alpha * alpha)),
-            decorationBox = decorationBox,
+            decorationBox = { field -> decorationBox { Box(Modifier.drawWithContent { typed.draw(this) }, propagateMinConstraints = true) { field() } } },
+            onTextLayout = { typed.layout = it },
         )
     }
 }
@@ -119,17 +128,26 @@ fun SmoothOutlinedTextField(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val alpha = caretAlpha(focused, value)
-    CompositionLocalProvider(LocalCursorBlinkEnabled provides false) {
-        OutlinedTextField(
-            value, heard(value, onValueChange), modifier, enabled = enabled, textStyle = textStyle, label = label,
-            placeholder = placeholder, leadingIcon = leadingIcon, trailingIcon = trailingIcon,
-            supportingText = supportingText, isError = isError, visualTransformation = visualTransformation,
-            keyboardOptions = keyboardOptions, keyboardActions = heard(keyboardActions), singleLine = singleLine,
-            maxLines = maxLines, minLines = minLines, interactionSource = interaction, shape = shape,
-            colors = colors.copy(
-                cursorColor = colors.cursorColor.copy(alpha = colors.cursorColor.alpha * alpha),
-                errorCursorColor = colors.errorCursorColor.copy(alpha = colors.errorCursorColor.alpha * alpha),
-            ),
+    val typed = rememberTypedLetters(value)
+    val color = textStyle.color.takeOrElse { if (!enabled) colors.disabledTextColor else if (isError) colors.errorTextColor else if (focused) colors.focusedTextColor else colors.unfocusedTextColor }
+    val caret = if (isError) colors.errorCursorColor else colors.cursorColor
+    CompositionLocalProvider(LocalCursorBlinkEnabled provides false, LocalTextSelectionColors provides colors.textSelectionColors) {
+        // OutlinedTextField does not tell where its letters are, so this is the same field put together from its parts.
+        BasicTextField(
+            value, heard(value, onValueChange),
+            modifier.then(if (label != null) Modifier.semantics(mergeDescendants = true) {}.padding(top = 8.dp) else Modifier)
+                .defaultMinSize(OutlinedTextFieldDefaults.MinWidth, OutlinedTextFieldDefaults.MinHeight),
+            enabled = enabled, textStyle = textStyle.merge(TextStyle(color = color)), cursorBrush = SolidColor(caret.copy(alpha = caret.alpha * alpha)),
+            visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, keyboardActions = heard(keyboardActions),
+            interactionSource = interaction, singleLine = singleLine, maxLines = maxLines, minLines = minLines, onTextLayout = { typed.layout = it },
+            decorationBox = { field ->
+                OutlinedTextFieldDefaults.DecorationBox(
+                    value, { Box(Modifier.drawWithContent { typed.draw(this) }, propagateMinConstraints = true) { field() } },
+                    enabled, singleLine, visualTransformation, interaction, isError, label, placeholder, leadingIcon, trailingIcon,
+                    supportingText = supportingText, colors = colors,
+                    container = { OutlinedTextFieldDefaults.Container(enabled, isError, interaction, Modifier, colors, shape) },
+                )
+            },
         )
     }
 }

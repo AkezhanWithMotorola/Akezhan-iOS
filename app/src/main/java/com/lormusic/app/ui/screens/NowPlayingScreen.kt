@@ -46,6 +46,9 @@ import com.lormusic.app.ui.components.beneath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import com.lormusic.app.ui.components.LiveSpectrum
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.lormusic.app.ui.components.parallax
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1102,7 +1105,7 @@ private fun LiveBottomLyricBanner(
             Spacer(Modifier.width(10.dp))
 
             AnimatedContent(
-                targetState = Triple(isLoadingLyrics, activeLine?.timeStampMs, activeLine?.content),
+                targetState = Triple(isLoadingLyrics, activeLine?.timeStampMs ?: if (isPlaying) -1L else -2L, activeLine?.content),
                 transitionSpec = {
                     (fadeIn(tween(220)) + slideInVertically { it / 2 })
                         .togetherWith(fadeOut(tween(160)) + slideOutVertically { -it / 2 })
@@ -1123,6 +1126,9 @@ private fun LiveBottomLyricBanner(
                         )
                     }
 
+                    // No words to show: the bar shows the music itself.
+                    activeLine == null && isPlaying -> LiveSpectrum(true, accentColor, Modifier.fillMaxWidth().height(30.dp).semantics { contentDescription = strings.lyricsNotFound })
+
                     activeLine == null -> {
                         Text(
                             text = strings.lyricsNotFound,
@@ -1140,10 +1146,7 @@ private fun LiveBottomLyricBanner(
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.Center
                         ) {
-                            InstrumentalDotsIndicatorCompact(
-                                isPlaying = isPlaying,
-                                accentColor = accentColor
-                            )
+                            LiveSpectrum(isPlaying, accentColor, Modifier.fillMaxWidth().height(30.dp))
                         }
                     }
 
@@ -1161,38 +1164,6 @@ private fun LiveBottomLyricBanner(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun InstrumentalDotsIndicatorCompact(
-    isPlaying: Boolean,
-    accentColor: Color
-) {
-    val transition = rememberInfiniteTransition(label = "compactDots")
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        for (i in 0 until 3) {
-            val bounce by transition.animateFloat(
-                initialValue = -3f,
-                targetValue = 3f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(480, easing = FastOutSlowInEasing),
-                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
-                    initialStartOffset = StartOffset(i * 140)
-                ),
-                label = "compactDot_$i"
-            )
-            Box(
-                modifier = Modifier
-                    .size(if (i == 2) 7.dp else 9.dp)
-                    .offset(y = if (isPlaying) bounce.dp else 0.dp)
-                    .clip(CircleShape)
-                    .background(accentColor)
-            )
         }
     }
 }

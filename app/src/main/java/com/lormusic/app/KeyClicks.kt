@@ -1,7 +1,6 @@
 package com.lormusic.app
 
 import android.content.Context
-import android.media.AudioAttributes
 import android.media.SoundPool
 
 /** Clicks of the keys while text is typed into a field of the app. All of them were made for LorMusic. */
@@ -11,6 +10,7 @@ internal object KeyClicks {
     private var pool: SoundPool? = null
     private val ids = IntArray(Key.entries.size)
     private val ready = mutableSetOf<Int>()
+    private var waiting = 0
 
     /** The key which turned [old] into [new]; null when nothing was typed, for example when only the selection moved. */
     fun key(old: String, new: String): Key? = when {
@@ -29,20 +29,21 @@ internal object KeyClicks {
     /** Loads the samples ahead, so that the first key is heard too. */
     fun prepare(context: Context) {
         if (pool != null || !NoticeSwitches.of(context).keys) return
-        // Sonification follows the ringer: a muted phone stays silent.
-        val made = SoundPool.Builder().setMaxStreams(5).setAudioAttributes(AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
-        made.setOnLoadCompleteListener { _, id, status -> if (status == 0) ready += id }
+        val made = appSounds(6)
+        made.setOnLoadCompleteListener { _, id, status -> 
+            if (status == 0) ready += id
+            // The first key was pressed before its sound had been read.
+            if (status == 0 && waiting == id) { waiting = 0; made.play(id, 1f, 1f, 1, 0, 1f) }
+        }
         for (key in Key.entries) ids[key.ordinal] = made.load(context.applicationContext, key.file, 1)
         pool = made
     }
 
     fun play(context: Context, key: Key) {
-        if (!NoticeSwitches.of(context).keys) return
+        if (!NoticeSwitches.of(context).keys || context.getSystemService(android.media.AudioManager::class.java).muted()) return
         prepare(context)
         val id = ids[key.ordinal]
-        if (id in ready) pool?.play(id, .8f, .8f, 1, 0, 1f)
+        if (id in ready) pool?.play(id, 1f, 1f, 1, 0, 1f) else waiting = id
     }
 
     fun typed(context: Context, old: String, new: String) { key(old, new)?.let { play(context, it) } }

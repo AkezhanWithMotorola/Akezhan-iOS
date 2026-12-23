@@ -11,10 +11,9 @@ internal class LorraineSounds(context: Context) {
     }
 
     private val switches = NoticeSwitches.of(context)
-    // Sonification follows the ringer: a muted phone stays silent.
-    private val pool = SoundPool.Builder().setMaxStreams(3).setAudioAttributes(AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
+    private val ringer = context.getSystemService(android.media.AudioManager::class.java)
+    private val hands = android.os.Handler(android.os.Looper.getMainLooper())
+    private val pool = appSounds(4)
     private val ids = Cue.entries.associateWith { pool.load(context, it.file, 1) }
     private val ready = mutableSetOf<Int>()
     private var waiting: Cue? = null
@@ -29,7 +28,7 @@ internal class LorraineSounds(context: Context) {
     }
 
     fun play(cue: Cue) {
-        if (!switches.sounds) return
+        if (!switches.sounds || ringer.muted()) return
         val id = ids.getValue(cue)
         if (id !in ready) { waiting = cue; return }
         val stream = pool.play(id, 1f, 1f, 1, if (cue == Cue.THINK) -1 else 0, 1f)
@@ -39,12 +38,26 @@ internal class LorraineSounds(context: Context) {
     /** Ends the loop played while the assistant thinks. */
     fun quiet() {
         if (waiting == Cue.THINK) waiting = null
-        if (thinking != 0) pool.stop(thinking)
+        val stream = thinking
         thinking = 0
+        if (stream == 0) return
+        // A loop cut in the middle of a wave would crack.
+        for (i in 1..5) hands.postDelayed({ if (i < 5) pool.setVolume(stream, 1f - i / 5f, 1f - i / 5f) else pool.stop(stream) }, i * 25L)
     }
 
     /** Silence at once: the microphone is about to listen. */
     fun hush() { waiting = null; quiet(); playing.forEach(pool::stop); playing.clear() }
 
-    fun release() = pool.release()
+    fun release() { hands.removeCallbacksAndMessages(null); pool.release() }
 }
+
+/**
+ * Sounds of the app go with the volume of the music. As system sounds they were silent on every phone which is set to
+ * vibrate, and that is most of them.
+ */
+internal fun appSounds(streams: Int): SoundPool = SoundPool.Builder().setMaxStreams(streams).setAudioAttributes(AudioAttributes.Builder()
+    .setUsage(AudioAttributes.USAGE_MEDIA)
+    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
+
+/** Only "silent" is a wish for silence; "vibrate" is how phones are usually carried. */
+internal fun android.media.AudioManager?.muted() = this?.ringerMode == android.media.AudioManager.RINGER_MODE_SILENT

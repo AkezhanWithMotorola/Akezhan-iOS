@@ -96,7 +96,7 @@ object SharedPlayerHolder {
     @OptIn(UnstableApi::class)
     fun getOrCreate(context: Context): ExoPlayer {
         return exoPlayer ?: synchronized(this) {
-            exoPlayer ?: newPlayer(context, true).also { exoPlayer = it }
+            exoPlayer ?: newPlayer(context, true).also { exoPlayer = it; it.addListener(AudioLevels) }
         }
     }
 
@@ -124,7 +124,9 @@ object SharedPlayerHolder {
                     }
                 }
 
-                return ExoPlayer.Builder(appContext)
+                // The bars on screen follow the main player; the second one only helps to cross over.
+                val builder = if (audioFocus) ExoPlayer.Builder(appContext, AudioLevels.renderers(appContext)) else ExoPlayer.Builder(appContext)
+                return builder
                     .setMediaSourceFactory(DefaultMediaSourceFactory(resolvingDataSourceFactory))
                     .setAudioAttributes(
                         AudioAttributes.Builder()

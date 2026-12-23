@@ -63,6 +63,8 @@ fun SquigglySlider(
         label = "squigglyHeightFraction"
     )
 
+    val music = rememberLiveLevels(6, shouldAnimateWave)
+
     val thumbScale by animateFloatAsState(
         targetValue = if (isDragging) 1.28f else 1.0f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -139,6 +141,8 @@ fun SquigglySlider(
                 )
             }
     ) {
+        // The wave swells with the music.
+        val waveHeight = heightFraction * lineAmplitudePx * (.7f + .9f * music.loudness)
         val horizontalPad = thumbWidthPx
         val totalWidth = (size.width - horizontalPad * 2f).coerceAtLeast(1f)
         val centerY = size.height / 2f
@@ -155,7 +159,7 @@ fun SquigglySlider(
         fun computeAmplitude(x: Float, sign: Float): Float {
             val length = transitionPeriods * waveLengthPx
             val coeff = lerpInvSat(totalProgressPx + length / 2f, totalProgressPx - length / 2f, x)
-            return sign * heightFraction * lineAmplitudePx * coeff
+            return sign * waveHeight * coeff
         }
 
         wavePath.reset()
@@ -212,7 +216,7 @@ fun SquigglySlider(
         drawCircle(
             color = activeColor,
             radius = strokeWidthPx / 2f,
-            center = Offset(horizontalPad, centerY + startAmp * lineAmplitudePx * heightFraction)
+            center = Offset(horizontalPad, centerY + startAmp * waveHeight)
         )
 
         val curThumbW = thumbWidthPx * thumbScale

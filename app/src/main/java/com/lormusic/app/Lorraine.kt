@@ -138,12 +138,15 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
     var busy by remember { mutableStateOf(false) }
     var thinking by remember { mutableStateOf(false) }
     var glow by remember { mutableIntStateOf(0) }
+    // The answer which has just come and is still being written out.
+    var fresh by remember { mutableStateOf<Pair<Turn, RisingScript>?>(null) }
+    val pen = remember { androidx.compose.animation.core.Animatable(0f) }
     val sounds = remember { LorraineSounds(context.applicationContext) }
     DisposableEffect(sounds) { onDispose { sounds.release() } }
     LaunchedEffect(sounds) { sounds.play(LorraineSounds.Cue.OPEN); glow++ }
     LaunchedEffect(thinking) {
         // Answers found on the phone come at once and need no thinking sound.
-        if (thinking) { delay(350); sounds.play(LorraineSounds.Cue.THINK) } else sounds.quiet()
+        if (thinking) { delay(120); sounds.play(LorraineSounds.Cue.THINK) } else sounds.quiet()
     }
 
     LaunchedEffect(chatId, turns) { if (turns.isNotEmpty()) scroll.scrollToItem(turns.lastIndex) }
@@ -420,6 +423,13 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                     view.haptic(Haptic.SUCCESS)
                     glow++
                     scope.launch { delay(420); sounds.play(LorraineSounds.Cue.ANSWER) }
+                    val script = RisingScript(reply.length) { pen.value }
+                    pen.snapTo(0f)
+                    fresh = message to script
+                    scope.launch {
+                        pen.animateTo(script.duration, androidx.compose.animation.core.tween(script.duration.toInt(), easing = androidx.compose.animation.core.LinearEasing))
+                        if (fresh?.second === script) fresh = null
+                    }
                     saveTurns(if (replaceIndex == null) request + message else turns.toMutableList().apply {
                         this[replaceIndex] = message
                     })
@@ -639,10 +649,10 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                 Column(Modifier.align(Alignment.Center).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Icon(painterResource(R.drawable.ic_lorraine), null, Modifier.parallax(8.dp, lean = 12f).size(60.dp), tint = colors.onSurface)
                                     Spacer(Modifier.height(22.dp))
-                                    Text(greeting?.first ?: emptyTitle, color = colors.onBackground, style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                                    RisingText(greeting?.first ?: emptyTitle, color = colors.onBackground, style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, wait = 260)
                                     Spacer(Modifier.height(8.dp))
-                                    Text(greeting?.second ?: emptySubtitle, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                                    RisingText(greeting?.second ?: emptySubtitle, color = colors.onSurfaceVariant, style = LocalTextStyle.current, textAlign = TextAlign.Center, wait = 520)
                                 }
                             } else {
                                 LazyColumn(Modifier.fillMaxSize(), state = scroll,
@@ -678,7 +688,7 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                                                 }
                                             } else {
                                                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                                                    LorraineMarkdown(turn.content, copy = {
+                                                    LorraineMarkdown(turn.content, fresh?.takeIf { it.first === turn }?.second, copy = {
                                                         context.getSystemService(ClipboardManager::class.java)
                                                             .setPrimaryClip(ClipData.newPlainText("Lorraine", it))
                                                     }, save = { type, code ->
