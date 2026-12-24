@@ -11,14 +11,17 @@ import java.text.Normalizer
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.max
 
 private const val VOICE_RATE = 44100
 private const val SPEECH = 16000
-private const val SPECTRUM = 4096
+private const val SPECTRUM = 7680
 private const val STEP = 1024
+/** How many of the 3841 frequencies the network hears; above 17.6 kHz it says nothing. */
+private const val BINS = 3072
+/** What is taken away is a bit louder than what the network says; its makers measured by how much. */
+private const val LOUDER = 1.045f
 /** Milliseconds between two answers of the aligner. */
 private const val LETTER_MS = 20.0
 
@@ -31,55 +34,75 @@ internal class Tape(rate: Int, seconds: Int) : Listener {
 }
 
 /**
- * Finds when every word of a song is sung. Open-Unmix takes the voice out of the music, the aligner of Tune Studio (MMS of Meta, taught to hear
- * singing) says how likely every letter is every 20 ms, and [align] lays the words over that. Everything stays on the phone.
+ * Finds when every word of a song is sung. UVR-MDX-NET Inst 1 knows the music without the voice, so what is left is the voice; the aligner of Tune
+ * Studio (MMS of Meta, taught to hear singing) says how likely every letter is every 20 ms, and [align] lays the words over that. Everything stays on the phone.
  */
-internal class LyricTimer(voice: File, letters: File) : AutoCloseable {
+internal class LyricTimer(private val voice: File, private val letters: File) {
     private val environment = OrtEnvironment.getEnvironment()
-    private fun open(file: File) = OrtSession.SessionOptions().use { it.setIntraOpNumThreads(THREADS); it.setMemoryPatternOptimization(false); environment.createSession(file.path, it) }
-    private val voice = open(voice)
-    private val letters = try { open(letters) } catch (e: Throwable) { this.voice.close(); throw e }
+    /** Only one network is open at a time, and what it needed to think is given back at once: each takes most of a gigabyte. */
+    private fun open(file: File) = OrtSession.SessionOptions().use { it.setIntraOpNumThreads(THREADS); it.setMemoryPatternOptimization(false); it.setCPUArenaAllocator(false); environment.createSession(file.path, it) }
 
     /** @param sound one channel at 44100 samples a second. @return the voice of it at 16000. */
-    fun sing(sound: FloatArray, alive: () -> Unit = {}): FloatArray {
-        val bins = SPECTRUM / 2 + 1; val frames = 1 + sound.size / STEP
+    fun sing(sound: FloatArray, alive: () -> Unit = {}): FloatArray = open(voice).use { voice ->
+        val frames = 1 + sound.size / STEP; val name = voice.inputNames.first()
         val out = Narrow(VOICE_RATE, (sound.size.toLong() * SPEECH / VOICE_RATE).toInt(), SPEECH)
-        val ready = FloatArray(SPECTRUM); val window = DoubleArray(SPECTRUM) { .5 - .5 * cos(2 * PI * it / SPECTRUM) }
-        val re = DoubleArray(SPECTRUM); val im = DoubleArray(SPECTRUM); var skip = SPECTRUM / 2
-        // The network hears about seven seconds at once, and a bit more on both sides.
-        for (from in 0 until frames step PIECE) {
+        val ready = FloatArray(SPECTRUM); val window = FloatArray(SPECTRUM) { (.5 - .5 * cos(2 * PI * it / SPECTRUM)).toFloat() }
+        val turn = Turn(); val re = FloatArray(SPECTRUM); val im = FloatArray(SPECTRUM); var skip = SPECTRUM / 2
+        val half = SPECTRUM / 2
+        val real = Array(PIECE) { FloatArray(half + 1) }; val imaginary = Array(PIECE) { FloatArray(half + 1) }
+        val input = java.nio.ByteBuffer.allocateDirect(4 * 4 * BINS * PIECE).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
+        val shape = longArrayOf(1, 4, BINS.toLong(), PIECE.toLong()); val music = FloatArray(4 * BINS * PIECE)
+        // The network hears three seconds at once; what is close to the ends of them it hears again in the next ones.
+        for (from in 0 until frames step PIECE - 2 * AROUND) {
             alive()
-            val low = max(0, from - AROUND); val high = minOf(frames, from + PIECE + AROUND); val count = high - low
-            val real = FloatArray(count * bins); val imaginary = FloatArray(count * bins); val loud = FloatArray(2 * bins * count)
-            for (f in 0 until count) {
-                val at = (low + f) * STEP - SPECTRUM / 2
-                for (i in 0 until SPECTRUM) { val k = at + i; re[i] = if (k in sound.indices) sound[k] * window[i] else 0.0; im[i] = 0.0 }
-                transform(re, im)
-                for (b in 0 until bins) { real[f * bins + b] = re[b].toFloat(); imaginary[f * bins + b] = im[b].toFloat(); val m = hypot(re[b], im[b]).toFloat(); loud[b * count + f] = m; loud[(bins + b) * count + f] = m }
+            for (f in 0 until PIECE) {
+                val at = (from - AROUND + f) * STEP - half; val heard = at + SPECTRUM > 0 && at < sound.size
+                if (heard) { for (i in 0 until SPECTRUM) { val k = at + i; re[i] = if (k in sound.indices) sound[k] * window[i] else 0f; im[i] = 0f }; turn.go(re, im) }
+                if (heard) { re.copyInto(real[f], 0, 0, half + 1); im.copyInto(imaginary[f], 0, 0, half + 1) } else { real[f].fill(0f); imaginary[f].fill(0f) }
             }
-            val sung = OnnxTensor.createTensor(environment, FloatBuffer.wrap(loud), longArrayOf(1, 2, bins.toLong(), count.toLong())).use { input ->
-                voice.run(mapOf(voice.inputNames.first() to input)).use { (it[0] as OnnxTensor).floatBuffer.let { b -> FloatArray(b.remaining()).also(b::get) } } }
-            for (frame in from until minOf(frames, from + PIECE)) {
-                val f = frame - low
-                for (b in 0 until bins) {
-                    val share = minOf(1f, (sung[b * count + f] + sung[(bins + b) * count + f]) / 2 / (loud[b * count + f] + 1e-6f))
+            // Left and right are the same, each as its real and its imaginary part. The three lowest frequencies it was never given.
+            for (b in 0 until BINS) for (f in 0 until PIECE) {
+                val r = if (b < 3) 0f else real[f][b]; val i = if (b < 3) 0f else imaginary[f][b]; val at = b * PIECE + f
+                input.put(at, r); input.put(BINS * PIECE + at, i); input.put(2 * BINS * PIECE + at, r); input.put(3 * BINS * PIECE + at, i)
+            }
+            OnnxTensor.createTensor(environment, input, shape).use { heard -> voice.run(mapOf(name to heard)).use { (it[0] as OnnxTensor).floatBuffer.get(music) } }
+            for (f in AROUND until minOf(PIECE - AROUND, frames - from + AROUND)) {
+                re.fill(0f); im.fill(0f)
+                for (b in 0..half) {
+                    val at = b * PIECE + f
                     // The inverse is the forward one with the imaginary part turned over.
-                    re[b] = (real[f * bins + b] * share).toDouble(); im[b] = -(imaginary[f * bins + b] * share).toDouble()
-                    if (b in 1 until bins - 1) { re[SPECTRUM - b] = re[b]; im[SPECTRUM - b] = -im[b] }
+                    re[b] = real[f][b]; im[b] = -imaginary[f][b]
+                    if (b < BINS) { re[b] -= LOUDER / 2 * (music[at] + music[2 * BINS * PIECE + at]); im[b] += LOUDER / 2 * (music[BINS * PIECE + at] + music[3 * BINS * PIECE + at]) }
+                    if (b in 1 until half) { re[SPECTRUM - b] = re[b]; im[SPECTRUM - b] = -im[b] }
                 }
-                transform(re, im)
-                // Squares of the window add up to 1.5 at this step.
-                for (i in 0 until SPECTRUM) ready[i] += (re[i] * window[i] / SPECTRUM / 1.5).toFloat()
+                turn.go(re, im)
+                // Squares of the window add up to 3/8 of how many windows lie over one another.
+                for (i in 0 until SPECTRUM) ready[i] += re[i] * window[i] / SPECTRUM / (.375f * SPECTRUM / STEP)
                 for (i in 0 until STEP) if (skip > 0) skip-- else out.hear(ready[i])
                 ready.copyInto(ready, 0, STEP, SPECTRUM); ready.fill(0f, SPECTRUM - STEP)
             }
         }
         repeat(SPECTRUM) { out.hear(0f) }
-        return out.sound.copyOf(out.size)
+        out.sound.copyOf(out.size)
+    }
+
+    /** A Fourier transform of 7680 values: fifteen of 512, put together. */
+    internal class Turn {
+        private val fft = Fft(PART); private val c = FloatArray(SPECTRUM) { cos(-2 * PI * it / SPECTRUM).toFloat() }; private val s = FloatArray(SPECTRUM) { kotlin.math.sin(-2 * PI * it / SPECTRUM).toFloat() }
+        private val res = Array(PARTS) { FloatArray(PART) }; private val ims = Array(PARTS) { FloatArray(PART) }
+        fun go(re: FloatArray, im: FloatArray) {
+            for (p in 0 until PARTS) { val r = res[p]; val i = ims[p]; for (n in 0 until PART) { r[n] = re[n * PARTS + p]; i[n] = im[n * PARTS + p] }; fft.go(r, i) }
+            for (k in 0 until SPECTRUM) {
+                var a = 0f; var b = 0f; val n = k % PART; var turn = 0
+                for (p in 0 until PARTS) { val r = res[p][n]; val i = ims[p][n]; a += r * c[turn] - i * s[turn]; b += r * s[turn] + i * c[turn]; turn += k; if (turn >= SPECTRUM) turn -= SPECTRUM }
+                re[k] = a; im[k] = b
+            }
+        }
+        private companion object { const val PART = 512; const val PARTS = SPECTRUM / PART }
     }
 
     /** How likely every letter is in every [LETTER_MS] of the voice: logarithms, [LETTERS] for each. */
-    fun spell(sound: FloatArray, alive: () -> Unit = {}): FloatArray {
+    fun spell(sound: FloatArray, alive: () -> Unit = {}): FloatArray = open(letters).use { letters ->
         val all = (sound.size + 319) / 320; val result = FloatArray(all * LETTERS)
         for (from in 0 until all step PART) {
             alive()
@@ -96,7 +119,7 @@ internal class LyricTimer(voice: File, letters: File) : AutoCloseable {
                 }
             }
         }
-        return result
+        result
     }
 
     /**
@@ -108,12 +131,11 @@ internal class LyricTimer(voice: File, letters: File) : AutoCloseable {
         return lay(spell(sing(sound, alive), alive), lines, alive)
     }
 
-    override fun close() { voice.close(); letters.close() }
-
     companion object {
         const val LETTERS = 31
-        private const val PIECE = 256
-        private const val AROUND = 32
+        /** Frames the network hears at once. Its file says 256; LyricWords halves that and with it the memory. */
+        const val PIECE = 128
+        private const val AROUND = 8
         // Fourteen seconds and two more on both sides: as exact as longer pieces, and easy on the memory.
         private const val PART = 700
         private const val EDGE = 100

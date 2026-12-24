@@ -2,6 +2,10 @@ package com.lormusic.app.model
 
 /** Kazakh for the texts which live next to the code; the key is the English variant. */
 internal val KazakhNotes = mapOf(
+    "Lyrics library" to "Мәтіндер кітапханасы",
+    "Works without the internet. Tap to add your own .lrc files" to "Интернетсіз жұмыс істейді. Өз .lrc файлдарыңды қосу үшін түрт",
+    "saved" to "сақталған",
+    "added" to "қосылды",
     "No effect" to "Эффектсіз",
     "Room" to "Бөлме",
     "Concert hall" to "Концерт залы",
@@ -43,7 +47,7 @@ internal val KazakhNotes = mapOf(
     "Reply to Lorraine" to "Lorraine-ге жауап беру", "Unlocked" to "Ашылды", "Pause" to "Кідірту",
     " · AI is listening…" to " · ЖИ тыңдап жатыр…", " · AI" to " · ЖИ", "Lyrics word by word" to "Мәтін сөзбе-сөз", "Loading the model" to "Модель жүктелуде",
     "The model did not load. Tap to try again" to "Модель жүктелмеді. Қайталау үшін бас",
-    "AI on the phone listens to the song and finds the time of every word when BetterLyrics has none" to "BetterLyrics-те болмаса, телефондағы ЖИ әнді тыңдап, әр сөздің уақытын табады",
+    "AI on the phone listens to the song and finds the time of every word when no site has it" to "Ешбір сайтта болмаса, телефондағы ЖИ әнді тыңдап, әр сөздің уақытын табады",
     "Choose the next track" to "Келесі тректі таңдау", "From the queue: the same key, the same BPM or higher" to "Кезектен: тональдігі бірдей, BPM бірдей немесе жоғары",
     "Mixes tracks beat to beat, like a DJ. Runs on the phone itself" to "Тректерді диджей сияқты ырғағымен қосады. Телефонның өзінде жұмыс істейді", "Search inside the dock" to "Іздеу доктың ішінде",
     "Show it again" to "Қайта көрсету", "Earned" to "Алынды",

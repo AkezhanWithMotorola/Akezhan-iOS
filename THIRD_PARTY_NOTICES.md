@@ -53,7 +53,7 @@ SOFTWARE.
 - The music they were asked about comes from the Free Music Archive, https://huggingface.co/datasets/benjamin-paine/free-music-archive-medium; it and the weights of the four are not a part of this repository
 
 ## Lyrics word by word (loaded by the app when it is switched on)
-- Open-Unmix umxhq, vocals (MIT), https://github.com/sigsep/open-unmix-pytorch, as ONNX by MixDirective, https://huggingface.co/MixDirective/open-unmix-umxhq-vocals-onnx
+- UVR-MDX-NET Inst 1 of Ultimate Vocal Remover (MIT; its authors ask to be named), https://github.com/Anjok07/ultimatevocalremovergui, from the collection of Politrees (MIT), https://huggingface.co/Politrees/UVR_resources
 - Tune Studio aligner by tuneperfect, https://huggingface.co/tuneperfect/tunestudio-aligner, made from MahmoudAshraf/mms-300m-1130-forced-aligner and MMS by Meta, **CC BY-NC 4.0: not for commercial use**. Changed: the weights are 8-bit whole numbers (tools/lyrics/shrink.py)
 
 ## ONNX Runtime

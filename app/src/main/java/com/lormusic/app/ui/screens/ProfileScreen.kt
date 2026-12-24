@@ -1,5 +1,6 @@
 package com.lormusic.app.ui.screens
 
+import kotlinx.coroutines.launch
 import com.lormusic.app.ui.components.meltAnchor
 import com.lormusic.app.ui.components.SmoothOutlinedTextField
 import androidx.compose.ui.draw.drawWithContent
@@ -840,7 +841,7 @@ internal fun ProfileScreen(
                                         Text(when {
                                             on && words.state == com.lormusic.app.data.LyricWords.State.LOADING -> beta190Text("Загружаю модель", "Loading the model", "Завантажую модель", "Modell wird geladen", "Pobieram model") + " · ${(words.loaded * 100).toInt()}%"
                                             on && words.state == com.lormusic.app.data.LyricWords.State.FAILED -> beta190Text("Модель не загрузилась. Нажми, чтобы попробовать ещё раз", "The model did not load. Tap to try again", "Модель не завантажилася. Натисни, щоб спробувати ще раз", "Das Modell wurde nicht geladen. Zum Wiederholen tippen", "Model się nie pobrał. Dotknij, aby spróbować ponownie")
-                                            else -> beta190Text("ИИ на телефоне слушает песню и находит время каждого слова, если его нет в BetterLyrics", "AI on the phone listens to the song and finds the time of every word when BetterLyrics has none", "ШІ на телефоні слухає пісню і знаходить час кожного слова, якщо його немає в BetterLyrics", "KI auf dem Handy hört den Song und findet die Zeit jedes Wortes, wenn BetterLyrics keine hat", "AI w telefonie słucha utworu i znajduje czas każdego słowa, gdy BetterLyrics go nie ma") + if (on) "" else " · $size"
+                                            else -> beta190Text("ИИ на телефоне слушает песню и находит время каждого слова, если его нет ни на одном сайте", "AI on the phone listens to the song and finds the time of every word when no site has it", "ШІ на телефоні слухає пісню і знаходить час кожного слова, якщо його немає на жодному сайті", "KI auf dem Handy hört den Song und findet die Zeit jedes Wortes, wenn keine Seite sie hat", "AI w telefonie słucha utworu i znajduje czas każdego słowa, gdy nie ma go żadna strona") + if (on) "" else " · $size"
                                         })
                                     },
                                     leadingContent = { Icon(Icons.Filled.AutoAwesome, null) },
@@ -848,6 +849,8 @@ internal fun ProfileScreen(
                                     modifier = Modifier.clickable(enabled = on && words.state == com.lormusic.app.data.LyricWords.State.FAILED) { words.enable(context, true) }
                                 )
                             }
+                            SettingsDivider()
+                            LyricLibraryItem()
                             SettingsDivider()
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -1897,4 +1900,25 @@ private fun settingsCategoryIcon(category: SettingsCategory) = when (category) {
     SettingsCategory.ACHIEVEMENTS -> Icons.Filled.EmojiEvents
     SettingsCategory.BETA -> Icons.Filled.Science
     SettingsCategory.SYSTEM -> Icons.Filled.Sync
+}
+
+/** How many lyrics are on the phone, and the way to add one's own. */
+@Composable
+private fun LyricLibraryItem() {
+    val context = LocalContext.current; val scope = rememberCoroutineScope(); val library = com.lormusic.app.data.LyricLibrary
+    var added by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { library.count(context) } }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { files ->
+        if (files.isNotEmpty()) scope.launch { added = library.add(context, files) }
+    }
+    ListItem(
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        headlineContent = { Text(beta190Text("Библиотека текстов", "Lyrics library", "Бібліотека текстів", "Songtext-Bibliothek", "Biblioteka tekstów")) },
+        supportingContent = {
+            Text(beta190Text("Работает без интернета. Нажми, чтобы добавить свои файлы .lrc", "Works without the internet. Tap to add your own .lrc files", "Працює без інтернету. Натисни, щоб додати свої файли .lrc", "Funktioniert ohne Internet. Zum Hinzufügen eigener .lrc-Dateien tippen", "Działa bez internetu. Dotknij, aby dodać własne pliki .lrc") + " · " +
+                beta190Text("сохранено", "saved", "збережено", "gespeichert", "zapisano") + " ${library.size}" + (added?.let { " · " + beta190Text("добавлено", "added", "додано", "hinzugefügt", "dodano") + " $it" } ?: ""))
+        },
+        leadingContent = { Icon(Icons.Filled.LibraryMusic, null) },
+        modifier = Modifier.clickable { pick.launch(arrayOf("*/*")) }
+    )
 }

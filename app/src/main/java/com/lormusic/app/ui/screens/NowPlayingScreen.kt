@@ -1597,7 +1597,7 @@ private fun FullScreenLyricsLayout(
                 val availableSources by com.lormusic.app.data.LyricsRepository.availableSources
 
                 LaunchedEffect(song.id) {
-                    com.lormusic.app.data.LyricsRepository.probeAvailableSources(song)
+                    com.lormusic.app.data.LyricsRepository.probeAvailableSources(context, song)
                 }
 
                 val activeDisplaySource = resolvedSource

@@ -34,10 +34,15 @@ import java.security.MessageDigest
 
 /** The times of words for lyrics which have only those of lines, or none at all. The networks for it are loaded when the listener asks for them. */
 object LyricWords {
-    private class Part(val name: String, val url: String, val size: Long, val sum: String)
+    /** @property change bytes to be changed once the file is known to be the right one: where, and to what. */
+    private class Part(val name: String, val url: String, val size: Long, val sum: String, val change: List<Pair<Long, ByteArray>> = emptyList())
 
-    /** Open-Unmix (MIT) from its place, and the aligner of Tune Studio (CC BY-NC 4.0) made four times smaller by tools/lyrics/shrink.py. */
-    private val voice = Part("voice-1.onnx", "https://huggingface.co/MixDirective/open-unmix-umxhq-vocals-onnx/resolve/e06097d3193a4c3168b5ddd2a479a680b1176c16/model.onnx", 35623512L, "f27742bb52b24cb039614dc76d0764e279df3eb2a9d6daa82c6daee3369ec747")
+    /**
+     * UVR-MDX-NET Inst 1 (MIT) from the collection of Politrees, and the aligner of Tune Studio (CC BY-NC 4.0) made four times smaller by tools/lyrics/shrink.py.
+     * The first says that it takes 256 frames at once. It can do with any number, and with 128 it needs half the memory: those are the four bytes.
+     */
+    private val voice = Part("voice-2.onnx", "https://huggingface.co/Politrees/UVR_resources/resolve/495f5b4625eb092fe1fbe336f0b67c847566e52e/MDXNet_models/UVR-MDX-NET-Inst_1.onnx", 66759214L, "6ca53f94b7a0cbb04fcfcc8f3ea5ec1ae22cd8ad044f5e673588859f83976f5e",
+        listOf(66759162L, 66759208L).map { it to byteArrayOf(0x80.toByte(), 1) })
     private val letters = Part("letters-1.onnx", "https://github.com/AkezhanWithMotorola/Akezhan-iOS/releases/download/lyrics-1/aligner-int8.onnx", 356117884L, "24286df2f82b190e346fda9e8c6e766ae532cdb2c07b5f44ecf87116f32faea1")
     private val parts = listOf(voice, letters)
     val megabytes = (parts.sumOf { it.size } / 1_000_000).toInt()
@@ -60,7 +65,7 @@ object LyricWords {
     /** The larger network needs about a gigabyte while it works. */
     fun possible(context: Context) = android.os.Process.is64Bit() && ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem > 3_400_000_000L
 
-    fun refresh(context: Context) { if (state != State.LOADING) state = if (!enabled(context)) State.OFF else if (here(context)) State.READY else if (state == State.FAILED) State.FAILED else State.OFF }
+    fun refresh(context: Context) { if (state != State.LOADING) state = if (!enabled(context)) State.OFF else if (here(context)) State.READY else State.FAILED }
 
     /** Off also frees the space. */
     fun enable(context: Context, on: Boolean) {
@@ -69,6 +74,8 @@ object LyricWords {
         loading?.cancel()
         if (!on) { state = State.OFF; scope.launch { one.withLock { parts.forEach { file(app, it).delete(); File(file(app, it).path + ".part").delete() } } }; return }
         if (here(app)) { state = State.READY; return }
+        // The network of 2.0 and 2.1 is not needed any more.
+        File(File(app.noBackupFilesDir, "words"), "voice-1.onnx").delete()
         state = State.LOADING; loaded = 0f
         loading = scope.launch {
             val result = runCatching { one.withLock { var before = 0L; for (part in parts) { load(app, part) { loaded = (before + it) / parts.sumOf { p -> p.size }.toFloat() }; before += part.size } } }
@@ -99,6 +106,7 @@ object LyricWords {
         } finally { connection.disconnect() }
         val sum = MessageDigest.getInstance("SHA-256").also { d -> begun.inputStream().use { input -> val buffer = ByteArray(1 shl 16); while (true) { val size = input.read(buffer); if (size < 0) break; d.update(buffer, 0, size) } } }
             .digest().joinToString("") { "%02x".format(it) }
+        if (sum == part.sum && part.change.isNotEmpty()) java.io.RandomAccessFile(begun, "rw").use { f -> part.change.forEach { (at, bytes) -> f.seek(at); f.write(bytes) } }
         if (sum != part.sum || !begun.renameTo(target)) { begun.delete(); throw IOException("Not the file it should be") }
     }
 
@@ -109,7 +117,8 @@ object LyricWords {
     @OptIn(UnstableApi::class)
     internal suspend fun time(context: Context, song: Song, item: MediaItem, lines: List<LyricLine>): List<LyricLine>? {
         if (!enabled(context) || !here(context) || !possible(context) || !wants(lines)) return null
-        val memory = File(File(context.cacheDir, "words"), nameOf(song, lines))
+        // The work of minutes is not left where Android clears up.
+        val memory = File(File(context.filesDir, "lyric-times"), nameOf(song, lines))
         withContext(Dispatchers.IO) { runCatching { linesOf(memory.readText()) }.getOrNull() }?.let { known -> if (known.isEmpty()) return null; done = done + song.id; return known }
         if (song.durationMs > LONGEST * 1000L) return null
         return one.withLock {
@@ -117,7 +126,7 @@ object LyricWords {
             try {
                 val heard = hear(context, item, 0) { rate -> Tape(rate, LONGEST) }?.takeIf { it.whole && !it.ear.full } ?: return@withLock null
                 val job = currentCoroutineContext()
-                val timed = withContext(Dispatchers.Default) { LyricTimer(file(context, voice), file(context, letters)).use { it.time(heard.ear.sound, lines) { job.ensureActive() } } }
+                val timed = withContext(Dispatchers.Default) { LyricTimer(file(context, voice), file(context, letters)).time(heard.ear.sound, lines) { job.ensureActive() } }
                 withContext(Dispatchers.IO) { runCatching { memory.parentFile?.mkdirs(); memory.writeText(textOf(timed.orEmpty())) } }
                 timed?.also { done = done + song.id }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
@@ -128,7 +137,7 @@ object LyricWords {
 
     private const val LONGEST = 720
 
-    private fun nameOf(song: Song, lines: List<LyricLine>) = MessageDigest.getInstance("SHA-256").digest("1|${song.id}|${lines.joinToString("\n") { "${it.timeStampMs}|${it.content}" }}".toByteArray()).take(16).joinToString("") { "%02x".format(it) }
+    private fun nameOf(song: Song, lines: List<LyricLine>) = MessageDigest.getInstance("SHA-256").digest("2|${song.id}|${lines.joinToString("\n") { "${it.timeStampMs}|${it.content}" }}".toByteArray()).take(16).joinToString("") { "%02x".format(it) }
 
     internal fun textOf(lines: List<LyricLine>) = JSONArray().also { all -> lines.forEach { line ->
         all.put(JSONObject().put("t", line.timeStampMs).put("c", line.content).put("x", line.isTranslation).put("i", line.isInstrumental)

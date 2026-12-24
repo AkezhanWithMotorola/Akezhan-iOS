@@ -105,6 +105,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val isLoadingLyrics = mutableStateOf(false)
     private var lyricsJob: Job? = null
     private var wordsJob: Job? = null
+    /** The song whose words are wanted as soon as those of another one are done. */
+    private var wordsNext: Song? = null
 
     val sleepTimerRemainingSec = mutableStateOf<Int?>(null)
     private var sleepTimerJob: Job? = null
@@ -971,7 +973,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun loadLyricsFor(song: Song) {
         lyricsJob?.cancel()
-        wordsJob?.cancel()
         lyricsJob = viewModelScope.launch {
             isLoadingLyrics.value = true
             currentLyrics.value = emptyList()
@@ -984,12 +985,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /** Asked for when the lyrics are on the screen: looking for the words takes a while and some battery. */
     fun timeWordsOf(song: Song) {
         val lines = currentLyrics.value
-        if (wordsJob?.isActive == true || !com.lormusic.app.data.LyricWords.wants(lines)) return
+        if (!com.lormusic.app.data.LyricWords.wants(lines)) return
+        // It can take as long as the song. What was begun is finished and kept, or a slow phone would never get to the end of any song.
+        if (wordsJob?.isActive == true) { wordsNext = song; return }
         val item = (0 until exoPlayer.mediaItemCount).map { exoPlayer.getMediaItemAt(it) }.firstOrNull { it.mediaId == song.id } ?: return
         wordsJob = viewModelScope.launch {
-            val timed = com.lormusic.app.data.LyricWords.time(getApplication(), song, item, lines) ?: return@launch
+            val timed = com.lormusic.app.data.LyricWords.time(getApplication(), song, item, lines)
             // Another song or a translation may have come meanwhile.
-            if (currentLyrics.value === lines) currentLyrics.value = timed
+            if (timed != null && currentLyrics.value === lines) currentLyrics.value = timed
+            val next = wordsNext; wordsNext = null; wordsJob = null
+            if (next != null && next.id == currentSong.value?.id) timeWordsOf(next)
         }
     }
 
