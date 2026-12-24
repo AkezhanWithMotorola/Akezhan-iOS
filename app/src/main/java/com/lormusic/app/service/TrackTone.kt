@@ -203,23 +203,28 @@ internal class KeyModel(json: JSONObject) {
 internal fun org.json.JSONArray.floats() = FloatArray(length()) { getDouble(it).toFloat() }
 
 /**
- * Which of [songs] should follow [now]: one in the same key, as fast or faster. Null when there is none.
+ * Which of [songs] should follow [now]: one in the same key, as fast or faster. When there is none, one whose beats can be matched and whose key goes
+ * well with this one, or is not known for certain. Null when there is none of these, either.
  * The nearest tempo wins, and among about equal ones the pair which the model likes, which sounds alike and is in the same mood.
  */
 internal fun pickNext(now: TrackTone, songs: List<TrackTone?>, model: MixModel?): Int? {
-    if (!now.known) return null
-    val bpm = now.bpm!!
-    val fits = songs.withIndex().filter { (_, song) -> song != null && song.known && song.key == now.key }
+    val bpm = now.bpm ?: return null
+    val fits = songs.withIndex().filter { (_, song) -> song != null && now.known && song.known && song.key == now.key }
     // Beats can be matched up to six percent; a song at 70 goes with one at 140.
-    val close = fits.mapNotNull { (i, song) ->
+    fun close(list: List<IndexedValue<TrackTone?>>) = list.mapNotNull { (i, song) ->
         val ratio = MixModel.log2(song!!.bpm!! / bpm)
         val faster = ratio - round(ratio)
         if (faster < -.006 || faster > .084) null
         else i to faster * 12 - (model?.judge(bpm, song.bpm, 210.0, 210.0)?.fits ?: 0.0) - (if (now.style != null && song.style != null) alike(now.style, song.style) * .3 else 0.0) +
             (if (now.mood != null && song.mood != null) now.mood.indices.sumOf { k -> abs(now.mood[k] - song.mood[k]).toDouble() } / now.mood.size else 0.0)
     }
-    close.minByOrNull { it.second }?.let { return it.first }
-    return fits.filter { it.value!!.bpm!! >= bpm }.minByOrNull { it.value!!.bpm!! }?.index
+    fun best(list: List<IndexedValue<TrackTone?>>) = close(list).minByOrNull { it.second }?.first
+    best(fits)?.let { return it }
+    val others = songs.withIndex().filter { it.value?.bpm != null }
+    // Better beat to beat in a neighbouring key than the same key at another tempo: that would be no mix.
+    if (now.known) best(others.filter { it.value!!.known && it.value!!.key!!.near(now.key!!) })?.let { return it }
+    fits.filter { it.value!!.bpm!! >= bpm }.minByOrNull { it.value!!.bpm!! }?.let { return it.index }
+    return best(others.filter { !now.known || !it.value!!.known })
 }
 
 /** [songs] in the order of [ids], or as they were when those are not the same songs. */

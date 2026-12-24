@@ -48,7 +48,7 @@ internal val KazakhNotes = mapOf(
     " · AI is listening…" to " · ЖИ тыңдап жатыр…", " · AI" to " · ЖИ", "Lyrics word by word" to "Мәтін сөзбе-сөз", "Loading the model" to "Модель жүктелуде",
     "The model did not load. Tap to try again" to "Модель жүктелмеді. Қайталау үшін бас",
     "AI on the phone listens to the song and finds the time of every word when no site has it" to "Ешбір сайтта болмаса, телефондағы ЖИ әнді тыңдап, әр сөздің уақытын табады",
-    "Choose the next track" to "Келесі тректі таңдау", "From the queue: the same key, the same BPM or higher" to "Кезектен: тональдігі бірдей, BPM бірдей немесе жоғары",
+    "Choose the next track" to "Келесі тректі таңдау", "From the queue: the same key or a close one, the same BPM or higher. Tracks from the network only on Wi-Fi" to "Кезектен: тональдігі бірдей немесе жақын, BPM тең немесе жоғары. Желідегі тректер тек Wi-Fi арқылы",
     "Mixes tracks beat to beat, like a DJ. Runs on the phone itself" to "Тректерді диджей сияқты ырғағымен қосады. Телефонның өзінде жұмыс істейді", "Search inside the dock" to "Іздеу доктың ішінде",
     "Show it again" to "Қайта көрсету", "Earned" to "Алынды",
     "Use LorMusic before version 1.8.0" to "LorMusic-ті 1.8.0 нұсқасына дейін қолдану",

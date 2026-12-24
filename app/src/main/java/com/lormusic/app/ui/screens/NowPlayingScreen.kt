@@ -432,42 +432,52 @@ fun NowPlayingScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(4.dp))
+                    // Room for the name over the mark, always, so that nothing jumps when it comes.
+                    val mixes = remember { com.lormusic.app.service.autoMixPreferences(context).getBoolean("enabled", false) }
+                    Spacer(Modifier.height(if (mixes) 12.dp else 4.dp))
 
-                    if (com.lormusic.app.service.autoMixActive) {
-                        Text("AutoMix", style = MaterialTheme.typography.labelSmall, color = effectiveAccentColor)
-                    }
-                    if (useSquigglySlider || classicSlider) {
-                        SquigglySlider(
-                            value = currentSliderValue,
-                            valueRange = 0f..effectiveDuration.toFloat(),
-                            isPlaying = isPlaying,
-                            activeColor = effectiveAccentColor,
-                            inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f),
-                            thumbColor = effectiveAccentColor,
-                            classic = classicSlider,
-                            onValueChange = {
-                                isDraggingSlider = true
-                                sliderDragValue = it
-                            },
-                            onValueChangeFinished = {
-                                onSeek(sliderDragValue.toLong())
-                                isDraggingSlider = false
-                            }
-                        )
-                    } else {
-                        Slider(
-                            value = currentSliderValue,
-                            onValueChange = {
-                                isDraggingSlider = true
-                                sliderDragValue = it
-                            },
-                            onValueChangeFinished = {
-                                onSeek(sliderDragValue.toLong())
-                                isDraggingSlider = false
-                            },
-                            valueRange = 0f..effectiveDuration.toFloat()
-                        )
+                    Box(contentAlignment = Alignment.Center) {
+                        if (useSquigglySlider || classicSlider) {
+                            SquigglySlider(
+                                value = currentSliderValue,
+                                valueRange = 0f..effectiveDuration.toFloat(),
+                                isPlaying = isPlaying,
+                                activeColor = effectiveAccentColor,
+                                inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f),
+                                thumbColor = effectiveAccentColor,
+                                classic = classicSlider,
+                                onValueChange = {
+                                    isDraggingSlider = true
+                                    sliderDragValue = it
+                                },
+                                onValueChangeFinished = {
+                                    onSeek(sliderDragValue.toLong())
+                                    isDraggingSlider = false
+                                }
+                            )
+                        } else {
+                            Slider(
+                                value = currentSliderValue,
+                                onValueChange = {
+                                    isDraggingSlider = true
+                                    sliderDragValue = it
+                                },
+                                onValueChangeFinished = {
+                                    onSeek(sliderDragValue.toLong())
+                                    isDraggingSlider = false
+                                },
+                                valueRange = 0f..effectiveDuration.toFloat()
+                            )
+                        }
+                        com.lormusic.app.service.autoMixMark?.takeIf { it.song == song.id }?.let { mark ->
+                            com.lormusic.app.ui.components.AutoMixPlace(
+                                start = mark.start / effectiveDuration.toFloat(),
+                                end = mark.end / effectiveDuration.toFloat(),
+                                time = formatDurationShort(mark.start),
+                                active = com.lormusic.app.service.autoMixActive,
+                                color = effectiveAccentColor
+                            )
+                        }
                     }
 
                     Row(

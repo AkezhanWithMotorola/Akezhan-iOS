@@ -120,4 +120,19 @@ class EffectsTest {
         assertTrue(go(20000, false) in 18000..20000)
         chain.flush(); assertEquals(33333, go(33333, true))
     }
+
+    /** The player empties the chain before every change of speed, and tells each part again and again that the one before it is done. */
+    @Test(timeout = 20_000) fun `the chain runs dry again and again, as at a change of speed`() {
+        for (on in listOf(false, true)) {
+            val chain = androidx.media3.common.audio.AudioProcessingPipeline(com.google.common.collect.ImmutableList.of(MixSound(), HighsSound({ null }) { on }, EffectSound { EffectChoice() }))
+            chain.configure(AudioProcessor.AudioFormat(44100, 2, C.ENCODING_PCM_16BIT)); chain.flush()
+            for (frames in intArrayOf(30000, 1152, 44100, 10, 5000)) {
+                var out = 0; val x = song(frames); val b = ByteBuffer.allocateDirect(x.size * 2).order(ByteOrder.nativeOrder()); b.asShortBuffer().put(x)
+                while (b.hasRemaining()) { chain.queueInput(b); val o = chain.output; out += o.remaining() / 4; o.position(o.limit()) }
+                var turns = 0
+                while (!chain.isEnded) { chain.queueEndOfStream(); val o = chain.output; out += o.remaining() / 4; o.position(o.limit()); assertTrue("stuck", turns++ < 50) }
+                assertEquals(frames, out); chain.flush()
+            }
+        }
+    }
 }

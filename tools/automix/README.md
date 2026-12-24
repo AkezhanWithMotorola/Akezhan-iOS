@@ -104,7 +104,8 @@ There are three ways (`chosen/styles.json`; the lengths and the change of the ba
   first beat.
 * **blend** - only for a song which stays quiet for long: it comes in thin, without its bass; in the middle the basses change places, and the ending song is filtered out.
 
-Both songs are listened to as soon as the first one has begun to play, so that there is a mix wherever the slider is moved. Eleven seconds before the end there is still
+Both songs are listened to as soon as the first one has begun to play, so that there is a mix wherever the slider is moved. When it is moved near the end
+before that is done, only the pieces next to the mix are listened to. Eleven seconds before the end there is still
 time for two bars.
 
 ## Training

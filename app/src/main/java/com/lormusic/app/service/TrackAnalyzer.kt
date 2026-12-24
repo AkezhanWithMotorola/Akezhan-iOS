@@ -32,25 +32,29 @@ internal class TrackAnalyzer(private val context: Context) : AutoCloseable {
 
     /**
      * Any track, from the network too. @param length of the track, in milliseconds.
+     * @param short how many seconds to listen to when there is no time for more.
      * @param early gets what can be told at once: the network takes some seconds more, and the end of the track may be near.
      */
-    suspend fun measure(item: MediaItem, length: Long, ending: Boolean, model: MixModel?, early: (TrackEdge) -> Unit = {}): TrackEdge? {
+    suspend fun measure(item: MediaItem, length: Long, ending: Boolean, model: MixModel?, short: Int? = null, early: (TrackEdge) -> Unit = {}): TrackEdge? {
         val uri = item.localConfiguration?.uri ?: return null
         val key = "${stamp(uri) ?: uri}:$ending"
         cache.get(key)?.let { return it }
         if (ending && length <= 0) return null
-        val seconds = if (ending) ENDING else BEGINNING
+        val seconds = (if (ending) ENDING else BEGINNING).let { minOf(it, short ?: it) }
         val heard = hear(context, item, seconds, if (ending) (length - seconds * 1000L).coerceAtLeast(0) else 0L)?.takeIf { it.whole } ?: return null
         val quick = withContext(Dispatchers.Default) { edgeOf(heard.ear, heard.begins, ending, model) } ?: return null
         early(quick)
-        return withContext(Dispatchers.Default) { ears?.let { edgeOf(heard.ear, heard.begins, ending, model, it) } ?: quick }.also { cache.put(key, it) }
+        return withContext(Dispatchers.Default) { ears?.let { edgeOf(heard.ear, heard.begins, ending, model, it) } ?: quick }.also { if (short == null) cache.put(key, it) }
     }
 
     /** Tempo and key of a whole song by forty seconds from its middle. Remembered for good: a song does not change. */
-    suspend fun tone(uri: Uri, model: MixModel): TrackTone? = withContext(Dispatchers.IO) {
-        val key = "4:${stamp(uri) ?: return@withContext null}"
+    suspend fun tone(item: MediaItem, model: MixModel): TrackTone? = withContext(Dispatchers.IO) {
+        val uri = item.localConfiguration?.uri ?: return@withContext null
+        val key = name(uri) ?: return@withContext null
         TrackTone.load(tones.getString(key, null))?.let { return@withContext it }
-        val heard = listen(uri, 40) { (it / 2 - 20_000_000L).coerceAtLeast(0) } ?: return@withContext null
+        // Nobody knows how long a stream is before it is opened. Half a minute after its beginning most songs are on their way.
+        val heard = (if (remote(item)) hear(context, item, 40, 30_000)?.takeIf { it.whole && it.ear.count > 3000 } else listen(uri, 40) { (it / 2 - 20_000_000L).coerceAtLeast(0) })
+            ?: return@withContext null
         val told = heard.ear.notes()?.let { model.key.tell(it) }
         // As much as the network takes at once.
         val sound = heard.ear.wide?.let { it.copyOf(minOf(it.size, 1499 * WIDE / 50)) }
@@ -61,7 +65,13 @@ internal class TrackAnalyzer(private val context: Context) : AutoCloseable {
 
     private val tones = context.getSharedPreferences("mix_tones", Context.MODE_PRIVATE)
 
-    /** Files on the phone; a whole queue of streams would be too much to load for choosing one song. */
+    /** Whether [item] is loaded from the network, under a name which stays the same. */
+    fun remote(item: MediaItem) = item.localConfiguration?.uri?.scheme in STREAMS
+    /** Whether [tone] has the answer already. */
+    fun knows(item: MediaItem) = item.localConfiguration?.uri?.let(::name)?.let(tones::contains) == true
+    private fun name(uri: Uri): String? = (stamp(uri) ?: "$uri".takeIf { uri.scheme in STREAMS })?.let { "4:$it" }
+
+    /** Files on the phone. */
     private fun stamp(uri: Uri): String? = when (uri.scheme) {
         "file" -> "$uri:${uri.path?.let { java.io.File(it).lastModified() }}"
         "content" -> "$uri"
@@ -143,6 +153,7 @@ internal class TrackAnalyzer(private val context: Context) : AutoCloseable {
     }
 }
 
+private val STREAMS = setOf("sc", "yt", "yt-hls")
 /** How much of the ends of a track is listened to, in seconds. */
 private const val ENDING = 110
 private const val BEGINNING = 60

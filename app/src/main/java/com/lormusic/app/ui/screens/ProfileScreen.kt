@@ -823,7 +823,7 @@ internal fun ProfileScreen(
                                 ListItem(
                                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                     headlineContent = { Text(beta190Text("Подбирать следующий трек", "Choose the next track", "Підбирати наступний трек", "Nächsten Titel aussuchen", "Dobieraj następny utwór")) },
-                                    supportingContent = { Text(beta190Text("Из очереди: та же тональность, такой же BPM или выше", "From the queue: the same key, the same BPM or higher", "Із черги: та сама тональність, такий самий BPM або вищий", "Aus der Warteschlange: gleiche Tonart, gleiche BPM oder mehr", "Z kolejki: ta sama tonacja, takie samo BPM lub wyższe")) },
+                                    supportingContent = { Text(beta190Text("Из очереди: та же или близкая тональность, такой же BPM или выше. Треки из сети — только по Wi-Fi", "From the queue: the same key or a close one, the same BPM or higher. Tracks from the network only on Wi-Fi", "Із черги: та сама або близька тональність, такий самий BPM або вищий. Треки з мережі — лише через Wi-Fi", "Aus der Warteschlange: gleiche oder nahe Tonart, gleiche BPM oder mehr. Titel aus dem Netz nur über WLAN", "Z kolejki: ta sama lub bliska tonacja, takie samo BPM lub wyższe. Utwory z sieci tylko przez Wi-Fi")) },
                                     leadingContent = { Icon(Icons.Filled.AutoAwesome, null) },
                                     trailingContent = { Switch(pick, { pick = it; mixPrefs.edit().putBoolean("pick", it).apply() }) }
                                 )

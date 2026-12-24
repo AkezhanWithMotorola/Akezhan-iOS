@@ -66,12 +66,14 @@ internal class HighsSound(private val model: () -> HighsModel?, private val on: 
     private var worker: Worker? = null
     private var channels = 2
     private var tail: ByteBuffer? = null
+    /** The player says again and again that nothing more will come, until this is empty. */
+    private var over = false
 
     override fun onConfigure(format: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat =
         if (format.encoding == C.ENCODING_PCM_16BIT && format.channelCount in 1..2 && format.sampleRate in 44100..48000) format else AudioProcessor.AudioFormat.NOT_SET
 
-    override fun onFlush() { channels = inputAudioFormat.channelCount.coerceAtLeast(1); worker = Worker(inputAudioFormat.sampleRate, channels, model, on); tail = null }
-    override fun onReset() { worker = null; tail = null }
+    override fun onFlush() { channels = inputAudioFormat.channelCount.coerceAtLeast(1); worker = Worker(inputAudioFormat.sampleRate, channels, model, on); tail = null; over = false }
+    override fun onReset() { worker = null; tail = null; over = false }
 
     override fun queueInput(input: ByteBuffer) {
         if (!input.hasRemaining()) return
@@ -82,7 +84,11 @@ internal class HighsSound(private val model: () -> HighsModel?, private val on: 
         output.flip()
     }
 
-    override fun onQueueEndOfStream() { tail = worker?.let { w -> ByteBuffer.allocate(w.held * 2 * channels).order(java.nio.ByteOrder.nativeOrder()).also { w.finish(it); it.flip() } } }
+    override fun onQueueEndOfStream() {
+        if (over) return
+        over = true
+        tail = worker?.takeIf { it.held > 0 }?.let { w -> ByteBuffer.allocate(w.held * 2 * channels).order(java.nio.ByteOrder.nativeOrder()).also { w.finish(it); it.flip() } }
+    }
 
     override fun getOutput(): ByteBuffer {
         val rest = tail

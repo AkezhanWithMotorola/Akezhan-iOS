@@ -25,9 +25,18 @@ class TrackToneTest {
     }
 
     @Test fun `nothing is chosen by guesses`() {
-        assertNull(pickNext(tone(124.0), listOf(tone(124.0, sure = .3), tone(null), tone(124.0, minor = false)), model))
-        assertNull(pickNext(tone(124.0, sure = .2), listOf(tone(124.0)), model))
+        assertNull(pickNext(tone(124.0), listOf(tone(140.0, sure = .3), tone(null), tone(124.0, minor = false)), model))
+        assertNull(pickNext(tone(null), listOf(tone(124.0)), model))
         assertNull(pickNext(tone(124.0), listOf(tone(120.0), tone(100.0)), model))
+    }
+
+    @Test fun `without the same key a neighbour whose beats fit`() {
+        val now = tone(124.0)
+        // E minor is a step from A minor, C sharp minor is far away.
+        assertEquals(2, pickNext(now, listOf(tone(124.0, tonic = 1), tone(124.0, sure = .3), tone(126.0, tonic = 4)), model))
+        assertEquals(1, pickNext(now, listOf(tone(150.0), tone(126.0, tonic = 4)), model))
+        assertEquals(0, pickNext(now, listOf(tone(150.0), tone(126.0, sure = .3)), model))
+        assertEquals(1, pickNext(now, listOf(tone(124.0, tonic = 1), tone(126.0, sure = .3)), model))
     }
 
     @Test fun `of two equal songs the one which sounds alike`() {
