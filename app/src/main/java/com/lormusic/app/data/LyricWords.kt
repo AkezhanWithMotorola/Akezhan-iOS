@@ -43,7 +43,7 @@ object LyricWords {
      */
     private val voice = Part("voice-2.onnx", "https://huggingface.co/Politrees/UVR_resources/resolve/495f5b4625eb092fe1fbe336f0b67c847566e52e/MDXNet_models/UVR-MDX-NET-Inst_1.onnx", 66759214L, "6ca53f94b7a0cbb04fcfcc8f3ea5ec1ae22cd8ad044f5e673588859f83976f5e",
         listOf(66759162L, 66759208L).map { it to byteArrayOf(0x80.toByte(), 1) })
-    private val letters = Part("letters-1.onnx", "https://github.com/AkezhanWithMotorola/Akezhan-iOS/releases/download/lyrics-1/aligner-int8.onnx", 356117884L, "24286df2f82b190e346fda9e8c6e766ae532cdb2c07b5f44ecf87116f32faea1")
+    private val letters = Part("letters-1.onnx", "https://huggingface.co/Tyare/akehook-lyrics/resolve/9b07dd7dac59e405cd4caecfb1a7a1d9c0c04f24/aligner-int8.onnx", 356117884L, "24286df2f82b190e346fda9e8c6e766ae532cdb2c07b5f44ecf87116f32faea1")
     private val parts = listOf(voice, letters)
     val megabytes = (parts.sumOf { it.size } / 1_000_000).toInt()
 

@@ -41,4 +41,4 @@ curl -fsSLO https://huggingface.co/tuneperfect/tunestudio-aligner/resolve/main/a
 v/bin/python shrink.py aligner.onnx aligner-int8.onnx
 ```
 
-Its size and SHA-256 are in `data/LyricWords.kt`; the app takes nothing else for it.
+It is at https://huggingface.co/Tyare/akehook-lyrics. Its size and SHA-256 are in `data/LyricWords.kt`; the app takes nothing else for it.
