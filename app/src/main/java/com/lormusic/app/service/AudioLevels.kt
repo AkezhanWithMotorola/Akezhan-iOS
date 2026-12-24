@@ -168,6 +168,12 @@ internal object AudioLevels : TeeAudioProcessor.AudioBufferSink, Player.Listener
         override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
             TimedSink(DefaultAudioSink.Builder(context).setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setAudioProcessors(if (watched) arrayOf<AudioProcessor>(sound, TeeAudioProcessor(this@AudioLevels)) else arrayOf<AudioProcessor>(sound)).build(), sound)
+                .setAudioProcessors(if (watched) arrayOf(*tuned(context, sound), TeeAudioProcessor(this@AudioLevels)) else tuned(context, sound)).build(), sound)
+    }
+
+    /** First the DJ, who has to know where in the recording every piece is; then the highs, then the effect which was chosen. */
+    private fun tuned(context: Context, sound: MixSound): Array<AudioProcessor> {
+        SoundTuning.start(context)
+        return arrayOf(sound, HighsSound(SoundTuning::model) { SoundTuning.highs }, EffectSound { SoundTuning.effect })
     }
 }

@@ -2,6 +2,20 @@ package com.lormusic.app.model
 
 /** Kazakh for the texts which live next to the code; the key is the English variant. */
 internal val KazakhNotes = mapOf(
+    "No effect" to "Эффектсіз",
+    "Room" to "Бөлме",
+    "Concert hall" to "Концерт залы",
+    "Chorus" to "Хорус",
+    "Flanger" to "Флэнжер",
+    "Vibrato" to "Вибрато",
+    "Under water" to "Су астында",
+    "Size" to "Өлшемі",
+    "Speed" to "Жылдамдығы",
+    "Sound and effects" to "Дыбыс пен эффектілер",
+    "Better sound" to "Дыбысты жақсарту",
+    "AI gives back the high notes which MP3 and AAC cut off" to "ЖИ MP3 мен AAC қиып тастаған жоғары жиіліктерді қайтарады",
+    "Strength" to "Күші",
+    "Better sound, reverb, chorus and more" to "Дыбысты жақсарту, реверберация, хорус және т.б.",
     "Copyright" to "Авторлық құқық", "Album" to "Альбом", "Bitrate" to "Битрейт",
     "This file has no color emoji" to "Бұл файлда түрлі-түсті эмодзи жоқ",
     "Video to audio" to "Бейнені аудиоға", "No videos found" to "Бейнелер табылмады", "Videos" to "Бейнелер",

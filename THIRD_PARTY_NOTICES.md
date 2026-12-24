@@ -58,3 +58,11 @@ SOFTWARE.
 
 ## ONNX Runtime
 - License: MIT, Copyright (c) Microsoft Corporation, https://github.com/microsoft/onnxruntime
+
+## Sound effects
+- Reverbs, chorus, flanger, vibrato and the moving filter follow effects.py and core.py of DDSP by Google Magenta (Apache License 2.0, Copyright The DDSP Authors), https://github.com/magenta/ddsp; rewritten in Kotlin for a stream of music and changed there
+- The licence: app/src/main/assets/licenses/ddsp-APACHE-2.0.txt
+
+## Better sound (app/src/main/assets/sound/highs.json)
+- Trained from scratch by tools/sound/highs.py; the music it learned from (Free Music Archive) is not a part of this repository
+- The idea is that of FlashSR by jakeoneijk, https://github.com/jakeoneijk/FlashSR_Inference; neither its code nor its weights are used

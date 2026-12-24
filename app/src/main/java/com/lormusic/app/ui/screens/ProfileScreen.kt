@@ -50,6 +50,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SpatialAudio
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Label
@@ -214,6 +215,7 @@ internal fun ProfileScreen(
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
     var showEqualizerSheet by remember { mutableStateOf(false) }
+    var showEffectsSheet by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showLiquidGlassWarning by remember { mutableStateOf<String?>(null) }
     val isLiquidGlassSupported = Build.VERSION.SDK_INT >= 33
@@ -298,7 +300,7 @@ internal fun ProfileScreen(
                 .fillMaxSize()
                 .background(if (activeCategory == SettingsCategory.SYSTEM) Color.Transparent else MaterialTheme.colorScheme.background)
                 .then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier)
-                .then(if ((showLanguageDialog || showSleepDialog || showThemeDialog || showAccentColorDialog || showSpeedDialog || showEqualizerSheet || easterEggStage > 0) && enableBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(24.dp) else Modifier)
+                .then(if ((showLanguageDialog || showSleepDialog || showThemeDialog || showAccentColorDialog || showSpeedDialog || showEqualizerSheet || showEffectsSheet || easterEggStage > 0) && enableBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(24.dp) else Modifier)
                 .appBackdropSource()
 
         ) {
@@ -866,6 +868,14 @@ internal fun ProfileScreen(
                                 supportingContent = { Text(if (prefs.getEqualizerEnabled()) strings.equalizerStatusEnabled else strings.equalizerStatusDisabled) },
                                 leadingContent = { Icon(Icons.Filled.GraphicEq, contentDescription = null) },
                                 modifier = Modifier.clickable { showEqualizerSheet = true }
+                            )
+                            SettingsDivider()
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text(beta190Text("Звук и эффекты", "Sound and effects", "Звук та ефекти", "Klang und Effekte", "Dźwięk i efekty")) },
+                                supportingContent = { Text(beta190Text("Улучшение звука, реверберация, хорус и другое", "Better sound, reverb, chorus and more", "Покращення звуку, реверберація, хорус та інше", "Besserer Klang, Hall, Chorus und mehr", "Lepszy dźwięk, pogłos, chorus i więcej")) },
+                                leadingContent = { Icon(Icons.Outlined.SpatialAudio, null) },
+                                modifier = Modifier.clickable { showEffectsSheet = true }
                             )
                             SettingsDivider()
                             ListItem(
@@ -1787,6 +1797,7 @@ internal fun ProfileScreen(
             onDismiss = { showBackupDialog = false }
         )
     }
+    if (showEffectsSheet) com.lormusic.app.ui.components.EffectsSheet { showEffectsSheet = false }
     if (showEqualizerSheet) {
         com.lormusic.app.ui.components.EqualizerSheet(
             onDismiss = { showEqualizerSheet = false }
