@@ -646,6 +646,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                                 nextSong = queue.getOrNull(queue.indexOfFirst { it.id == currentSong?.id } + 1).takeIf { it?.id != currentSong?.id },
                                                 isPlaying = isPlaying,
                                                 isStarting = playerViewModel.isRadioStarting.value,
+                                                onPrepare = playerViewModel::prepareRadio,
                                                 onStart = playerViewModel::startRadio,
                                                 onStop = playerViewModel::stopRadio,
                                                 onTogglePlay = playerViewModel::togglePlayPause,

@@ -60,7 +60,7 @@ import com.lormusic.app.ui.components.PhysicsSwitch as Switch
 @Composable
 fun RadioScreen(
     currentSong: Song?, nextSong: Song?, isPlaying: Boolean, isStarting: Boolean,
-    onStart: () -> Unit, onStop: () -> Unit, onTogglePlay: () -> Unit, onBack: () -> Unit,
+    onPrepare: () -> Unit, onStart: () -> Unit, onStop: () -> Unit, onTogglePlay: () -> Unit, onBack: () -> Unit,
     expressiveHeader: Boolean, hazeState: HazeState?, enableBlur: Boolean, useLiquidGlass: Boolean,
 ) {
     val context = LocalContext.current
@@ -70,6 +70,7 @@ fun RadioScreen(
     val mix = remember { autoMixPreferences(context) }
     var headerHeight by remember { mutableStateOf(68.dp) }
     val on = RadioStation.on
+    LaunchedEffect(on) { if (!on) onPrepare() }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier).appBackdropSource(), Alignment.TopCenter) {
             val station: @Composable () -> Unit = { Station(on, on && isPlaying, isStarting) { if (!on) onStart() else onTogglePlay() } }
@@ -191,6 +192,14 @@ private fun Speaker(on: Boolean) {
                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
             }
+        }
+        // The samplers with which the station will begin.
+        val samplers = RadioStation.samplers.takeIf { !on }
+        if (samplers != null) Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
+            Text(if (samplers >= 1f) beta190Text("Пробники готовы: эфир начнётся с них", "Samplers are ready: the show begins with them", "Пробники готові: ефір почнеться з них", "Hörproben sind fertig: damit beginnt die Sendung", "Próbki gotowe: od nich zacznie się audycja")
+                else beta190Text("Готовлю пробники для начала эфира", "Making samplers for the start of the show", "Готую пробники для початку ефіру", "Hörproben für den Anfang der Sendung entstehen", "Przygotowuję próbki na początek audycji"),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            if (samplers < 1f) { val far by animateFloatAsState(samplers, tween(400), label = "samplers"); LinearProgressIndicator({ far }, Modifier.fillMaxWidth()) }
         }
         // What Lorraine has in mind for the next songs.
         val note = RadioStation.note.takeIf { on }

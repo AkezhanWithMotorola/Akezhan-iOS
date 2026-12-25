@@ -1672,12 +1672,31 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     val isRadioStarting = mutableStateOf(false)
 
+    private var samplers: kotlinx.coroutines.Job? = null
+
+    private fun ownRadioSongs(): List<Song> { val hidden = hiddenSongIds.value; return allSongs.value.filter { it.isLocal && it.id !in hidden && it.durationMs in 60_000L..900_000L } }
+
+    /** Makes the samplers with which the radio begins: whoever looks at its tab may want to turn it on. */
+    fun prepareRadio() {
+        if (samplers?.isActive == true || com.lormusic.app.service.RadioStation.on || isRadioStarting.value) return
+        samplers = viewModelScope.launch {
+            val app = getApplication<Application>()
+            kotlinx.coroutines.delay(1500)
+            val songs = ownRadioSongs(); if (songs.size < 3) return@launch
+            val plays = withContext(Dispatchers.IO) { prefs.getSongPlayCounts() }
+            val list = com.lormusic.app.service.RadioDirector(app).order(songs, plays, com.lormusic.app.service.Recommended.loved, setOfNotNull(currentSong.value?.id))
+            var ready = false
+            try { ready = com.lormusic.app.service.SamplerShelf.fill(app, list, done = { com.lormusic.app.service.RadioStation.samplers = it.coerceAtMost(.98f) }) }
+            finally { com.lormusic.app.service.RadioStation.samplers = if (ready) 1f else null }
+        }
+    }
+
     /** Радио Акежана plays the songs on the phone; when there are too few of them also the saved ones, and what is recommended. */
     fun startRadio() {
         if (isRadioStarting.value) return
         val hidden = hiddenSongIds.value
         fun fits(song: Song) = song.id !in hidden && song.durationMs in 60_000L..900_000L
-        val own = allSongs.value.filter { it.isLocal && fits(it) }
+        val own = ownRadioSongs()
         val songs = (if (own.size >= 8) own else own + (savedYtSongs.value + savedScSongs.value).filter(::fits)).distinctBy { it.id }
         if (songs.size >= 3) { playRadio(songs); return }
         isRadioStarting.value = true
@@ -1703,10 +1722,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             // What is played most and what is loved comes more often; Lorraine goes through the list again when she is connected.
             val plays = withContext(Dispatchers.IO) { prefs.getSongPlayCounts() }
             val list = com.lormusic.app.service.RadioDirector(app).order(songs, plays, com.lormusic.app.service.Recommended.loved, setOfNotNull(currentSong.value?.id)).take(41)
-            val opening = com.lormusic.app.service.RadioHost.opening(app, list.first())
+            // Samplers which lie ready are heard first, and the songs in them come in their order; else somebody says hello.
+            if ((com.lormusic.app.service.RadioStation.samplers ?: 0f) in .85f.. .99f) kotlinx.coroutines.withTimeoutOrNull(12_000) { samplers?.join() }
+            samplers?.cancel(); com.lormusic.app.service.RadioStation.samplers = null
+            val ready = withContext(Dispatchers.IO) { com.lormusic.app.service.SamplerShelf(app).take(songs) }
+            val row = ready?.second.orEmpty()
+            val opening = ready?.first ?: com.lormusic.app.service.RadioHost.opening(app, list.first())
             isRadioStarting.value = false
             if (repeatMode.value != RepeatMode.OFF) { repeatMode.value = RepeatMode.OFF; exoPlayer.repeatMode = Player.REPEAT_MODE_OFF }
-            setQueueAndPlay(listOfNotNull(opening) + list, 0, context = PlaybackContext(PlaybackContextType.RADIO, com.lormusic.app.service.RADIO_NAME))
+            setQueueAndPlay(listOfNotNull(opening) + row + list.filter { song -> row.none { it.id == song.id } }, 0, context = PlaybackContext(PlaybackContextType.RADIO, com.lormusic.app.service.RADIO_NAME))
+            com.lormusic.app.service.SharedPlayerHolder.chosen += row.map { it.id }
             com.lormusic.app.service.RadioStation.start(songs)
         }
     }

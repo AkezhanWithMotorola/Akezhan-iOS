@@ -21,6 +21,8 @@ internal val KazakhNotes = mapOf(
     "Paused" to "Кідіріс",
     "Off air" to "Эфирде емес",
     "Your music, AI hosts, all on the phone itself" to "Сенің музыкаң, ЖИ жүргізушілер, бәрі телефонның өзінде",
+    "Samplers are ready: the show begins with them" to "Үзінділер дайын: эфир солардан басталады",
+    "Making samplers for the start of the show" to "Эфирдің басына үзінділер дайындалуда",
     "The hosts are getting ready" to "Жүргізушілер эфирге дайындалуда",
     "They tell the time, name the songs and tie them together. They speak Russian" to "Уақытты айтады, тректерді таныстырып, бір эфирге біріктіреді. Орысша сөйлейді",
     "Now" to "Қазір",

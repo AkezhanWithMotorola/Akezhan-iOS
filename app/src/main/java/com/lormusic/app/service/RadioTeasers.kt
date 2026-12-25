@@ -98,10 +98,10 @@ internal fun spotsOf(sound: FloatArray, sheet: FloatArray, sounds: Sounds): Spot
 internal class Teasers(private val context: Context) {
     private val known = context.getSharedPreferences("radio_spots", Context.MODE_PRIVATE)
 
-    /** @param part whether only a minute of it may be loaded, because it comes from the network. */
+    /** @param part whether a minute out of the middle of it must do, because it comes from the network or because somebody waits. */
     suspend fun find(item: MediaItem, length: Long, ears: () -> SoundModel?, part: Boolean): Spots? {
-        val key = "2:${item.mediaId}:$length"
-        Spots.load(known.getString(key, null))?.let { return it }
+        val whole = "2:${item.mediaId}:$length"; val key = if (part) "$whole:part" else whole
+        (Spots.load(known.getString(whole, null)) ?: Spots.load(known.getString(key, null)))?.let { return it }
         val from = if (part) (length * 3 / 10).coerceAtMost(90_000) else 0L
         val heard = hear(context, item, from) { rate -> Tape(rate, if (part) 75 else (length / 1000 + 5).toInt().coerceIn(30, 360), WIDE) } ?: return null
         val tape = heard.ear.sound
@@ -122,12 +122,12 @@ internal class Teasers(private val context: Context) {
         return spots.best.first()
     }
 
-    /** The sound from [from] on, [length] milliseconds of it, equally loud for every song. Null when it could not be loaded. */
-    suspend fun cut(item: MediaItem, from: Double, length: Double): Sound? {
+    /** The sound from [from] on, [length] milliseconds of it, equally loud for every song. Null when it could not be loaded, or is shorter than [least]. */
+    suspend fun cut(item: MediaItem, from: Double, length: Double, least: Double = length * .8): Sound? {
         val early = max(0.0, from - 150)
         val heard = hear(context, item, early.toLong()) { rate -> Record(rate, (length + from - early + 200) / 1000) } ?: return null
         val sound = withContext(Dispatchers.Default) { heard.ear.sound.part(from - heard.begins, from - heard.begins + length) }
-        if (sound.ms < length * .8) return null
+        if (sound.ms < least) return null
         val gain = (.15 / sound.loudness().coerceAtLeast(1e-4)).toFloat().coerceAtMost(5f)
         return Sound(FloatArray(sound.size) { sound.left[it] * gain }, FloatArray(sound.size) { sound.right[it] * gain })
     }

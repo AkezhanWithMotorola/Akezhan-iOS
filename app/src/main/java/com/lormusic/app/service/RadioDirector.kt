@@ -24,12 +24,12 @@ internal class Act(val kind: Kind, val host: Host? = null, val say: String? = nu
         /** A host says the name of the next song. */ NAME,
         /** The same, with something about the song and the listener. */ STORY,
         /** The name of the station is sung before that. */ LOGO,
-        /** Short pieces of the songs to come. */ TEASERS,
+        /** Samplers: short pieces of the songs to come, each with its name. */ TEASERS,
         /** Nobody speaks. */ QUIET
     }
 }
 
-/** What is known when Lorraine decides. @property since how many songs were played since the last teasers, and @property count since the radio was turned on. */
+/** What is known when Lorraine decides. @property since how many songs were played since the last samplers, and @property count since the radio was turned on. */
 internal class OnTheAir(val now: OnAir, val coming: List<Pair<String, OnAir>>, val hour: Int, val minute: Int, val since: Int, val count: Int, val said: List<String>, val waiting: Boolean)
 
 /**
@@ -59,12 +59,12 @@ internal class RadioDirector(private val context: Context, private val random: R
     suspend fun act(air: OnTheAir): Act {
         val rules = rules(air)
         // A request comes first, whatever she thinks.
-        if (air.waiting || air.coming.isEmpty()) return rules
+        if (air.waiting || air.coming.isEmpty() || air.count == 1 && rules.kind == Act.Kind.TEASERS) return rules
         fun row(s: OnAir) = "${RadioWords.clean(s.artist)} — ${RadioWords.clean(s.title)}" + (s.bpm?.let { ", ${it.toInt()} BPM" } ?: "") + ", играла ${s.plays} раз"
         val said = ask(who + "Реши, что будет на стыке со следующей песней. Ответь ровно одним JSON-объектом: {\"act\":\"name|story|logo|teasers|quiet\",\"host\":\"Алия|Тимур\",\"next\":номер песни из списка,\"say\":\"реплика\",\"why\":\"почему, до 8 слов\"}. " +
-            "name: ведущий называет следующую песню. story: то же и одна мысль о песне и слушателе (сколько раз играла, темп, время суток). logo: перед репликой поют имя станции. teasers: отрывки до десяти следующих песен, не чаще раза в 5 песен. quiet: молчание, редко. " +
+            "name: ведущий называет следующую песню. story: то же и одна мысль о песне и слушателе (сколько раз играла, темп, время суток). logo: перед репликой поют имя станции. teasers: пробники, отрывки до десяти следующих песен с названиями, не чаще раза в 5 песен. quiet: молчание, редко. " +
             "Обычно next это 1: первые песни подобраны по темпу и тональности. В say обязательно название и артист выбранной песни так, как они написаны, до 160 знаков, числа словами, без эмодзи.",
-            "Время ${air.hour}:${"%02d".format(air.minute)}. Песен с начала эфира: ${air.count}, с последних тизеров: ${air.since}.\nСейчас: ${row(air.now)}\nДальше:\n" +
+            "Время ${air.hour}:${"%02d".format(air.minute)}. Песен с начала эфира: ${air.count}, с последних пробников: ${air.since}.\nСейчас: ${row(air.now)}\nДальше:\n" +
                 air.coming.take(8).mapIndexed { i, (_, s) -> "${i + 1}. ${row(s)}" }.joinToString("\n") + (if (air.said.isEmpty()) "" else "\nУже говорили (не повторяй): " + air.said.takeLast(5).joinToString(" | ")), 25_000) ?: return rules
         val kind = Act.Kind.entries.firstOrNull { it.name.equals(said.optString("act"), true) } ?: return rules
         val next = air.coming.take(8).getOrNull(said.optInt("next", 1) - 1)
@@ -79,7 +79,7 @@ internal class RadioDirector(private val context: Context, private val random: R
         if (air.waiting) return Act(Act.Kind.NAME)
         val next = air.coming.firstOrNull()?.second
         return when {
-            air.coming.size >= 4 && (air.since >= 5 || air.count == 2 && air.since >= 2) -> Act(Act.Kind.TEASERS)
+            air.coming.size >= 4 && air.since >= 5 -> Act(Act.Kind.TEASERS)
             next != null && next.plays >= 5 && random.nextInt(3) > 0 -> Act(Act.Kind.STORY)
             next != null && next.plays == 0 && random.nextInt(4) == 0 -> Act(Act.Kind.STORY)
             air.count % 3 == 1 -> Act(Act.Kind.LOGO)

@@ -39,9 +39,9 @@
 - **Unified Favorites**: A single dedicated hub for favorite tracks across all platforms.
 
 ### 📻 Radio Akezhan
-- A station of your own songs, run by Lorraine: two AI hosts name every song, the station's name is sung in the key and on the beat of the song, and up to ten teasers show what comes next.
+- A station of your own songs, run by Lorraine: two AI hosts name every song, the station's name is sung in the key and on the beat of the song, and up to ten samplers with the names of the songs show what comes next. The host's voice is on the beat and in the key of both songs.
 - **Request desk**: ask for a song or a mood in your own words; it is found while the current song plays.
-- Voices, effects, jingles and teasers are made on the phone ([how](tools/radio/README.md)). With a language model connected to Lorraine she decides what is said; without one she follows rules on the phone.
+- Voices, effects, jingles and samplers are made on the phone ([how](tools/radio/README.md)). With a language model connected to Lorraine she decides what is said; without one she follows rules on the phone.
 
 ### 🎨 Material 3 Expressive & Liquid Glass Design
 - **Material You Dynamic Theming**: Monet color palette dynamically generated from the user's wallpaper.

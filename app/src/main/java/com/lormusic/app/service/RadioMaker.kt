@@ -35,6 +35,19 @@ internal class Made(val sound: Sound, val anchor: Double?, val lines: List<Pair<
 internal class Teaser(val song: Song, val spot: Spot, val sound: Sound, val before: Double)
 
 /**
+ * A sampler: a short piece of a song, before which a host says its name.
+ * @property key of the song, null when nobody is sure. @property said the parts of what is said, one channel at [RadioVoice.RATE]; the last one is the name of the song.
+ * @property cut gives the piece with a bit of the song before it, and some bars more, to speak over; it is asked for once, when its turn has come. Null when the song cannot be read.
+ */
+internal class Sampler(val song: Song, val spot: Spot, val key: Key?, val tone: TrackTone?, val lines: List<Line>, val said: List<FloatArray>, val cut: suspend () -> Sound?) {
+    /** How much of the song [cut] gives before the piece, and after it. */
+    val before get() = minOf(VoiceEffects.within(spot.beat ?: 500.0) * 2, spot.from)
+    val after get() = bar * MORE + VoiceEffects.within(spot.beat ?: 500.0) * 2
+    val bar get() = (spot.beat ?: 500.0) * 4
+    companion object { /** So many bars more may be needed for what is said about the next song. */ const val MORE = 3 }
+}
+
+/**
  * A piece of radio which stands between two songs as if it was a song itself, so that everything goes on as usual: the notification, the buttons, the lock screen.
  * @property lead how long it is laid over the end of the song before it. @property tail how long before its own end the next song begins, in milliseconds.
  */
@@ -51,9 +64,18 @@ internal object Breaks {
         val id = "$NAME${count++}"; val folder = File(context.cacheDir, "radio"); val file = File(folder, "$id.wav")
         folder.listFiles { f -> f.name.startsWith(NAME) }?.sortedBy { it.lastModified() }?.dropLast(5)?.forEach { it.delete(); all.remove(it.nameWithoutExtension) }
         made.sound.write(file)
-        val length = made.sound.ms.toLong()
+        enter(id, file, title, made.sound.ms.toLong(), made.lead, made.tail, made.lines)
+    }
+    private fun enter(id: String, file: File, title: String, length: Long, lead: Double, tail: Double, lines: List<Pair<Double, Line>>): Break {
         val song = Song(id, title, RADIO_NAME, RADIO_NAME, length, Uri.fromFile(file).toString(), 7, isLocal = true, filePath = file.path)
-        Break(song, made.lead.toLong(), made.tail.toLong(), length, made.lines).also { all[id] = it; Recommended.taken[id] = song }
+        return Break(song, lead.toLong(), tail.toLong(), length, lines).also { all[id] = it; Recommended.taken[id] = song }
+    }
+
+    /** The same with a [file] which was made before; it is taken away from where it lies. */
+    fun adopt(context: Context, file: File, tail: Double, lines: List<Pair<Double, Line>>, title: String): Break {
+        val id = "$NAME${count++}"; val place = File(context.cacheDir, "radio/$id.wav"); place.parentFile?.mkdirs()
+        if (!file.renameTo(place)) { file.copyTo(place, true); file.delete() }
+        return enter(id, place, title, (place.length() - 44) * 1000 / (4 * STUDIO), 0.0, tail, lines)
     }
 }
 
@@ -249,8 +271,18 @@ internal class RadioMaker(private val context: Context, private val random: Rand
             at += length; before = teaser
         }
         for ((n, change) in changes.withIndex()) if (!change.second || n % 3 == 1) effect(if (change.second) "imaging" else listOf("whoosh", "whoosh", "noise", "glitch").random(random), reel, change.first, if (change.second) .4 else .62, 1000.0)
-        // Back to the station, in the key and on the beat of the first song again.
-        val beat = VoiceEffects.within(tune.beat ?: 500.0); val bar = beat * 4; val back = at
+        val end = back(reel, at, tune, own, line?.host ?: Host.ALIYA, lines)
+        if (said != null && line != null) {
+            // Over the first two of them it is told what is to come.
+            val start = lead + 350; val (wet, late) = withContext(Dispatchers.Default) { dress(said, EffectModel.Kind.LINE, tune) }
+            reel.duck(said, start, .36); reel.put(wet, start - late); lines.add(0, start to line)
+        }
+        val sound = withContext(Dispatchers.Default) { reel.finished(end + 1800, 2.0, 900.0) }
+        return Made(sound, null, lines, lead, sound.ms - end)
+    }
+    /** After pieces of other songs [reel] goes back to the station at [back]: she sings its name in the key and on the beat of the first song. Returns where that song begins. */
+    private suspend fun back(reel: Reel, back: Double, tune: Tune, own: Pair<Sound, Double>?, host: Host, lines: MutableList<Pair<Double, Line>>): Double {
+        val beat = VoiceEffects.within(tune.beat ?: 500.0); val bar = beat * 4
         effect("hit", reel, back, .75, 300.0); effect("reverse", reel, back + bar - 30, .6, 900.0)
         var end = back + bar
         val sung = name(Tune(beat, tune.key, tune.tone)); if (sung != null) end = back + bar + bar * 2
@@ -260,16 +292,119 @@ internal class RadioMaker(private val context: Context, private val random: Rand
             reel.duck(sound, back + bar - first, .45)
             val (wet, late) = withContext(Dispatchers.Default) { VoiceEffects.on(sound, VoiceEffect.HALL, beat) }
             reel.put(wet, back + bar - first - late); effect("hit", reel, back + bar - first + last, .6, 300.0)
-            lines += back + bar to Line(line?.host ?: Host.ALIYA, "Р+адио Акеж+ана".replace("+", ""), "")
+            lines += back + bar to Line(host, RADIO_NAME, "")
         }
         effect("riser", reel, end, .5, end - back); effect("hit", reel, end, .5, 300.0)
-        if (said != null && line != null) {
-            // Over the first two of them it is told what is to come.
-            val start = lead + 350; val (wet, late) = withContext(Dispatchers.Default) { dress(said, EffectModel.Kind.LINE, tune) }
-            reel.duck(said, start, .36); reel.put(wet, start - late); lines.add(0, start to line)
-        }
-        val sound = reel.mixed().let { it.part(0.0, minOf(it.ms, end + 1800)).faded(2.0, 900.0) }
-        return Made(sound, null, lines, lead, sound.ms - end)
+        return end
     }
+
+    /**
+     * The samplers: a host names a song, a piece of it follows, over its end the next one is named, and so on. The voice belongs to both songs: it begins on the beat of the first
+     * and in its key, and arrives in those of the second, while the music itself goes from one tempo to the other. Then the station is sung, and the song of the first piece begins.
+     * @param start whether the station has just been turned on. @param own bars of the first song where nobody sings. @param jingles whether the station is dialled and sung at the start.
+     */
+    suspend fun samplers(all: List<Sampler>, tune: Tune, own: Pair<Sound, Double>?, start: Boolean, jingles: Boolean): Made? {
+        if (all.size < 2) return null
+        val reel = Reel(all.sumOf { it.spot.length + it.bar * 2 } + 26_000); val lines = ArrayList<Pair<Double, Line>>(); val lead = if (start) 0.0 else 1100.0
+        // First somebody welcomes the listener over bars of the first song.
+        val first = all[0]; val beat = VoiceEffects.within(first.spot.beat ?: tune.beat ?: 500.0); val bar = beat * 4; var at = lead
+        if (start && jingles) { pick("dtmf")?.let { open(it) }?.let { reel.put(it, 0.0, .9); at = it.ms + 120 } } else effect("reverse", reel, maxOf(at, 500.0).also { at = it }, .8, 1000.0)
+        if (start && jingles) name(Tune(beat, tune.key, tune.tone))?.let { (sound, note, last) ->
+            val sing = at + 650; effect("reverse", reel, sing, .9, 1200.0)
+            val (wet, late) = withContext(Dispatchers.Default) { VoiceEffects.on(sound, VoiceEffect.HALL, beat) }
+            reel.put(wet, sing - note - late); at = sing + last - note
+        }
+        effect("hit", reel, at, .75, 300.0)
+        val places = VoiceTune.lay(first.said.map { it.size * 1000.0 / RadioVoice.RATE }, grid(beat, beat, 18_000.0)) ?: return null
+        val music = at; at = music + ceil((beat - places[0].at) / bar) * bar
+        (bed(tune, at - music, own) ?: return null).let { reel.put(it.faded(3.0, 60.0), music, if (own == null) .85 else .8) }
+        say(reel, first, places, at, tune.key, tune.key, beat, lines)
+        effect("riser", reel, at, .5, at - music); effect("hit", reel, at, .5, 300.0)
+        var sound = first.cut() ?: return null; var plain = true
+        var i = 0
+        while (true) {
+            val one = all[i]; val early = one.before; val length = one.spot.length; val pulse = one.spot.beat ?: 500.0; val within = VoiceEffects.within(pulse)
+            // What cannot be read is left out, and then nobody may speak about it.
+            var n = i + 1; var after: Sound? = null
+            while (n < all.size && after == null) { after = all[n].cut(); if (after == null) n++ }
+            val next = all.getOrNull(n)
+            withContext(Dispatchers.Default) {
+                val into = sound.part(0.0, early)
+                // It comes in without its bass under the last beats before it.
+                if (plain && into.ms > 100) { val thin = into.faded(into.ms, 3.0).copied(); for (side in thin.sides) VoiceEffects.pass(side, 260.0, true); reel.put(thin, at - early, .5) }
+            }
+            if (next == null || after == null) {
+                val body = sound.part(early, early + length); val rest = sound.part(early + length, early + length + within * 2)
+                reel.put(body.faded(3.0, 8.0), at); if (rest.ms > 60) reel.put(rest.faded(3.0, rest.ms * .97), at + length, .7)
+                at += length; break
+            }
+            // As quick as the next one, when that is not too far; 70 goes with 140.
+            val to = next.spot.beat?.let { b -> if (one.spot.beat == null) null else MixModel.log2(b / pulse).let { pulse * Math.pow(2.0, it - Math.rint(it)) } }
+            val flows = to != null && abs(to / pulse - 1) < .19; val goal = if (flows) to!! else pulse
+            val times = VoiceTune.lay(next.said.map { it.size * 1000.0 / RadioVoice.RATE }, grid(pulse, goal, length + one.bar * Sampler.MORE)) ?: return null
+            // Some of the piece belongs to itself; what the voice needs more is added to it.
+            val more = ceil((-times[0].at - length * .42) / one.bar).toInt().coerceIn(0, Sampler.MORE)
+            val whole = bars(sound, early, length, more, one.bar); val still = length + (more - 1) * one.bar; val turn = turning(pulse, goal)
+            withContext(Dispatchers.Default) {
+                reel.put(whole.part(0.0, still + 12).faded(3.0, 12.0), at)
+                // The last bar goes from beat to beat a bit more like the next song.
+                var here = at + still
+                for ((k, b) in turn.withIndex()) {
+                    val from = still + k * pulse; val speed = pulse / b
+                    reel.put(whole.part(from, from + pulse + 12 * speed).stretched(speed).faded(12.0, 12.0), here); here += b
+                }
+                val rest = whole.part(still + one.bar, still + one.bar + within * 2)
+                if (flows && rest.ms > 60) { val out = rest.stretched(pulse / goal).let { it.faded(3.0, it.ms * .97) }.copied(); for (side in out.sides) VoiceEffects.pass(side, 320.0, true); reel.put(out, here, .7) }
+                else { val echo = whole.part(still + one.bar - within, still + one.bar); if (echo.ms > 100) reel.put(VoiceEffects.delay(echo.faded(5.0, 5.0), within, .5, 2600.0), here - within, .28) }
+                at = here
+            }
+            say(reel, next, times, at, one.key, next.key, VoiceEffects.within(goal), lines)
+            if (!flows) effect(listOf("whoosh", "noise", "glitch").random(random), reel, at, .6, 1000.0) else if (i % 3 == 1) effect("imaging", reel, at, .4, 1000.0)
+            sound = after; plain = flows; i = n
+        }
+        val end = back(reel, at, tune, own, first.lines[0].host, lines)
+        return withContext(Dispatchers.Default) { reel.finished(end + 1800, 2.0, 900.0) }.let { Made(it, null, lines, lead, it.ms - end) }
+    }
+
+    /** The beats of the last bar, on the way from one tempo to another: the last two are as long as those of the next song, so that it can come in already. */
+    private fun turning(from: Double, to: Double) = listOf(from * Math.pow(to / from, .33), from * Math.pow(to / from, .67), to, to)
+
+    /** Where a word may begin before a change: on beats, and on half ones when they are slow. */
+    private fun grid(from: Double, to: Double, length: Double): List<Double> {
+        val result = ArrayList<Double>(); var at = 0.0; val turn = turning(from, to).reversed(); var n = 0
+        while (-at < length) { val b = turn.getOrElse(n++) { from }; if (b > 450) result += at - b / 2; at -= b; result += at }
+        return result.sorted()
+    }
+
+    /** The piece itself and [more] bars after it. When the song has ended by then, its last bar comes again. */
+    private fun bars(sound: Sound, early: Double, length: Double, more: Int, bar: Double): Sound {
+        val need = length + more * bar + bar / 2
+        if (sound.ms - early >= need - bar / 2) return sound.part(early)
+        val reel = Reel(need + 100); val have = kotlin.math.floor((sound.ms - early) / bar + .02) * bar; reel.put(sound.part(early, early + have).faded(0.1, 4.0), 0.0); var at = have
+        while (at < need) { reel.put(sound.part(early + have - bar, early + have).faded(4.0, 4.0), at); at += bar }
+        return Sound(reel.raw.first, reel.raw.second)
+    }
+
+    /** What a host says before [next], whose first beat is at [end], in the key of the song which ends and then in that of [next]. */
+    private suspend fun say(reel: Reel, next: Sampler, places: List<VoiceTune.Place>, end: Double, from: Key?, to: Key?, beat: Double, lines: MutableList<Pair<Double, Line>>) {
+        val begin = places[0].at; val voice = Reel(-begin + 200)
+        withContext(Dispatchers.Default) {
+            for ((part, place) in next.said.zip(places)) {
+                // The key changes while the voice speaks, and is the new one two beats before the song is there.
+                val sung = VoiceTune.sung(part, RadioVoice.RATE, place.speed, from, to) { ms -> (place.at + ms / place.speed - begin) / (-begin - 2 * beat).coerceAtLeast(1.0) }
+                voice.put(wide(sung, RadioVoice.RATE), place.at - begin)
+            }
+        }
+        val dry = Sound(voice.raw.first, voice.raw.second); val effect = smooth.filter { it != lastEffect }.random(random); lastEffect = effect
+        val (wet, late) = withContext(Dispatchers.Default) { VoiceEffects.on(dry, effect, beat, .8) }
+        reel.duck(dry, end + begin, .36); reel.put(wet, end + begin - late)
+        // The welcome is read sentence by sentence, the others as a whole.
+        if (places.size > 2) places.dropLast(2).forEachIndexed { i, p -> lines += end + p.at to next.lines[i] }
+        val last = next.lines.takeLast(2); lines += end + places[places.size - last.size].at to Line(last[0].host, last.joinToString(" ") { it.shown }, "")
+    }
+
+    /** Effects which leave a voice as it is and only give it room. */
+    private val smooth = listOf(VoiceEffect.ROOM, VoiceEffect.ECHO, VoiceEffect.DOTTED, VoiceEffect.DOUBLE, VoiceEffect.HALL)
+
     private fun Sound.copied() = Sound(left.copyOf(), if (right === left) left.copyOf() else right.copyOf())
 }

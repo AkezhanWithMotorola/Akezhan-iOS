@@ -130,4 +130,57 @@ class RadioDeskTest {
         for ((line, song) in layClose(heard, lines)!!.zip(songs)) { assertEquals(song.second * 1000, line.timeStampMs.toDouble(), 41.0); assertEquals(line.content.split(' ').size, line.timedSpans.size) }
         assertNull(layClose(heard, lines.take(2)))
     }
+
+    /** Something like a voice which slides from [from] to [to] half tones. */
+    private fun voice(ms: Int, from: Double, to: Double): FloatArray {
+        val rate = RadioVoice.RATE; var turn = 0.0; val size = ms * rate / 1000
+        return FloatArray(size) { i -> turn += 2 * PI * 440 * Math.pow(2.0, (from + (to - from) * i / size - 69) / 12) / rate; ((1..8).sumOf { sin(turn * it) / it } * .2).toFloat() }
+    }
+    private fun off(heights: DoubleArray, vararg notes: Int) = heights.filter { !it.isNaN() }.map { h -> notes.minOf { abs(((h - it + 6) % 12 + 12) % 12 - 6) } }.average()
+
+    @Test fun `a voice is heard as high as it is`() {
+        for (note in listOf(45.0, 52.0, 57.5, 64.0)) { val h = VoiceTune.heights(voice(600, note, note), RadioVoice.RATE).filter { !it.isNaN() }; assertTrue("$note ${h.average()}", h.size > 80 && abs(h.average() - note) < .2) }
+        assertTrue(VoiceTune.heights(FloatArray(12000), RadioVoice.RATE).all { it.isNaN() })
+    }
+
+    @Test fun `a voice goes along the notes of both songs`() {
+        val said = voice(1600, 53.3, 58.6); val c = intArrayOf(0, 2, 4, 5, 7, 9, 11); val fis = c.map { (it + 6) % 12 }.toIntArray()
+        val here = VoiceTune.sung(said, RadioVoice.RATE, 1.0, Key(0, false)); val heights = VoiceTune.heights(here, RadioVoice.RATE)
+        assertTrue("${off(heights, *c)}", off(heights, *c) < .17); assertTrue(off(VoiceTune.heights(said, RadioVoice.RATE), *c) > .24)
+        // It ends in the key of the next song.
+        val both = VoiceTune.heights(VoiceTune.sung(said, RadioVoice.RATE, 1.0, Key(0, false), Key(6, false)) { if (it < 800) 0.0 else 1.0 }, RadioVoice.RATE)
+        assertTrue(off(both.copyOfRange(10, 150), *c) < .2); assertTrue(off(both.copyOfRange(175, both.size - 5), *fis) < .2)
+        // As long as it should be, no louder, and without a key as high as before.
+        val quick = VoiceTune.sung(said, RadioVoice.RATE, 1.1, null); assertEquals(said.size / 1.1, quick.size.toDouble(), 2.0); assertTrue(quick.maxOf { abs(it) } < said.maxOf { abs(it) } * 1.25f)
+        assertEquals(VoiceTune.heights(said, RadioVoice.RATE).filter { !it.isNaN() }.average(), VoiceTune.heights(quick, RadioVoice.RATE).filter { !it.isNaN() }.average(), .25)
+    }
+
+    @Test fun `every part of what is said begins on a beat`() {
+        for (beat in listOf(340.0, 430.0, 500.0, 640.0)) for (parts in listOf(listOf(700.0, 1900.0), listOf(2700.0, 2500.0), listOf(2400.0, 1300.0, 1200.0, 2600.0))) {
+            val beats = (-40..-1).map { it * beat }; val places = VoiceTune.lay(parts, beats)!!
+            for ((i, p) in places.withIndex()) { assertTrue(p.at in beats); assertTrue(p.speed in .9..1.17); val end = p.at + parts[i] / p.speed; assertTrue("$beat $i $end", end <= (places.getOrNull(i + 1)?.at ?: 0.0)) }
+            // Nobody waits long between two parts.
+            assertTrue("$beat ${places[0].at}", -places[0].at < parts.sum() * 1.12 + beat * parts.size)
+        }
+        assertNull(VoiceTune.lay(listOf(5000.0), listOf(-1000.0, -500.0)))
+    }
+
+    @Test fun `before every sampler its song is named`() {
+        val random = Random(4); val songs = List(10) { OnAir("Песня номер $it", if (it == 3) "<unknown>" else "Баста") }
+        for (start in listOf(true, false)) repeat(20) {
+            val said = RadioWords.samplers(Host.ALIYA, songs, start, random)!!; assertEquals(10, said.size)
+            assertTrue(said.zip(songs).all { (lines, song) -> song.title in lines.last().shown && lines.size >= 2 && lines.none { l -> l.shown.contains(Regex("[{}|+]")) || l.spoken.isEmpty() } })
+            assertEquals(start, said[0][0].shown == "Добро пожаловать в Радио Акежана!"); if (start) assertEquals("Начнём с пробников.", said[0][1].shown)
+            // All three which were asked for are among the first ones, and nothing is said twice in a row.
+            val first = said.subList(1, 4).map { it[0].shown }.toSet(); assertEquals(setOf("Дальше:", "Следующий трек, который тебя порадует, это:", "По списку следующим треком будет:"), first)
+            assertTrue(said.zipWithNext().all { (a, b) -> a[0].shown != b[0].shown })
+        }
+        assertNull(RadioWords.samplers(Host.ALIYA, listOf(OnAir("夜に駆ける", "x")), true, random))
+        assertTrue(SamplerDesk.far(500.0, Key(9, true), 250.0, Key(0, false)) < SamplerDesk.far(500.0, Key(9, true), 450.0, Key(9, true)))
+    }
+
+    @Test fun `a long reel is finished without a copy`() {
+        val reel = Reel(3000.0); reel.put(tone(2500, gain = .9), 0.0); val sound = reel.finished(2000.0, 10.0, 500.0)
+        assertEquals(2000.0, sound.ms, 1.0); assertTrue(sound.part(1950.0).loudness() < sound.part(500.0, 900.0).loudness() * .3); assertTrue(sound.left.all { abs(it) < .98f })
+    }
 }

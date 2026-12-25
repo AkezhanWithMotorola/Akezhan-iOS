@@ -60,6 +60,20 @@ internal object RadioWords {
         "Не переключ+айся! Впереди {all}, и это ещё не всё.",
         "Вот что прозвучит д+альше: {all}.",
     )
+    /** Before a sampler. What stands before the "|" and what stands after it are spoken one by one, so that both begin on the beat. */
+    private val samplers = listOf(
+        "Дальше:|{b}, {от}.",
+        "Следующий трек, который теб+я пор+адует, это:|{b}, {от}.",
+        "По сп+иску следующим тр+еком б+удет:|{b}, {от}.",
+        "А потом зазвучит:|{b}, {от}.",
+        "И ещё один пробник:|{b}, {от}.",
+        "Следом на Р+адио Акеж+ана:|{b}, {от}.",
+        "Прибавь громкость! Дальше:|{b}, {от}.",
+        "В списке есть и это:|{b}, {от}.",
+    )
+    private val welcome = listOf("Добр+о пож+аловать в Р+адио Акеж+ана!|Начнём с пр+обников.|П+ервым в списке:|{b}, {от}.")
+    private val again = listOf("Это Р+адио Акеж+ана.|Время пр+обников!|П+ервым в списке:|{b}, {от}.", "Р+адио Акеж+ана, время пр+обников.|Слушай, что будет дальше:|{b}, {от}.")
+    private const val LAST = "И под конец:|{b}, {от}."
     private val tempo = listOf(
         "Держ+им темп: {bpm} в мин+уту. {y}, «{b}».",
         "Б+ит не остан+авливается. {bpm} в мин+уту, и это {y}.",
@@ -105,6 +119,20 @@ internal object RadioWords {
         val way = coming.random(random)
         fun fill(list: List<String>) = way.replace("{all}", list.joinToString(", "))
         return Line(host, fill(artists).replace(Regex("\\+(?=[а-яёА-ЯЁ])"), ""), letters(fill(artists.map(::spell))))
+    }
+
+    /**
+     * What is said before every one of [songs], which are heard as short pieces: each a few parts which begin on beats, the last of them the name of the song.
+     * @param start whether the station has just been turned on. Null when one of the names cannot be said.
+     */
+    fun samplers(host: Host, songs: List<OnAir>, start: Boolean, random: Random): List<List<Line>>? {
+        if (songs.any { !speakable(it.title) }) return null
+        // The first three are what a listener should hear first; then chance decides, and nothing comes twice before all had their turn.
+        val deck = ArrayDeque(samplers.take(3).shuffled(random) + samplers.drop(3).shuffled(random))
+        return songs.mapIndexed { i, song ->
+            val way = when { i == 0 -> (if (start) welcome else again).random(random); i == songs.lastIndex && i > 2 -> LAST; else -> deck.removeFirst().also(deck::addLast) }
+            way.split('|').map { line(if (speakable(song.artist)) it else it.replace(", {от}", ""), host, null, song, 0, 0) }
+        }
     }
 
     /** What Lorraine has written, or null when a host cannot say it. */

@@ -1,6 +1,6 @@
 # Радио Акежана
 
-The station of AkeHook: the songs of the listener, mixed by AutoMix, with two hosts, jingles, teasers and a request desk. Everything which is heard is made on the phone or lies in the app; no server.
+The station of AkeHook: the songs of the listener, mixed by AutoMix, with two hosts, jingles, samplers and a request desk. Everything which is heard is made on the phone or lies in the app; no server.
 
 No jingle lies in the app as a whole any more. A ready one has a tempo and a key of its own, and between two songs with others it sounds wrong. So the app has single things (the name of the station, sung
 without any music in all twelve keys; calls and greetings of the hosts; risers, hits, whooshes; a dialled number) and `RadioMaker.kt` puts them together for the very songs they stand between.
@@ -39,14 +39,28 @@ Russian writing does not show which vowel is stressed, and a wrong one is what m
 
 * **The name of the next song** is said at every change (it can be made rarer), over the mix, where nobody sings. The music goes down for the voice.
 * **The name of the station** is sung in the key of the ending song; its first note falls on the first beat of a bar.
-* **Teasers**: up to ten excerpts of whole bars, 4.3 to 7.6 s each, of the songs to come. A song has up to four best moments (loud, sung, coming back, after a rise), and one of them is taken by chance. An excerpt goes over into the
-  next one on the beat; when both are about as fast (6 %) the next one is brought to the same tempo. Then comes the name of the station, over bars of the first teaser's song, and that song begins on the last hit.
+* **Samplers**: up to ten excerpts of whole bars, 4.3 to 7.6 s each, of the songs to come, and before every one a host says its name ("Дальше: …", "По списку следующим треком будет: …"). A song has up to four best moments (loud,
+  sung, coming back, after a rise), and one of them is taken by chance; the songs stand in the order in which tempo and key change least, and are played in that order afterwards. At the end the name of the station is sung over bars of the
+  first song, and that song begins on the last hit. With silent hosts, or without memory for a voice, the excerpts go over into each other without words.
+* **The start**: "Добро пожаловать в Радио Акежана! Начнём с пробников." Ten songs cannot be listened to while somebody waits, so these samplers are made before (`SamplerShelf`): when the tab of the radio is opened, and again
+  while the radio plays. As long as there are none, a host says hello and the samplers come after the first song.
 * **The request desk**: a request is searched for while the current song plays: among the own songs, then by Lorraine, then (a mood) by the ears of AutoMix, then in YouTube Music and SoundCloud. At the end of the song the desk opens over bars
   of the song which was asked for, and that song begins.
 
-Teasers and the desk are pieces of their own in the queue (`Breaks`), so the notification and the buttons go on working; they are heard once and are taken out afterwards.
+Samplers and the desk are pieces of their own in the queue (`Breaks`), so the notification and the buttons go on working; they are heard once and are taken out afterwards.
 
 `sounds.py <assets/radio/sounds> pack <folders>` adds sounds a builder has got elsewhere. They stay out of the repository (`.gitignore`), because their licence may not allow it; without them the app uses its own.
+
+## A voice between two songs
+
+What is said before a sampler belongs to the song which ends and to the one which comes (`RadioTune.kt`, `RadioMaker.samplers`):
+
+1. **On the beat.** The words are spoken in two parts, "Дальше:" and the name. Each begins on a beat, or on a half one when they are slow, and is made up to 16 % quicker or 7 % slower to end where the next part, or the next song, begins.
+2. **From one tempo to the other.** The last bar of the first song goes from beat to beat a bit more like the next one, when they are less than 19 % apart (70 goes with 140); else it leaves an echo and the next one begins anew.
+3. **In the key.** The height of the voice is measured every 5 ms. The cheapest way along the notes of the key is looked for, nearest to what the voice does anyway, the three notes of the chord first; the voice goes 90 % of the way
+   there, sliding. During the sentence the notes of the first key fade into those of the second, which is there two beats before its song. When nobody is sure about a key the voice stays as it is.
+4. The waves of the voice are laid nearer or farther from each other for that (TD-PSOLA), so its colour and the words stay. Eight lines of both hosts, heard by the same ear: within a quarter of a half tone of the scale 31 → 60 % of the time, on
+   the chord 13 → 33 %. It is speech which leans on the notes, not singing.
 
 ## Effects for the voices
 

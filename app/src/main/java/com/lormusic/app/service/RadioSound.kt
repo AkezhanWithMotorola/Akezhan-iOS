@@ -78,9 +78,18 @@ internal class Reel(length: Double) {
         }
     }
 
+    private fun soft(x: Float): Float { val a = abs(x); return if (a < .7f) x else (if (x > 0) 1 else -1) * (.7f + .27f * tanh((a - .7f) / .27f)) }
+
+    /** The same as [mixed], cut to [length] and faded, for a long reel: nothing of it lies in the memory twice. The reel is empty afterwards. */
+    fun finished(length: Double, into: Double, out: Double): Sound {
+        val size = Sound.at(length).coerceAtMost(left.size); val a = Sound.at(into).coerceAtLeast(1).toFloat(); val b = Sound.at(out).coerceAtLeast(1).toFloat()
+        fun ready(x: FloatArray): FloatArray { for (i in 0 until size) x[i] = soft(x[i]) * minOf(1f, i / a, (size - 1 - i) / b); return if (x.size == size) x else x.copyOf(size) }
+        val l = ready(left); left = FloatArray(0); val r = ready(right); right = FloatArray(0)
+        return Sound(l, r)
+    }
+
     /** All of it, never louder than a record may be. */
     fun mixed(): Sound {
-        fun soft(x: Float): Float { val a = abs(x); return if (a < .7f) x else (if (x > 0) 1 else -1) * (.7f + .27f * tanh((a - .7f) / .27f)) }
         return Sound(FloatArray(left.size) { soft(left[it]) }, FloatArray(left.size) { soft(right[it]) })
     }
 }
