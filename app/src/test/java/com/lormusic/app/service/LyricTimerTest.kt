@@ -41,6 +41,16 @@ class LyricTimerTest {
         assertNull(lay(sound, listOf(LyricLine(content = "[Instrumental]")))); assertNull(lay(sound, listOf(LyricLine(content = "word ".repeat(2000)))))
     }
 
+    @Test fun `lyrics which are late as a whole are put right`() {
+        val words = listOf("somebody", "told", "me", "good", "night", "world"); val at = listOf(5.0, 9.0, 12.0, 17.0, 21.0, 26.0)
+        val sound = heard(40, *words.zip(at).toTypedArray())
+        val late = words.zip(at).mapIndexed { i, (w, t) -> LyricLine((t * 1000).toLong() + 1500 + i % 3 * 100, w) }
+        assertEquals(at.map { (it * 1000).toLong() }, layClose(sound, late)!!.map { it.timeStampMs })
+        // Of another song, or with too few lines to tell: nothing is touched.
+        assertNull(layClose(sound, listOf("quizzical", "jazz", "fjord", "vexing", "kapow", "zigzag").mapIndexed { i, w -> LyricLine((at[i] * 1000).toLong() + i % 2 * 1900, w) }))
+        assertNull(layClose(sound, late.take(3)))
+    }
+
     @Test fun `every script is written as uroman does`() {
         assertEquals(listOf("obem", "sesh", "eshche", "zhuldyz", "suiemin", "moi", "ss", "oeuvre", "nandu", "don't"), listOf("Объём", "съешь", "ещё", "жұлдыз", "сүйемін", "мой", "ß", "œuvre", "ñandú", "Don’t").map { it.spelled() })
         assertEquals("", "2024".spelled()); assertEquals("", "—".spelled())

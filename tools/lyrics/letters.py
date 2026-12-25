@@ -5,7 +5,7 @@ python letters.py speech SPEECH.parquet ALIGNER.onnx OUT [MOST]      Russian Lib
 python letters.py train OUT [MINUTES]                                the lesson; what is learned is in OUT/letters.pt, and it goes on from there
 python letters.py export OUT letters.onnx
 """
-import glob, io, json, os, subprocess, sys, time
+import glob, io, json, os, subprocess, sys, time, zlib
 import numpy as np
 
 WIDE, HOP, MELS, LETTERS = 22050, 441, 128, 31
@@ -81,7 +81,14 @@ def speech(parquet, aligner, out, most=900):
             if done % 50 == 0: print(done, "sentences, seconds each %.1f" % ((time.time() - t) / done), flush=True)
 
 
-def network(channels=192, blocks=10, kernel=17):
+def bent(m, z, rng, wide):
+    """The same sung slower or quicker and by a larger or smaller throat, so that a few songs are many."""
+    n = len(m); k = max(8, int(n * np.exp(rng.uniform(-.2, wide)))); at = np.linspace(0, n - 1, k); lo = at.astype(int); hi = np.minimum(lo + 1, n - 1); w = (at - lo)[:, None].astype("f4")
+    m = m[lo].astype("f4") * (1 - w) + m[hi].astype("f4") * w; z = z[np.rint(at).astype(int)]
+    f = np.arange(MELS) * np.exp(rng.uniform(-.16, .16)); lo = np.minimum(f.astype(int), MELS - 1); hi = np.minimum(lo + 1, MELS - 1); w = np.clip(f - lo, 0, 1).astype("f4"); return m[:, lo] * (1 - w) + m[:, hi] * w, z
+
+
+def network(channels=192, blocks=10, kernel=17, drop=0.):
     import torch
     from torch import nn
 
@@ -89,10 +96,10 @@ def network(channels=192, blocks=10, kernel=17):
         """ConvNeXt along the time: three seconds are seen by all of them together."""
         def __init__(self):
             super().__init__(); self.along = nn.Conv1d(channels, channels, kernel, padding=kernel // 2, groups=channels); self.norm = nn.LayerNorm(channels)
-            self.up = nn.Linear(channels, channels * 4); self.down = nn.Linear(channels * 4, channels); self.scale = nn.Parameter(torch.full((channels,), .1))
+            self.up = nn.Linear(channels, channels * 4); self.down = nn.Linear(channels * 4, channels); self.scale = nn.Parameter(torch.full((channels,), .1)); self.drop = nn.Dropout(drop)
 
         def forward(self, x):
-            y = self.along(x.transpose(1, 2)).transpose(1, 2); return x + self.scale * self.down(nn.functional.gelu(self.up(self.norm(y))))
+            y = self.along(x.transpose(1, 2)).transpose(1, 2); return x + self.scale * self.drop(self.down(self.drop(nn.functional.gelu(self.up(self.norm(y))))))
 
     class Letters(nn.Module):
         def __init__(self):
@@ -109,10 +116,10 @@ def network(channels=192, blocks=10, kernel=17):
 def train(out, minutes=60, length=400, batch=12):
     """The small network learns to say what the large one says. New songs are picked up while they come in."""
     import torch
-    torch.set_num_threads(T); rng = np.random.default_rng(); net = network(); best = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=.02, betas=(.9, .98)); step = 0; begun = time.time(); minutes = float(minutes)
+    torch.set_num_threads(T); rng = np.random.default_rng(); net = network(drop=.12); best = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=.05, betas=(.9, .98)); step = 0; begun = time.time(); minutes = float(minutes)
     shadow = None; state = out + "/letters.pt"
     if os.path.exists(state): s = torch.load(state, weights_only=True); net.load_state_dict(s["now"]); shadow = s["net"]; step = s["step"]; print("goes on at", step, flush=True)
-    seen = {}; test = []
+    seen = {}; test = []; least = 9.
 
     def every(kind): return [read(f) for f in sorted(glob.glob(f"{out}/{kind}/*.npz"))]
     def read(f):
@@ -125,18 +132,19 @@ def train(out, minutes=60, length=400, batch=12):
     while time.time() - begun < minutes * 60:
         if step % 200 == 0:
             speech, song = every("speech"), every("song"); music = [np.load(f) for f in glob.glob(out + "/music/*.npy")]
-            # What is measured with is never learned from.
-            test = song[:12] + speech[:8]; speech, song = speech[8:], song[12:]
+            # What is measured with is never learned from, and stays the same when more songs come.
+            held = [i for i, f in enumerate(sorted(glob.glob(f"{out}/song/*.npz"))) if zlib.crc32(os.path.basename(f).encode()) % 10 == 0]
+            test = [song[i] for i in held] + speech[:8]; song = [d for i, d in enumerate(song) if i not in held]; speech = speech[8:]
         x = np.zeros((batch, length, MELS), "f4"); z = np.full((batch, length, LETTERS), -16., "f4"); z[..., 0] = 0
         for i in range(batch):
             from_song = len(song) > 30 and rng.random() < min(.65, len(song) / 300); d = (song if from_song else speech); m, t = d[rng.integers(len(d))]; at = 0
             while at < length:
-                a = rng.integers(max(1, len(m) - 60)); n = min(length - at, len(m) - a); x[i, at:at + n] = m[a:a + n]; z[i, at:at + n] = t[a:a + n]; at += n; m, t = d[rng.integers(len(d))]
+                a = rng.integers(max(1, len(m) - 60)); q, v = bent(m[a:a + length], t[a:a + length], rng, .2 if from_song else .5); n = min(length - at, len(q)); x[i, at:at + n] = q[:n]; z[i, at:at + n] = v[:n]; at += n; m, t = d[rng.integers(len(d))]
             if music and rng.random() < (.25 if from_song else .75):
                 b = music[rng.integers(len(music))]; a = rng.integers(max(1, len(b) - length)); b = b[a:a + length].astype("f4"); gain = 10 ** rng.uniform(-1.3, .1)
                 x[i, :len(b)] = np.log1p(np.hypot(np.expm1(x[i, :len(b)]), np.expm1(b) * gain))
             x[i] = np.log1p(np.expm1(x[i]) * 10 ** rng.uniform(-.6, .4))
-            for _ in range(2): f = rng.integers(MELS); x[i, :, f:f + rng.integers(1, 14)] = x[i].mean()
+            for _ in range(3): f = rng.integers(MELS); x[i, :, f:f + rng.integers(1, 18)] = x[i].mean(); f = rng.integers(length); x[i, f:f + rng.integers(1, 12)] = x[i].mean()
         for g in best.param_groups: g["lr"] = 2e-3 * min(1, (step + 1) / 200) * max(.04, .5 * (1 + np.cos(np.pi * min(1, (time.time() - begun) / minutes / 60))))
         with torch.autocast("cpu", torch.bfloat16): said = net(torch.from_numpy(x))
         l = loss(said.float(), torch.from_numpy(z).log_softmax(-1)); best.zero_grad(); l.backward(); torch.nn.utils.clip_grad_norm_(net.parameters(), 1.); best.step(); average.append(l.item()); step += 1
@@ -146,9 +154,10 @@ def train(out, minutes=60, length=400, batch=12):
             if step % 400 == 0:
                 now = {k: v.clone() for k, v in net.state_dict().items()}; net.load_state_dict(shadow); net.eval()
                 with torch.no_grad(): r = [loss(net(torch.from_numpy(m.astype("f4"))[None]), torch.from_numpy(t.astype("f4"))[None].log_softmax(-1)).item() for m, t in test]
-                net.load_state_dict(now); net.train(); words = " songs %.3f speech %.3f" % (np.mean(r[:12]), np.mean(r[12:])); torch.save({"net": shadow, "now": now, "step": step}, state)
+                net.load_state_dict(now); net.train(); k = len(test) - 8; words = " songs %.3f speech %.3f" % (np.mean(r[:k]), np.mean(r[k:]))
+                # The best one is kept, not the last one: with few songs it begins to know them by heart.
+                if np.mean(r[:k]) < least: least = np.mean(r[:k]); torch.save({"net": shadow, "now": now, "step": step}, state)
             print(step, "loss %.3f%s, %d songs, %.2f s each" % (np.mean(average[-100:]), words, len(song), (time.time() - begun) / len(average)), flush=True)
-    torch.save({"net": shadow, "now": net.state_dict(), "step": step}, state)
 
 
 def export(out, file):

@@ -12,7 +12,31 @@ switched on, the app finds the words by itself, on the phone (`service/LyricTime
 4. The words are laid over that in the likeliest way. When there are times of lines, a word is looked for within 1.2 s of its line. Text which does not fit what is sung
    is not used.
 
-## Results
+## Without the large networks
+
+Most sources only know when a line begins, and often a whole file is late or early by up to a second. So the highlighting was not where the singer was. `letters.onnx` lies in the app, 3.7 MB, and does for every song with such
+times what the large ones do only when they are switched on:
+
+1. It hears the letters in the music itself; no voice is taken out before. It gets the same spectrogram as AutoMix.
+2. The lines are laid with 2.6 s of freedom, and the middle of all the differences is by how much the whole file is wrong.
+3. With that corrected every word is looked for within 0.9 s of its line. When what is heard does not fit, the times stay as they were.
+
+It is a pupil of the large aligner (`letters.py`): ten blocks of ConvNeXt along the time with 192 channels learned from 386 songs of the Free Music Archive and 700 pieces of Russian LibriSpeech to say what the large one says.
+
+The ten songs of the table below, with the times of the lines spoiled the way LRC files are (all late or early by up to 0.9 s, and each by 0.3 s or so more), in the code of the app:
+
+| the first sound of a word is found | within 0.1 s | within 0.3 s | within 1 s | median error |
+|---|---|---|---|---|
+| words spread over their line, as before | 0.12 | 0.33 | 0.87 | 0.46 s |
+| with `letters.onnx` | 0.52 | 0.73 | 0.93 | 0.09 s |
+
+Every one of the ten got better at the median; in some a few words land further off than before. The settings were chosen on the same songs, so others may do a little worse. Words of another
+song were refused in 106 of 110 cases. The only song in Russian is a clip of 36 s, whose times come from the large aligner and not from people: 0.94 s before, 0.62 s after, so Russian is better but
+not exact; the large networks do that better. One song takes about a second on a server.
+
+It works for files on the phone, and for streams on networks which are not metered.
+
+## Results of the large ones
 
 Ten songs of [JamendoLyrics](https://github.com/f90/jamendolyrics) in English, Spanish, German and French, 3 to 4.5 minutes each; people wrote down when every word begins.
 

@@ -54,7 +54,7 @@ SOFTWARE.
 
 ## Lyrics word by word (loaded by the app when it is switched on)
 - UVR-MDX-NET Inst 1 of Ultimate Vocal Remover (MIT; its authors ask to be named), https://github.com/Anjok07/ultimatevocalremovergui, from the collection of Politrees (MIT), https://huggingface.co/Politrees/UVR_resources
-- Tune Studio aligner by tuneperfect, https://huggingface.co/tuneperfect/tunestudio-aligner, made from MahmoudAshraf/mms-300m-1130-forced-aligner and MMS by Meta, **CC BY-NC 4.0: not for commercial use**. Changed: the weights are 8-bit whole numbers (tools/lyrics/shrink.py)
+- Tune Studio aligner by tuneperfect, https://huggingface.co/tuneperfect/tunestudio-aligner, made from MahmoudAshraf/mms-300m-1130-forced-aligner and MMS by Meta, **CC BY-NC 4.0: not for commercial use**. Changed: the weights are 8-bit whole numbers (tools/lyrics/shrink.py). `lyrics/letters.onnx` is a pupil of it (tools/lyrics/letters.py) and so under the same licence; its lessons were songs of the Free Music Archive and Russian LibriSpeech (public domain)
 
 ## ONNX Runtime
 - License: MIT, Copyright (c) Microsoft Corporation, https://github.com/microsoft/onnxruntime

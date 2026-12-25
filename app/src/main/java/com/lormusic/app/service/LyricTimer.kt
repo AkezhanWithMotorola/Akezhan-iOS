@@ -217,22 +217,23 @@ internal fun LyricLine.words(): List<Word> {
     return result.filter { it.letters.isNotEmpty() }
 }
 
-/** Lays [lines] over what was [heard] and gives them the times of their words. */
-internal fun lay(heard: FloatArray, lines: List<LyricLine>, slack: Long = SLACK, least: Double = LEAST_SURE, alive: () -> Unit = {}): List<LyricLine>? {
+/** Lays [lines] over what was [heard] and gives them the times of their words. @param trust how far a line usually is from its time, in seconds; null when only [slack] counts. */
+internal fun lay(heard: FloatArray, lines: List<LyricLine>, slack: Long = SLACK, least: Double = LEAST_SURE, trust: Float? = null, free: Float = ANYTHING, alive: () -> Unit = {}): List<LyricLine>? {
     val frames = heard.size / LyricTimer.LETTERS
     val sung = lines.map { it.words() }; val words = sung.flatten()
     if (words.isEmpty()) return null
     val known = lines.any { it.timeStampMs > 0 }
-    val low = IntArray(words.size); val high = IntArray(words.size) { frames }
+    val low = IntArray(words.size); val high = IntArray(words.size) { frames }; val wish = IntArray(words.size) { -1 }
     if (known) {
         // The times of the lines are about right already; the words are looked for around them.
         var k = 0
         for ((i, line) in lines.withIndex()) {
             val next = (i + 1 until lines.size).firstOrNull { sung[it].isNotEmpty() && lines[it].timeStampMs > line.timeStampMs }?.let { lines[it].timeStampMs } ?: Long.MAX_VALUE / 2
+            if (sung[i].isNotEmpty() && line.timeStampMs > 0) wish[k] = (line.timeStampMs / LETTER_MS).toInt()
             repeat(sung[i].size) { low[k] = ((line.timeStampMs - slack) / LETTER_MS).toInt().coerceIn(0, frames); high[k] = ((next + slack) / LETTER_MS).coerceAtMost(frames.toDouble()).toInt(); k++ }
         }
     }
-    val found = align(heard, words.map { it.letters }, low, high, alive) ?: return null
+    val found = align(heard, words.map { it.letters }, low, high, if (trust == null) null else wish, trust ?: 1f, free, alive) ?: return null
     if (found.sure < least) return null
     var k = 0
     return lines.mapIndexed { i, line ->
@@ -252,22 +253,35 @@ internal fun lay(heard: FloatArray, lines: List<LyricLine>, slack: Long = SLACK,
     }
 }
 
+/** By how much all [lines] are late together, in milliseconds, and how many of them agree about that: with the words of another song every line says something else. */
+internal class Shift(val late: Long, val agree: Double)
+
+internal fun shiftOf(heard: FloatArray, lines: List<LyricLine>, alive: () -> Unit = {}): Shift? {
+    val wide = lay(heard, lines, FAR, -99.0, FAR_TRUST, FREE, alive) ?: return null
+    val each = lines.indices.filter { wide[it].timedSpans.isNotEmpty() && lines[it].timeStampMs > 0 }.map { wide[it].timeStampMs - lines[it].timeStampMs }.sorted()
+    if (each.isEmpty()) return null
+    val late = each[each.size / 2]
+    return Shift(late, each.count { kotlin.math.abs(it - late) < 500 } / each.size.toDouble())
+}
+
 /**
  * The same with the small network, which needs to know about when every line comes. The lyrics of a site often belong to another edition of the song, so all lines may be
  * late by the same time: that is looked for first, and what is left, a different bit for every line, afterwards.
  */
 internal fun layClose(heard: FloatArray, lines: List<LyricLine>, alive: () -> Unit = {}): List<LyricLine>? {
     if (lines.count { it.timeStampMs > 0 && it.words().isNotEmpty() } < 4) return null
-    val wide = lay(heard, lines, FAR, -99.0, alive) ?: return null
-    val late = lines.indices.filter { wide[it].timedSpans.isNotEmpty() }.map { wide[it].timeStampMs - lines[it].timeStampMs }.sorted().let { it[it.size / 2] }
-    return lay(heard, lines.map { it.copy(timeStampMs = (it.timeStampMs + late).coerceAtLeast(1)) }, NEAR, CLOSE_SURE, alive)
+    val shift = shiftOf(heard, lines, alive)?.takeIf { it.agree >= AGREE } ?: return null
+    return lay(heard, lines.map { if (it.timeStampMs > 0) it.copy(timeStampMs = (it.timeStampMs + shift.late).coerceAtLeast(1)) else it }, NEAR, CLOSE_SURE, NEAR_TRUST, FREE, alive)
 }
 
 /** @property first and @property last the first and the last frame of every word. @property sure how likely their letters are on average, a logarithm. */
 internal class Laid(val first: IntArray, val last: IntArray, val sure: Double)
 
-/** The likeliest way to sing [words] one after another, each within its [low] and [high] frames. Between two words anything may be heard. */
-internal fun align(heard: FloatArray, words: List<IntArray>, low: IntArray, high: IntArray, alive: () -> Unit = {}): Laid? {
+/**
+ * The likeliest way to sing [words] one after another, each within its [low] and [high] frames. Between two words anything may be heard.
+ * @param wish about when a word should begin, or -1, and @param trust by how many seconds that is usually wrong. @param free how likely something is which is not in the words.
+ */
+internal fun align(heard: FloatArray, words: List<IntArray>, low: IntArray, high: IntArray, wish: IntArray? = null, trust: Float = 1f, free: Float = ANYTHING, alive: () -> Unit = {}): Laid? {
     val letters = words.sumOf { it.size }; val frames = heard.size / LyricTimer.LETTERS
     val states = 2 * letters + 1
     if (frames < letters) return null
@@ -288,13 +302,15 @@ internal fun align(heard: FloatArray, words: List<IntArray>, low: IntArray, high
         while (a < states - 1 && until[a] < t) a++
         while (b < states - 1 && from[b + 1] <= t) b++
         next.fill(NEVER)
-        val base = t * LyricTimer.LETTERS; val silence = heard[base]; val free = max(silence, ANYTHING)
+        val base = t * LyricTimer.LETTERS; val silence = heard[base]; val other = max(silence, free)
         for (i in a..minOf(b, 2 * t + 1)) {
             var best = now[i]; var step = 0
             if (i > 0 && now[i - 1] > best) { best = now[i - 1]; step = 1 }
             if (i > 1 && i % 2 == 1 && !again[i] && now[i - 2] > best) { best = now[i - 2]; step = 2 }
             if (best <= NEVER) continue
-            next[i] = best + if (rest[i]) free else heard[base + label[i]]
+            next[i] = best + if (rest[i]) other else heard[base + label[i]]
+            // A word which begins far from where it should costs something, but never more than being right can win.
+            if (wish != null && step > 0 && i % 2 == 1 && rest[i - 1] && wish[word[i]] >= 0) { val off = (t - wish[word[i]]) * (LETTER_MS / 1000).toFloat() / trust; next[i] -= minOf(off * off / 2, 9f) }
             if (step > 0) { val at = t * row + i / 4; steps[at] = (steps[at].toInt() or (step shl (i % 4 * 2))).toByte() }
         }
         val old = now; now = next; next = old
@@ -326,3 +342,8 @@ internal const val LEAST_SURE = -2.6
 private const val FAR = 2600L
 private const val NEAR = 900L
 private const val CLOSE_SURE = -3.6
+private const val FREE = -1.5f
+private const val FAR_TRUST = 1.2f
+private const val NEAR_TRUST = .3f
+/** So many lines must be late by the same time, or the words are of another song. */
+private const val AGREE = .44
