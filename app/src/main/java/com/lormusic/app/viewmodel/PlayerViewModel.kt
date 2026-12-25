@@ -2422,6 +2422,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         exoPlayer.removeListener(playerListener)
         val last = com.lormusic.app.service.Recommended.library
         com.lormusic.app.service.Recommended.songs = { last }
+        // The radio may go on without this page; it keeps what was loved until now, not the page.
+        val loved = localFavoriteIds.value + ytFavoriteIds.value + scFavoriteIds.value
+        com.lormusic.app.service.Recommended.loved = { it in loved }
         super.onCleared()
     }
 }
