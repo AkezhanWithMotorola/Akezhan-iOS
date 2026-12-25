@@ -1,34 +1,24 @@
-"""Phrases of the station in the voices of the two hosts, by ESpeech, a Russian F5-TTS:
+"""Phrases of the station which never change, in the voices of the two hosts: python words.py <assets/radio> <out>
 
-python words.py <espeech_tts_rlv2.pt> <vocab.txt> <folder of vocos-mel-24khz> <references> <out> <seeds, 1,2>
-
-The references are ALIYA.wav and TIMUR.wav, 24 kHz: the sentences of REF, said by voice.onnx, so that a host keeps the voice. Needs f5-tts and vocos."""
-import sys, os, numpy as np, torch, soundfile as sf
-from f5_tts.model.cfm import CFM
-from f5_tts.model.backbones.dit import DiT
-from vocos import Vocos
+They are for phones without memory for voice.onnx, and for a moment of rest from names and numbers. Prints the entries for chosen.json."""
+import sys, os, re, json, numpy as np, soundfile as sf
+from scipy.signal import lfilter
+from say import Speech, Voice
 
 WORDS = {
-    'ALIYA': ["Ты слушаешь Р+адио Акеж+ана. Здесь только твоя м+узыка.", "Оставайся с нами. Дальше будет ещё лучше.", "Сделай погр+омче. Сейч+ас ст+анет интер+есно!", "Один трек перетекает в другой. Так и задумано.", "Р+адио Акеж+ана. Играет то, что любишь ты.", "Это Алия. И у нас снова хорошая музыка.", "Никаких пауз. Просто закрой глаза и слушай."],
-    'TIMUR': ["Р+адио Акеж+ана. Меньше слов, больше музыки.", "Тимур в эфире. Держим темп!", "Не переключай. Дальше будет жарко!", "Это Р+адио Акеж+ана. Твоя личная волна.", "Без рекламы и без остановок. Поехали дальше!", "Хорошая музыка не заканчивается. Она просто меняет ритм.", "Эту песню можно слушать бесконечно. Но следующая не хуже."]}
-REF = {'ALIYA': (0, "Привет, меня зовут Алия. Сегодня отличный день, чтобы послушать хорошую музыку и никуда не торопиться."),'TIMUR': (1, "Привет, меня зовут Тимур. Сегодня отличный день, чтобы послушать хорошую музыку и никуда не торопиться.")}
+    'ALIYA': ["Ты сл+ушаешь Р+адио Акеж+ана. Здесь только твоя м+узыка.", "Оставайся с н+ами. Дальше будет ещё л+учше.", "Сделай погр+омче. Сейч+ас ст+анет интер+есно!", "Один трек перетек+ает в друг+ой. Так и зад+умано.", "Р+адио Акеж+ана. Играет т+о, что л+юбишь т+ы.",
+              "Это Ал+ия. И у нас сн+ова хор+ошая м+узыка.", "Никаких п+ауз. Просто закр+ой глаз+а и сл+ушай.", "Эй, не гр+усти! Сл+ушай, как+ой сейч+ас будет б+ит.", "Р+адио Акеж+ана. М+ы не спим, пока ты не сп+ишь."],
+    'TIMUR': ["Р+адио Акеж+ана. Меньше сл+ов, б+ольше м+узыки.", "Тим+ур в эф+ире. Держ+им т+емп!", "Не переключ+ай. Дальше будет ж+арко!", "Это Р+адио Акеж+ана. Тво+я л+ичная волн+а.", "Без рекл+амы и без остан+овок. Поех+али д+альше!",
+              "Хор+ошая м+узыка не зак+анчивается. Он+а просто мен+яет р+итм.", "Эту п+есню можно слушать бескон+ечно. Но сл+едующая не х+уже.", "Р+адио Акеж+ана. Гр+омкость впр+аво, пробл+емы вл+ево.", "На св+язи Тим+ур. Пристегн+ись, сейч+ас будет б+ас."]}
+AIR = {'ALIYA': 7.0, 'TIMUR': 3.0}   # as in RadioWords.kt
 
+def bright(x, db, rate, hz=5500):
+    g = 10 ** (db / 40); w = 2 * np.pi * hz / rate; c = np.cos(w); b = 2 * np.sqrt(g) * np.sin(w) / 1.414; n = (g + 1) - (g - 1) * c + b
+    return lfilter([g * ((g + 1) + (g - 1) * c + b) / n, -2 * g * ((g - 1) + (g + 1) * c) / n, g * ((g + 1) + (g - 1) * c - b) / n], [1, 2 * ((g - 1) - (g + 1) * c) / n, ((g + 1) - (g - 1) * c - b) / n], x)
 
-def main(weights, letters, vocoder, references, out, seeds):
-    vocab = {l[:-1]: i for i, l in enumerate(open(letters, encoding='utf-8'))}
-    net = CFM(transformer=DiT(dim=1024, depth=22, heads=16, ff_mult=2, text_dim=512, conv_layers=4, text_num_embeds=len(vocab), mel_dim=100), vocab_char_map=vocab, odeint_kwargs=dict(method='euler'),
-              mel_spec_kwargs=dict(n_fft=1024, hop_length=256, win_length=1024, n_mel_channels=100, target_sample_rate=24000, mel_spec_type='vocos'))
-    state = torch.load(weights, map_location='cpu', weights_only=True, mmap=True); state = state.get('ema_model_state_dict', state)
-    net.load_state_dict({k.replace('ema_model.', ''): v.float() for k, v in state.items() if k not in ('initted', 'step', 'update') and 'mel_spec' not in k}, strict=False); net.eval()
-    voc = Vocos.from_hparams(vocoder + '/config.yaml'); voc.load_state_dict(torch.load(vocoder + '/pytorch_model.bin', weights_only=True), strict=False); voc.eval(); os.makedirs(out, exist_ok=True)
-    for host, (_, text) in REF.items():
-        w = sf.read(f'{references}/{host}.wav')[0]; w = w / np.sqrt((w ** 2).mean()) * .1; n = len(w) // 256; mel = net.mel_spec(torch.tensor(w, dtype=torch.float32)[None]).permute(0, 2, 1)
-        for i, words in enumerate(WORDS[host]):
-            for seed in seeds:
-                length = n + int(n / len((text + ' ').encode()) * len(words.encode()) * 1.08)
-                with torch.inference_mode(), torch.autocast('cpu', torch.bfloat16):
-                    mels, _ = net.sample(cond=mel, text=[list(text + ' ' + words)], duration=length, steps=16, cfg_strength=2.0, sway_sampling_coef=-1.0, seed=seed)
-                with torch.inference_mode(): sf.write(f'{out}/{host}-{i}-{seed}.wav', voc.decode(mels[:, n:].float().permute(0, 2, 1))[0].numpy(), 24000)
-
-
-if __name__ == '__main__': main(*sys.argv[1:6], [int(x) for x in sys.argv[6].split(',')])
+if __name__ == '__main__':
+    folder, out = sys.argv[1:3]; os.makedirs(out, exist_ok=True); speech, voice = Speech(folder), Voice(folder)
+    for number, (host, lines) in enumerate(WORDS.items()):
+        for i, line in enumerate(lines):
+            x = bright(voice.say(speech.write(line), number), AIR[host], 24000); sf.write(f'{out}/{host}-{i}.wav', x / np.abs(x).max() * .8, 24000)
+            print('  ' + json.dumps({'wav': f'{host}-{i}.wav', 'file': f'{host.lower()}-{i}', 'kind': 'words', 'host': host, 'text': line.replace('+', '')}, ensure_ascii=False) + ',', flush=True)

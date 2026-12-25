@@ -21,14 +21,25 @@ class RadioTest {
         assertEquals(listOf("удар", "удара", "ударов", "ударов", "удар"), listOf(1, 3, 5, 12, 121).map { RadioWords.plural(it, "удар", "удара", "ударов") })
     }
 
-    @Test fun `names in other letters are written as they sound`() {
-        assertEquals("дэдди ишьюс", bare(RadioWords.spell("Daddy Issues")))
-        assertEquals("зэ нейборхуд", bare(RadioWords.spell("The Neighbourhood")))
-        assertEquals("восе на мира", bare(RadioWords.spell("VOCÊ NA MIRA")))
-        assertEquals("би ти эс", RadioWords.spell("BTS").trim())
-        assertEquals("кайрат нуртас", RadioWords.spell("Қайрат Нұртас"))
+    @Test fun `names are made ready to be read`() {
+        assertEquals("daddy issues", RadioWords.spell("Daddy Issues"))
+        assertEquals("voce na mira", RadioWords.spell("VOCÊ NA MIRA"))
+        assertEquals("кайр+ат нурт+ас", RadioWords.spell("Қайрат Нұртас"))
         assertEquals("двадцать один", bare(RadioWords.spell("21")).trim())
-        assertEquals("тэйк ми хоум", bare(RadioWords.spell("Take Me Home")))
+        assertEquals("«ачдс» плюс два!", bare(RadioWords.letters("«ачдс»" + RadioWords.spell("+2") + "!")))
+    }
+
+    private fun speech() = Speech(File("src/main/assets/${Speech.FILE}").readBytes(), WordList(File("src/main/assets/${Speech.WORDS}").readBytes()))
+
+    @Test fun `words are said as they should be`() = speech().use { speech ->
+        // What espeak says with the rules of kokoro-ru.
+        for (line in javaClass.getResource("/radio-sounds.txt")!!.readText().lines().filter { it.isNotBlank() }) { val (text, sounds) = line.split('|'); assertEquals(text, sounds, speech.write(text)) }
+        // Without a mark: the stresses are known, also where "ё" is written as "е".
+        for ((plain, marked) in listOf("песня" to "п+есня", "гитара" to "гит+ара", "самолет" to "самол+ёт", "звонит" to "звон+ит", "красивее" to "крас+ивее", "радио акежана" to "р+адио акеж+ана", "потом" to "пот+ом"))
+            assertEquals(plain, speech.write(marked), speech.write(plain))
+        assertEquals("dˈɛjzi", speech.write("Daisy")); assertEquals("dɛdɛtˈɛ", speech.write("ддт")); assertEquals("", speech.write("夜"))
+        assertEquals("v dˈomʲi, f pˈɑrkʲi", speech.write("в доме, в парке"))
+        assertEquals(speech.write("по-пр+ежнему"), speech.write("по-прежнему"))
     }
 
     @Test fun `nobody reads what is only for the eyes`() {
@@ -50,7 +61,7 @@ class RadioTest {
             said += RadioWords.greeting(Host.entries[i % 2], songs[i % 3], i % 24, 0, random)
         }
         for (line in said) {
-            assertTrue(line.spoken, line.spoken.matches(Regex("[а-яё+.,!? ]{10,400}")))
+            assertTrue(line.spoken, line.spoken.matches(Regex("[а-яёa-z'+.,!?:«»—() -]{10,400}")))
             // A stress stands before a vowel, and only there.
             assertFalse(line.spoken, line.spoken.contains(Regex("\\+(?![аеёиоуыэюя])")))
             assertFalse(line.shown, line.shown.contains('+') || line.shown.contains('{') || line.shown.contains("夜"))
@@ -94,19 +105,21 @@ class RadioTest {
     }
 
     @Test fun `the host speaks`() {
-        RadioVoice(File("src/main/assets/${RadioVoice.FILE}").readBytes()).use { voice ->
-            val words = RadioWords.letters("В эф+ире Р+адио Акеж+ана!")
+        val network = java.nio.channels.FileChannel.open(File("src/main/assets/${RadioVoice.FILE}").toPath()).use { it.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, it.size()) }
+        speech().use { speech -> RadioVoice(network).use { voice ->
             for (host in Host.entries) {
-                val sound = voice.say(words, host.voice)!!
+                val sound = voice.say(speech.write("В эф+ире Р+адио Акеж+ана!"), host.voice)!!
                 assertTrue("${sound.size}", sound.size in RadioVoice.RATE..RadioVoice.RATE * 5)
                 assertTrue(sound.maxOf { abs(it) } > .1f)
             }
             assertNull(voice.say("", 0))
             TalkModel(File("src/main/assets/${TalkModel.FILE}").readBytes()).use { ear ->
-                val speech = voice.say(RadioWords.letters("Это не п+есня, а дл+инный расск+аз о том, как мы +ездили на д+ачу и сл+ушали м+узыку весь в+ечер."), 1)!!
-                assertTrue("${ear.hear(speech)}", TalkModel.isTalk(ear.hear(speech)))
+                val said = voice.say(speech.write("Это не песня, а длинный рассказ о том, как мы ездили на дачу и слушали музыку весь вечер."), 1)!!
+                // 24000 to 16000 samples a second.
+                val speech16 = FloatArray(said.size * 2 / 3) { val at = it * 1.5f; val i = at.toInt(); said[i] + (said[minOf(i + 1, said.size - 1)] - said[i]) * (at - i) }
+                assertTrue("${ear.hear(speech16)}", TalkModel.isTalk(ear.hear(speech16)))
             }
-        }
+        } }
     }
 
     @Test fun `the clips are there and are named rightly`() {

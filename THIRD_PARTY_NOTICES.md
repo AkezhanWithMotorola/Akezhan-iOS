@@ -68,7 +68,8 @@ SOFTWARE.
 - The idea is that of FlashSR by jakeoneijk, https://github.com/jakeoneijk/FlashSR_Inference; neither its code nor its weights are used
 
 ## Радио Акежана (app/src/main/assets/radio)
-- voice.onnx: utrobinmv/tts_ru_free_hf_vits_low_multispeaker (Apache License 2.0), https://huggingface.co/utrobinmv/tts_ru_free_hf_vits_low_multispeaker. Changed: the weights are 8-bit whole numbers (tools/radio/small.py)
+- voice.onnx: Kokoro in Russian by zaakirio (weights under the OpenRAIL licence, code under the Apache License 2.0), https://huggingface.co/zaakirio/kokoro-ru, the voices sveta and dima of studio actors who agreed to it; after Kokoro-82M by hexgrad (Apache License 2.0), https://huggingface.co/hexgrad/Kokoro-82M. Changed: exported with both voices inside, the weights are 8-bit whole numbers. Whoever uses it has to keep to the limits of the licence: app/src/main/assets/licenses/radio-NOTICES.txt
+- speech.onnx and words.txt: trained here (tools/radio) on the stress dictionary of ruaccent/accentuator (MIT License), https://huggingface.co/ruaccent/accentuator, on what eSpeak NG (https://github.com/espeak-ng/espeak-ng) says with the rules of kokoro-ru, and on the CMU Pronouncing Dictionary (Copyright 1993-2015 Carnegie Mellon University, BSD 2-Clause), http://www.speech.cs.cmu.edu/cgi-bin/cmudict
 - yamnet.onnx: YAMNet by Google (Apache License 2.0, Copyright The TensorFlow Authors), https://github.com/tensorflow/models/tree/master/research/audioset/yamnet, as ONNX by jafet21, https://huggingface.co/jafet21/yamnetonnx. Changed: the weights are 8-bit whole numbers
-- The jingles were made with ACE-Step v1 3.5B (Apache License 2.0), https://github.com/ace-step/ACE-Step; neither its code nor its weights are in the app
-- The licence: app/src/main/assets/licenses/radio-APACHE-2.0.txt
+- The jingles were made with ACE-Step v1 3.5B (Apache License 2.0), https://github.com/ace-step/ACE-Step; neither its code nor its weights are in the app. The voice which sings some of them was made with RVC (MIT License, Copyright 2023 liujing04 and others), https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI, taught on speech of the voice above; it is not in the app, either
+- The licences: app/src/main/assets/licenses/radio-APACHE-2.0.txt and radio-NOTICES.txt

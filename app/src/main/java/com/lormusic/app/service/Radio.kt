@@ -1,5 +1,6 @@
 package com.lormusic.app.service
 
+import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
 import android.os.Handler
@@ -18,6 +19,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.io.FileInputStream
+import java.nio.channels.FileChannel
 import java.util.Calendar
 import kotlin.random.Random
 
@@ -101,7 +104,6 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
     private val heard = context.getSharedPreferences("radio_talk", Context.MODE_PRIVATE)
     private val random = Random(System.currentTimeMillis())
     private val loading = Mutex()
-    @Volatile private var voice: RadioVoice? = null
     @Volatile private var ears: TalkModel? = null
     /** Plays the hosts and the jingles. It does not ask for the audio focus: the music has it. */
     private var air: ExoPlayer? = null
@@ -197,7 +199,9 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
         if (wishes.every == 0) return
         scope.launch {
             val host = host(); val (hour, minute) = clock()
-            val said = say(RadioWords.greeting(host, about(current, null), hour, minute, random)) ?: return@launch
+            // A slow phone may need too long for its own words: then something recorded is heard in time.
+            val made = scope.async { say(RadioWords.greeting(host, about(current, null), hour, minute, random)) }
+            val said = withTimeoutOrNull(17_000) { made.await() } ?: recorded(host) ?: return@launch
             // The jingle is not interrupted; and a greeting in the middle of a song would be strange.
             while (RadioStation.speaking) delay(50)
             if (RadioStation.on && primary.currentMediaItem?.mediaId == current.mediaId && primary.currentPosition < 25_000) speak(Talk("", "", listOf(said.first), said.second, mapOf(0 to said.third)))
@@ -208,25 +212,38 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
     private suspend fun write(current: MediaItem, next: MediaItem): Talk? {
         val host = host()
         val jingle = if (wishes.jingles && random.nextInt(3) > 0) clip("ident") else null
-        val ready = if (random.nextInt(4) == 0) clip("words", host) else null
-        val (item, length, line) = if (ready != null) Triple(ready.item, ready.length, Line(host, ready.text, "")) else {
+        val (item, length, line) = (if (random.nextInt(4) == 0) recorded(host) else null) ?: run {
             val (hour, minute) = clock()
             val (way, line) = RadioWords.between(host, about(current, mixer.tone(current)), about(next, mixer.tone(next)), hour, minute, random, pattern)
             pattern = way
-            say(line) ?: return null
+            say(line) ?: recorded(host) ?: return null
         }
         return Talk(current.mediaId, next.mediaId, listOfNotNull(jingle?.item, item), length + (jingle?.length ?: 0), mapOf((if (jingle != null) 1 else 0) to line))
     }
 
+    /** Words which were recorded before. */
+    private fun recorded(host: Host) = clip("words", host)?.let { Triple(it.item, it.length, Line(host, it.text, "")) }
+
+    /** Null when it did not work, or when the phone has no memory to spare for a voice. */
     private suspend fun say(line: Line): Triple<MediaItem, Long, Line>? = withContext(Dispatchers.Default) {
         runCatching {
-            val model = loading.withLock { if (!was) return@withContext null; voice ?: RadioVoice(context.assets.open(RadioVoice.FILE).use { it.readBytes() }).also { voice = it } }
-            val sound = studio(model.say(line.spoken, line.host.voice) ?: return@withContext null, RadioVoice.RATE)
+            val sound = loading.withLock {
+                if (!was || !roomy()) return@withContext null
+                val sounds = Speech(read(Speech.FILE), WordList(read(Speech.WORDS))).use { it.write(line.spoken) }
+                val network = context.assets.openFd(RadioVoice.FILE).use { f -> FileInputStream(f.fileDescriptor).channel.map(FileChannel.MapMode.READ_ONLY, f.startOffset, f.length) }
+                RadioVoice(network).use { it.say(sounds, line.host.voice) }
+            }
+            val ready = studio(sound ?: return@withContext null, RadioVoice.RATE, line.host.air)
             // One is heard while the next one is written.
             val target = File(context.cacheDir, "radio/say-${file++ % 3}.wav")
-            writeWave(target, sound, RadioVoice.RATE)
-            Triple(MediaItem.Builder().setMediaId("say").setUri(Uri.fromFile(target)).build(), sound.size * 1000L / RadioVoice.RATE, line)
+            writeWave(target, ready, RadioVoice.RATE)
+            Triple(MediaItem.Builder().setMediaId("say").setUri(Uri.fromFile(target)).build(), ready.size * 1000L / RadioVoice.RATE, line)
         }.onFailure { android.util.Log.w("Radio", "The host is silent", it) }.getOrNull()
+    }
+    private fun read(file: String) = context.assets.open(file).use { it.readBytes() }
+    private fun roomy(): Boolean {
+        val memory = ActivityManager.MemoryInfo().also { (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it) }
+        return !memory.lowMemory && memory.availMem - memory.threshold > 500L * 1024 * 1024
     }
 
     private fun about(item: MediaItem, tone: TrackTone?) = OnAir(item.mediaMetadata.title?.toString().orEmpty(), item.mediaMetadata.artist?.toString().orEmpty(), tone?.bpm)
@@ -274,7 +291,7 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
             val tape = hear(context, item, from) { rate -> Tape(rate, 8, 16000) }?.ear?.sound ?: return null
             if (tape.size < 16000) return null
             withContext(Dispatchers.Default) {
-                val model = loading.withLock { if (!was) return@withContext false; ears ?: TalkModel(context.assets.open(TalkModel.FILE).use { it.readBytes() }).also { ears = it } }
+                val model = loading.withLock { if (!was) return@withContext false; ears ?: TalkModel(read(TalkModel.FILE)).also { ears = it } }
                 TalkModel.isTalk(model.hear(tape))
             }
         }
@@ -288,8 +305,8 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
         pair = null; checked = null
         checking?.cancel()
         air?.release(); air = null
-        val old = voice; val ear = ears; voice = null; ears = null
-        kotlin.concurrent.thread(name = "radio off") { old?.close(); ear?.close() }
+        val ear = ears; ears = null
+        kotlin.concurrent.thread(name = "radio off") { ear?.close() }
     }
 
     fun close() { handler.removeCallbacks(tick); scope.cancel(); off(); RadioStation.stop() }
