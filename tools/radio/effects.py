@@ -125,20 +125,30 @@ def teach(out, target):
     X = np.array([[(r['bpm'] - 115) / 30, r['minor'], *r['mood'][:3], r['kind'] == 'CALL', r['kind'] == 'GREETING', r['seconds'] / 6] for r in rows], 'f4'); X = np.concatenate([X, S], 1).astype('f4')
     taste = np.array([np.array(r['CE']) + .5 * np.array(r['PQ']) for r in rows]); taste = (taste - taste.mean(1, keepdims=True)) / taste.std(1).mean(); words = np.array([r['words'] for r in rows]); words = (words - words.max(1, keepdims=True)) * 12
     wish = np.array([[-6 * (WET[e] - WANTS[r['kind']]) ** 2 for e in EFFECTS] for r in rows]); Y = (taste * .6 + np.minimum(0, words + .6) * np.array([{'CALL': .5, 'LINE': 1.5, 'GREETING': 1.}[r['kind']] for r in rows])[:, None] + wish).astype('f4'); Y -= Y.mean(1, keepdims=True)
-    n = len(rows) * 4 // 5; x, y = torch.tensor(X), torch.tensor(Y); best = None
-    for seed in range(3):
-        torch.manual_seed(seed); m = torch.nn.Sequential(torch.nn.Linear(X.shape[1], 32), torch.nn.ReLU(), torch.nn.Linear(32, 24), torch.nn.ReLU(), torch.nn.Linear(24, len(EFFECTS))); o = torch.optim.AdamW(m.parameters(), 2e-3, weight_decay=.05)
-        for step in range(1500):
-            i = torch.randint(0, n, (64,)); q = x[i] + torch.randn(64, X.shape[1]) * torch.tensor([.1, 0, .05, .05, .05, 0, 0, .05] + [.15] * STYLES); loss = ((m(q) - y[i]) ** 2).mean(); o.zero_grad(); loss.backward(); o.step()
-            if step % 100 == 99:
-                with torch.no_grad(): e = float(((m(x[n:]) - y[n:]) ** 2).mean())
-                if best is None or e < best[0]: best = (e, seed, step + 1, {k: v.clone() for k, v in m.state_dict().items()})
-    m.load_state_dict(best[3])
-    with torch.no_grad(): p = m(x[n:]).numpy()
-    t = Y[n:]; k = np.arange(len(t)); plain = np.stack([Y[:n][[r['kind'] == q['kind'] for r in rows[:n]]].mean(0) for q in rows[n:]])
-    print(len(rows), 'songs; kept aside', len(t), ': error %.3f, of always the usual one for such words %.3f, of knowing nothing %.3f' % (best[0], ((plain - t) ** 2).mean(), (t ** 2).mean()))
-    print('how much worse than the best effect: chosen %.2f, the usual one %.2f, any %.2f' % ((t.max(1) - t[k, p.argmax(1)]).mean(), (t.max(1) - t[k, plain.argmax(1)]).mean(), (t.max(1) - t.mean(1)).mean()))
-    for kind in KINDS: i = [a for a, r in enumerate(rows) if r['kind'] == kind]; print(kind, {e: round(float(v), 2) for e, v in zip(EFFECTS, Y[i].mean(0))})
-    layers = [[best[3][f'{i}.weight'].numpy(), best[3][f'{i}.bias'].numpy()] for i in (0, 2, 4)]; w, b = layers[0]; layers[0] = [np.concatenate([w[:, :8], w[:, 8:] @ D], 1), b - w[:, 8:] @ D @ middle]
-    json.dump({'styles': len(middle), 'layers': [{'w': [[round(float(v), 4) for v in r] for r in w], 'b': [round(float(v), 4) for v in b]} for w, b in layers]}, open(target, 'w'), separators=(',', ':'))
+    # What is usual for such words is a table; the network only learns how a song changes it. With so few songs it would learn the table badly.
+    K = np.array([KINDS.index(r['kind']) for r in rows]); parts = np.arange(len(rows)) % 5; every = 50; shares = np.array([0, .25, .5, .75, 1.])
+    def usual(on): return np.stack([Y[on & (K == k)].mean(0) for k in range(3)])
+    def lesson(on, seed, steps, after=None):
+        torch.manual_seed(seed); table = usual(on); x, y = torch.tensor(X[on]), torch.tensor(Y[on] - table[K[on]])
+        m = torch.nn.Sequential(torch.nn.Linear(X.shape[1], 24), torch.nn.ReLU(), torch.nn.Linear(24, 16), torch.nn.ReLU(), torch.nn.Linear(16, len(EFFECTS))); o = torch.optim.AdamW(m.parameters(), 1.5e-3, weight_decay=.3)
+        for step in range(steps):
+            i = torch.randint(0, len(x), (48,)); q = x[i] + torch.randn(48, X.shape[1]) * torch.tensor([.15, 0, .08, .08, .08, 0, 0, .08] + [.25] * STYLES); loss = ((m(q) - y[i]) ** 2).mean(); o.zero_grad(); loss.backward(); o.step()
+            if after and step % every == every - 1: after(m, table)
+        return m, table
+    said = np.zeros((16, len(rows), len(EFFECTS))); base = np.zeros_like(Y)
+    for part in range(5):
+        off = parts == part; k = [0]; base[off] = usual(~off)[K[off]]
+        def after(m, table):
+            with torch.no_grad(): said[k[0], off] = m(torch.tensor(X[off])).numpy()
+            k[0] += 1
+        lesson(~off, part, 16 * every, after)
+    wrong = np.array([[((base + a * p - Y) ** 2).mean() for a in shares] for p in said]); at, share = np.unravel_index(wrong.argmin(), wrong.shape); best = base + shares[share] * said[at]; k = np.arange(len(rows))
+    print(len(rows), 'songs, every fifth of them kept aside once: error %.3f with the network (%d steps, %.2f of it), %.3f with what is usual, %.3f of knowing nothing' % (wrong.min(), (at + 1) * every, shares[share], ((base - Y) ** 2).mean(), (Y ** 2).mean()))
+    print('how much worse than the best effect: chosen %.2f, the usual one %.2f, any %.2f' % tuple((Y.max(1) - q).mean() for q in (Y[k, best.argmax(1)], Y[k, base.argmax(1)], Y.mean(1))))
+    for q in range(3): print(KINDS[q], {e: round(float(v), 2) for e, v in zip(EFFECTS, Y[K == q].mean(0))})
+    m, table = lesson(np.ones(len(rows), bool), 9, (at + 1) * every); (w1, b1), (w2, b2), (w3, b3) = [(m[i].weight.detach().numpy().astype('f8'), m[i].bias.detach().numpy().astype('f8')) for i in (0, 2, 4)]
+    # The directions go into the first layer, and the table goes through both layers beside the network: which kind of words it is is never below nothing.
+    b1 = b1 - w1[:, 8:] @ D @ middle; w1 = np.concatenate([w1[:, :8], w1[:, 8:] @ D], 1); q = np.zeros((2, w1.shape[1])); q[0, 5] = q[1, 6] = 1; w1 = np.concatenate([w1, q]); b1 = np.append(b1, [0, 0])
+    w2 = np.block([[w2, np.zeros((len(w2), 2))], [np.zeros((2, w2.shape[1])), np.eye(2)]]); b2 = np.append(b2, [0, 0]); a = shares[share]; w3 = np.concatenate([w3 * a, (table[0] - table[1])[:, None], (table[2] - table[1])[:, None]], 1); b3 = b3 * a + table[1]
+    json.dump({'styles': len(middle), 'layers': [{'w': [[round(float(v), 4) for v in r] for r in w], 'b': [round(float(v), 4) for v in b]} for w, b in ((w1, b1), (w2, b2), (w3, b3))]}, open(target, 'w'), separators=(',', ':'))
 if __name__ == '__main__': {'hear': hear, 'teach': teach}[sys.argv[1]](*sys.argv[2:])

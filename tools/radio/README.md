@@ -50,7 +50,16 @@ Teasers and the desk are pieces of their own in the queue (`Breaks`), so the not
 
 ## Effects for the voices
 
-EFFECTS
+A dry voice over music sounds glued on. `RadioSound.kt` makes ten effects, all of them out of the voice and the tempo of the song: ROOM, HALL (reverb), SLAP (one quick repeat), ECHO (a repeat on every beat), DOTTED (on every
+third eighth), THROW (only the last word flies away), PHONE (the first half as on a telephone), DOUBLE (two more of the same beside it), STUTTER (the first sound three times), DEEP (an octave below).
+
+Which one is taken is said by a network of three layers. It gets the tempo, major or minor, mood and style of the song (the last two from the ears of AutoMix), what is said (a call, a sentence, a greeting) and how
+long that takes. `effects.py hear` laid all ten over songs of the Free Music Archive, and [Audiobox Aesthetics](https://github.com/facebookresearch/audiobox-aesthetics) of Meta judged them; `effects.py teach` learned from that,
+from how much of the words can still be understood, and from a rule chosen by hand: a call may ring, a sentence with the name of a song must not. The app draws one by chance, the better the likelier, and never the same twice in a row.
+
+On 91 songs, a fifth of them kept aside five times over, the error of the judgement is 0.373 with the network, 0.387 when a call, a sentence and a greeting always get what is usual for them, and 0.732 when nothing is known. So what is said
+decides most, and the song changes it a little: that is why the network learns only the difference from a table, and a quarter of it is used. Calls stutter, ring or come from a telephone; sentences stay in a room or throw their last word;
+greetings get a quick repeat.
 
 ## The jingles of before
 
