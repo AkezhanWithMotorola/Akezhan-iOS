@@ -1,0 +1,15 @@
+[
+  {"name": "sung-pop", "len": 9, "prompt": "radio jingle, station ID, catchy female vocal harmony, bright pop, punchy drums, synth brass, 120 bpm, russian", "lyrics": "[chorus]\nРадио Акежана!\nРадио Акежана!"},
+  {"name": "sung-choir", "len": 9, "prompt": "radio station jingle, male and female choir, a cappella intro, big impact, uplifting, 110 bpm, russian", "lyrics": "[chorus]\nРадио Акежана!\nРадио Акежана!"},
+  {"name": "sung-phonk", "len": 9, "prompt": "radio jingle, phonk, cowbell melody, deep male vocal, heavy 808 bass, 130 bpm, russian", "lyrics": "[chorus]\nРадио Акежана!\nРадио Акежана!"},
+  {"name": "sweep", "len": 6, "prompt": "radio sweeper, whoosh riser into impact, future bass chords, bright synth stab, short, 128 bpm, instrumental", "lyrics": "[instrumental]"},
+  {"name": "night", "len": 8, "prompt": "late night radio ident, warm rhodes, soft vinyl, lofi hip hop, mellow, short melody, 80 bpm, instrumental", "lyrics": "[instrumental]"},
+  {"name": "news", "len": 7, "prompt": "radio news ident, orchestral hits, pulsing synth bass, energetic, short, 125 bpm, instrumental", "lyrics": "[instrumental]"},
+  {"name": "open-house", "len": 11, "prompt": "radio station opener, powerful female vocal, uplifting house, piano chords, big impact ending, 124 bpm, russian", "lyrics": "[chorus]\nРадио Акежана!\nТвоя музыка!"},
+  {"name": "open-rock", "len": 11, "prompt": "radio station opener, energetic male vocal, electric guitar riff, live drums, big ending, 128 bpm, russian", "lyrics": "[chorus]\nРадио Акежана!\nВключай погромче!"},
+  {"name": "sung-rnb", "len": 9, "prompt": "radio jingle, smooth r&b, soft female vocal harmony, warm synth pads, 90 bpm, russian", "lyrics": "[chorus]\nРадио Акежана\nРадио Акежана"},
+  {"name": "sung-disco", "len": 9, "prompt": "radio jingle, nu disco, funky bass, group vocals, claps, 118 bpm, russian", "lyrics": "[chorus]\nРадио Акежана!\nРадио Акежана!"},
+  {"name": "sung-synthwave", "len": 9, "prompt": "radio jingle, synthwave, retro 80s, robotic vocoder male vocal, gated drums, 110 bpm, russian", "lyrics": "[chorus]\nРадио Акежана!\nРадио Акежана!"},
+  {"name": "sweep-riser", "len": 6, "prompt": "radio sweeper, white noise riser, reverse cymbal, deep impact boom, bright synth chord, short, instrumental", "lyrics": "[instrumental]"},
+  {"name": "sweep-gtr", "len": 6, "prompt": "short radio sweeper, clean electric guitar lick, tape stop, claps, upbeat, instrumental", "lyrics": "[instrumental]"}
+]

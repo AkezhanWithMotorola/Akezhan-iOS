@@ -204,7 +204,7 @@ internal fun org.json.JSONArray.floats() = FloatArray(length()) { getDouble(it).
 
 /**
  * Which of [songs] should follow [now]: one in the same key, as fast or faster. When there is none, one whose beats can be matched and whose key goes
- * well with this one, or is not known for certain. Null when there is none of these, either.
+ * well with this one, or is not known for certain; and when there is none of these, either, the one whose tempo is the nearest. Null when no tempo is known.
  * The nearest tempo wins, and among about equal ones the pair which the model likes, which sounds alike and is in the same mood.
  */
 internal fun pickNext(now: TrackTone, songs: List<TrackTone?>, model: MixModel?): Int? {
@@ -223,15 +223,26 @@ internal fun pickNext(now: TrackTone, songs: List<TrackTone?>, model: MixModel?)
     val others = songs.withIndex().filter { it.value?.bpm != null }
     // Better beat to beat in a neighbouring key than the same key at another tempo: that would be no mix.
     if (now.known) best(others.filter { it.value!!.known && it.value!!.key!!.near(now.key!!) })?.let { return it }
-    fits.filter { it.value!!.bpm!! >= bpm }.minByOrNull { it.value!!.bpm!! }?.let { return it.index }
-    return best(others.filter { !now.known || !it.value!!.known })
+    best(others.filter { !now.known || !it.value!!.known })?.let { return it }
+    // Nothing goes with it beat to beat: then at least the song whose tempo is the nearest, and among about equal ones that in the same key.
+    return others.minByOrNull { (_, song) -> apart(now, song!!)!! + (if (MixModel.log2(song.bpm!! / bpm).let { it - round(it) } < 0) .02 else 0.0) - (if (now.known && song.known && song.key!!.near(now.key!!)) .03 else 0.0) }?.index
 }
 
-/** [songs] in the order of [ids], or as they were when those are not the same songs. */
-internal fun <T> inOrder(songs: List<T>, ids: List<String>, id: (T) -> String): List<T> {
-    if (songs.size != ids.size || songs.indices.all { id(songs[it]) == ids[it] }) return songs
+/** How far apart the tempos of both are, in octaves: a song at 70 goes with one at 140. Null when one is not known. */
+internal fun apart(a: TrackTone, b: TrackTone): Double? {
+    val ratio = MixModel.log2((b.bpm ?: return null) / (a.bpm ?: return null))
+    return abs(ratio - round(ratio))
+}
+
+/** Whether both can be mixed beat to beat without spoiling the sound: up to eight percent. */
+internal fun together(a: TrackTone, b: TrackTone) = (apart(a, b) ?: 1.0) <= .11 && !(a.known && b.known && !a.key!!.near(b.key!!))
+
+/** [songs] in the order of [ids], with those of [more] which came in; or as they were when some are missing or not known: then the player is still being told. */
+internal fun <T> inOrder(songs: List<T>, ids: List<String>, more: (String) -> T? = { null }, id: (T) -> String): List<T> {
+    if (songs.size > ids.size || songs.size == ids.size && songs.indices.all { id(songs[it]) == ids[it] }) return songs
     val waiting = songs.groupByTo(HashMap(), id)
-    return ids.map { waiting[it]?.removeFirstOrNull() ?: return songs }
+    val all = ids.map { waiting[it]?.removeFirstOrNull() ?: more(it) ?: return songs }
+    return if (waiting.values.all { it.isEmpty() }) all else songs
 }
 
 internal fun transform(re: DoubleArray, im: DoubleArray) {

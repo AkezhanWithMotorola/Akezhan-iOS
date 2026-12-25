@@ -26,8 +26,8 @@ private const val LOUDER = 1.045f
 private const val LETTER_MS = 20.0
 
 /** Keeps a whole song for [LyricTimer]. */
-internal class Tape(rate: Int, seconds: Int) : Listener {
-    private val narrow = Narrow(rate, seconds * VOICE_RATE, VOICE_RATE)
+internal class Tape(rate: Int, seconds: Int, target: Int = VOICE_RATE) : Listener {
+    private val narrow = Narrow(rate, seconds * target, target)
     override val full get() = narrow.size >= narrow.sound.size
     override fun hear(value: Double) = narrow.hear(value.toFloat())
     val sound get() = narrow.sound.copyOf(narrow.size)

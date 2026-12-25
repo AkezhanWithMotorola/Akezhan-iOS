@@ -75,6 +75,18 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
     private var nudgeUntil = 0L
     private var wait = 180L
     private var baseVolume = 1f
+    /** How loud the music is while a host of the radio speaks, more than 0 up to 1. Both players follow. */
+    var duck = 1f
+        set(value) {
+            if (value == field) return
+            val change = value / field
+            field = value
+            primary.volume = (primary.volume * change).coerceAtMost(1f)
+            incoming?.let { it.volume = (it.volume * change).coerceAtMost(1f) }
+        }
+    private val enabled get() = RadioStation.on || prefs.getBoolean("enabled", false)
+    /** Songs which came from the recommendations one after the other. */
+    private var foreign = 0
     private var handoff = false
     /** The main player takes the next track over: where it was sent, when, how long it usually takes to begin, and when to look how far apart they are. */
     private var sentTo = 0L
@@ -129,12 +141,12 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
 
     private fun update() {
         if (handoff) {
-            if (!prefs.getBoolean("enabled", false) || !primary.playWhenReady || ExternalPlaybackSession.active) reset()
+            if (!enabled || !primary.playWhenReady || ExternalPlaybackSession.active) reset()
             return
         }
         val duration = primary.duration
         val next = primary.nextMediaItemIndex
-        if (!prefs.getBoolean("enabled", false) || ExternalPlaybackSession.active ||
+        if (!enabled || ExternalPlaybackSession.active ||
             primary.repeatMode == Player.REPEAT_MODE_ONE || primary.playbackParameters.speed != 1f ||
             duration < 8000 || next == C.INDEX_UNSET || next == primary.currentMediaItemIndex ||
             primary.volume == 0f && !autoMixActive) {
@@ -256,7 +268,7 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
         stalledAt = 0
         if (!autoMixActive) {
             if (position < mix.start) { if (mix.style != null) keepTogether(secondary, mix, position); return }
-            baseVolume = primary.volume
+            baseVolume = primary.volume / duck
             autoMixActive = true
         }
         if (mix.style != null) keepTogether(secondary, mix, position)
@@ -319,14 +331,15 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
         val network = model ?: return
         val current = primary.currentMediaItem ?: return
         val remote = analyzer.remote(current)
-        if (pickedFor == current.mediaId || autoMixActive || !prefs.getBoolean("pick", true)) return
+        if (pickedFor == current.mediaId || autoMixActive || !RadioStation.on && !prefs.getBoolean("pick", true)) return
         pickedFor = current.mediaId
         picking?.cancel()
         // Too late to change anything calmly, or the listener has chosen the next song.
         if (remaining < LISTEN || primary.getMediaItemAt(primary.nextMediaItemIndex).mediaId in SharedPlayerHolder.chosen) return
         val first = primary.currentMediaItemIndex + 1
         val songs = (first until minOf(primary.mediaItemCount, first + 60)).map { primary.getMediaItemAt(it) }.filter { it.mediaId != current.mediaId }
-        if (songs.size < 2) return
+        val more = prefs.getBoolean("recommend", true) && foreign < 2
+        if (songs.size < 2 && !more) return
         // Only while there is time: the edges of the pair are to be measured after that.
         val until = android.os.SystemClock.elapsedRealtime() + remaining - LISTEN - 5000
         val tones = arrayOfNulls<TrackTone>(songs.size)
@@ -344,15 +357,53 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
                 if (i > 1 && android.os.SystemClock.elapsedRealtime() > until) break
                 if (allowed(song)) tones[i] = analyzer.tone(song, network)
             }
-            val best = songs[pickNext(now, tones.toList(), network) ?: return@launch].mediaId
+            val own = pickNext(now, tones.toList(), network)
+            // Nothing in the queue goes with it beat to beat: something from outside may.
+            val guest = if (more && (own == null || !together(now, tones[own]!!))) recommended(current, now, network, free, until) else null
+            val best = guest?.id ?: songs.getOrNull(own ?: return@launch)?.mediaId ?: return@launch
             // The queue could have changed meanwhile.
             val place = primary.currentMediaItemIndex + 1
-            if (primary.currentMediaItem?.mediaId != current.mediaId || primary.shuffleModeEnabled || autoMixActive || ExternalPlaybackSession.active || !prefs.getBoolean("enabled", false) ||
+            if (primary.currentMediaItem?.mediaId != current.mediaId || primary.shuffleModeEnabled || autoMixActive || ExternalPlaybackSession.active || !enabled ||
                 place >= primary.mediaItemCount || primary.getMediaItemAt(place).mediaId in SharedPlayerHolder.chosen) return@launch
+            if (guest != null) {
+                foreign++
+                Recommended.taken[guest.id] = guest
+                primary.addMediaItem(place, guest.toMediaItem())
+                return@launch
+            }
+            foreign = 0
             val from = (place until primary.mediaItemCount).firstOrNull { primary.getMediaItemAt(it).mediaId == best } ?: return@launch
             if (from != place) primary.moveMediaItem(from, place)
         }
     }
+
+    /**
+     * A song which is not in the queue and goes with [now] beat to beat: from the phone, and where the network costs nothing from what YouTube Music and
+     * SoundCloud recommend after this one. The first good one is taken, so that no more is loaded than needed.
+     */
+    private suspend fun recommended(current: androidx.media3.common.MediaItem, now: TrackTone, network: MixModel, free: Boolean, until: Long): com.lormusic.app.model.Song? {
+        val here = (0 until primary.mediaItemCount).map { primary.getMediaItemAt(it).mediaId }.toSet()
+        val own = Recommended.library.filter { it.id !in here && it.isLocal && it.durationMs in 75_000..600_000 }.shuffled().map { it to it.toMediaItem() }.sortedByDescending { analyzer.knows(it.second) }
+        // What was heard before is known at once, however many they are; of the others only some are listened to.
+        val known = own.filter { analyzer.knows(it.second) }
+        val tones = known.map { analyzer.tone(it.second, network) }
+        pickNext(now, tones, network)?.takeIf { together(now, tones[it]!!) }?.let { return known[it].first }
+        val strangers = own.drop(known.size).take(STREAMS) + (if (free) Recommended.after(current).filter { it.id !in here }.take(STREAMS).map { it to it.toMediaItem() } else emptyList())
+        for ((song, item) in strangers) {
+            if (android.os.SystemClock.elapsedRealtime() > until) return null
+            if (analyzer.tone(item, network)?.let { together(now, it) } == true) return song
+        }
+        return null
+    }
+
+    /** Whether the next song is still being chosen. */
+    val choosing get() = picking?.isActive == true
+
+    /** Tempo and key of a song which was listened to before. */
+    suspend fun tone(item: androidx.media3.common.MediaItem): TrackTone? = model?.let { if (analyzer.knows(item)) analyzer.tone(item, it) else null }
+
+    /** Where a host may speak for [length] ms around the next mix, not before [after]. Null as long as there is no plan for it. */
+    fun talkAt(length: Long, after: Long): Moment? = plan?.let { talkMoment(length, it, edges?.first?.sound, edges?.second?.sound, after) }
 
     /** Hurries the next track or holds it back until its beats fall on those of the ending one. */
     private fun keepTogether(secondary: ExoPlayer, mix: MixPlan, position: Long) {
@@ -386,8 +437,8 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
             if (secondary == null || !primary.playWhenReady || primary.currentMediaItemIndex != index || primary.playerError != null || secondary.playerError != null || now - sentAt > 12_000) return finish()
             if (swapAt > 0) {
                 val share = ((now - swapAt) / 60f).coerceIn(0f, 1f)
-                primary.volume = baseVolume * share
-                secondary.volume = baseVolume * (1 - share)
+                primary.volume = baseVolume * share * duck
+                secondary.volume = baseVolume * (1 - share) * duck
                 if (share >= 1f) finish() else handler.postDelayed(this, 12)
                 return
             }
@@ -427,7 +478,7 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
         incoming?.release()
         incoming = null
         index = C.INDEX_UNSET
-        if (autoMixActive) primary.volume = baseVolume
+        if (autoMixActive) primary.volume = baseVolume * duck
         if (changing && primary.playbackParameters.speed != 1f) primary.setPlaybackSpeed(1f)
         outgoing.script = null
         running = false

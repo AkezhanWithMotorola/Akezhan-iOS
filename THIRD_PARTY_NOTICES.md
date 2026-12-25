@@ -66,3 +66,9 @@ SOFTWARE.
 ## Better sound (app/src/main/assets/sound/highs.json)
 - Trained from scratch by tools/sound/highs.py; the music it learned from (Free Music Archive) is not a part of this repository
 - The idea is that of FlashSR by jakeoneijk, https://github.com/jakeoneijk/FlashSR_Inference; neither its code nor its weights are used
+
+## Радио Акежана (app/src/main/assets/radio)
+- voice.onnx: utrobinmv/tts_ru_free_hf_vits_low_multispeaker (Apache License 2.0), https://huggingface.co/utrobinmv/tts_ru_free_hf_vits_low_multispeaker. Changed: the weights are 8-bit whole numbers (tools/radio/small.py)
+- yamnet.onnx: YAMNet by Google (Apache License 2.0, Copyright The TensorFlow Authors), https://github.com/tensorflow/models/tree/master/research/audioset/yamnet, as ONNX by jafet21, https://huggingface.co/jafet21/yamnetonnx. Changed: the weights are 8-bit whole numbers
+- The jingles were made with ACE-Step v1 3.5B (Apache License 2.0), https://github.com/ace-step/ACE-Step; neither its code nor its weights are in the app
+- The licence: app/src/main/assets/licenses/radio-APACHE-2.0.txt

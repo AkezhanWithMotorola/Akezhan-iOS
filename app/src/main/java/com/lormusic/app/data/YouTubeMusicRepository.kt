@@ -53,6 +53,7 @@ object YouTubeMusicRepository {
     private const val YT_ORIGIN = "https://www.youtube.com"
     private const val YTM_BROWSE_URL = "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"
     private const val YTM_SEARCH_URL = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false"
+    private const val YTM_NEXT_URL = "https://music.youtube.com/youtubei/v1/next?prettyPrint=false"
     private const val YTM_ACCOUNT_URL = "https://music.youtube.com/youtubei/v1/account/account_menu?prettyPrint=false"
     private const val YT_VISITOR_URL = "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false"
     private const val YT_PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
@@ -1024,6 +1025,38 @@ object YouTubeMusicRepository {
             }
             list.distinctBy { "${it.title.lowercase()}_${it.artist.lowercase()}" }.take(limit)
         }.getOrDefault(emptyList())
+    }
+
+    /** What YouTube Music plays after the song [videoId] by itself: up to fifty songs which are like it, without the song. */
+    suspend fun songsLike(videoId: String): List<Song> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = buildWebRemixContextJson().put("videoId", videoId).put("playlistId", "RDAMVM$videoId").put("isAudioOnly", true)
+            radioSongs(postInnertubeJson(YTM_NEXT_URL, body, null)).filter { it.id != "yt_v_$videoId" }
+        }.getOrDefault(emptyList())
+    }
+
+    internal fun radioSongs(json: JSONObject?): List<Song> {
+        val found = mutableListOf<Song>()
+        fun walk(node: Any?) {
+            when (node) {
+                is JSONObject -> node.optJSONObject("playlistPanelVideoRenderer")?.let { radioSong(it)?.let(found::add) } ?: node.keys().forEach { walk(node.opt(it)) }
+                is JSONArray -> for (i in 0 until node.length()) walk(node.opt(i))
+            }
+        }
+        walk(json)
+        return found.distinctBy { it.id }
+    }
+
+    private fun radioSong(item: JSONObject): Song? {
+        val videoId = item.optString("videoId").ifBlank { return null }
+        val title = extractRunsText(item.optJSONObject("title")).ifBlank { return null }
+        val about = extractRunsText(item.optJSONObject("longBylineText")).split("•").map { it.trim() }
+        val covers = item.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+        return Song(
+            id = "yt_v_$videoId", title = title, artist = about.firstOrNull().orEmpty().ifBlank { "YouTube Music" }, album = about.getOrNull(1) ?: "YouTube Music",
+            durationMs = parseDurationTextMs(extractRunsText(item.optJSONObject("lengthText"))) ?: 195_000L, uri = "yt://$videoId", coverColorSeed = videoId.hashCode(),
+            albumArtUri = covers?.optJSONObject(covers.length() - 1)?.optString("url")?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
+            folderName = "YouTube Music", dateAddedSec = System.currentTimeMillis() / 1000L, genre = "YouTube Music", year = about.getOrNull(2)?.takeIf { y -> y.length == 4 && y.all(Char::isDigit) }.orEmpty(), isRemoteYt = true)
     }
 
     suspend fun loadPersonalizedHomeFeed(

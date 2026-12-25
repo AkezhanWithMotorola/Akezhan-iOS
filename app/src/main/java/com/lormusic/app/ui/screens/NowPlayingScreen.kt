@@ -433,7 +433,7 @@ fun NowPlayingScreen(
                     }
 
                     // Room for the name over the mark, always, so that nothing jumps when it comes.
-                    val mixes = remember { com.lormusic.app.service.autoMixPreferences(context).getBoolean("enabled", false) }
+                    val mixes = remember { com.lormusic.app.service.autoMixPreferences(context).getBoolean("enabled", false) } || com.lormusic.app.service.RadioStation.on
                     Spacer(Modifier.height(if (mixes) 12.dp else 4.dp))
 
                     Box(contentAlignment = Alignment.Center) {

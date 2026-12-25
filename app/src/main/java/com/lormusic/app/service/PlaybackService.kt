@@ -32,12 +32,13 @@ class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private var autoMix: AutoMixEngine? = null
+    private var radio: RadioHost? = null
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
         val player = SharedPlayerHolder.getOrCreate(this)
-        autoMix = AutoMixEngine(this, player)
+        autoMix = AutoMixEngine(this, player).also { radio = RadioHost(this, player, it) }
         val activityIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -78,6 +79,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         started = false
+        radio?.close()
+        radio = null
         autoMix?.close()
         autoMix = null
         mediaSession?.let {

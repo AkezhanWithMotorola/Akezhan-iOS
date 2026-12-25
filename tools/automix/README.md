@@ -23,7 +23,9 @@ for a network which began with nothing went worse (voice 0.78, a song of the sam
 * **styles** - how the volume and the bass of both tracks move during the transition.
 
 With AutoMix on, the app looks through the queue and puts a song of the same key and the same or a higher tempo next; of several such songs the one
-which is most alike in style and mood.
+which is most alike in style and mood. When nothing in the queue goes with the song beat to beat (tempos within 8 %, twice as fast counts as the same), a
+recommended one is put in: from the phone first, and on Wi-Fi one which YouTube Music or SoundCloud play after this song. No more than two of them come one
+after the other. Without the network and with nothing on the phone the nearest tempo of the queue follows.
 
 ## Results
 

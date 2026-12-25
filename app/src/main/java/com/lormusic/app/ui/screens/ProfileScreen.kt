@@ -823,10 +823,21 @@ internal fun ProfileScreen(
                                 ListItem(
                                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                     headlineContent = { Text(beta190Text("Подбирать следующий трек", "Choose the next track", "Підбирати наступний трек", "Nächsten Titel aussuchen", "Dobieraj następny utwór")) },
-                                    supportingContent = { Text(beta190Text("Из очереди: та же или близкая тональность, такой же BPM или выше. Треки из сети — только по Wi-Fi", "From the queue: the same key or a close one, the same BPM or higher. Tracks from the network only on Wi-Fi", "Із черги: та сама або близька тональність, такий самий BPM або вищий. Треки з мережі — лише через Wi-Fi", "Aus der Warteschlange: gleiche oder nahe Tonart, gleiche BPM oder mehr. Titel aus dem Netz nur über WLAN", "Z kolejki: ta sama lub bliska tonacja, takie samo BPM lub wyższe. Utwory z sieci tylko przez Wi-Fi")) },
+                                    supportingContent = { Text(beta190Text("Из очереди: та же или близкая тональность и самый близкий BPM. Треки из сети — только по Wi-Fi", "From the queue: the same key or a close one and the nearest BPM. Tracks from the network only on Wi-Fi", "Із черги: та сама або близька тональність і найближчий BPM. Треки з мережі — лише через Wi-Fi", "Aus der Warteschlange: gleiche oder nahe Tonart und die nächsten BPM. Titel aus dem Netz nur über WLAN", "Z kolejki: ta sama lub bliska tonacja i najbliższe BPM. Utwory z sieci tylko przez Wi-Fi")) },
                                     leadingContent = { Icon(Icons.Filled.AutoAwesome, null) },
                                     trailingContent = { Switch(pick, { pick = it; mixPrefs.edit().putBoolean("pick", it).apply() }) }
                                 )
+                                if (pick) {
+                                    var recommend by remember { mutableStateOf(mixPrefs.getBoolean("recommend", true)) }
+                                    SettingsDivider()
+                                    ListItem(
+                                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                        headlineContent = { Text(beta190Text("Рекомендованные треки", "Recommended songs", "Рекомендовані треки", "Empfohlene Titel", "Polecane utwory")) },
+                                        supportingContent = { Text(beta190Text("Если в очереди ничего не подходит по BPM, AutoMix возьмёт похожий трек с телефона, а по Wi-Fi — из YouTube Music или SoundCloud", "When nothing in the queue fits by BPM, AutoMix takes a similar song from the phone, and on Wi-Fi from YouTube Music or SoundCloud", "Якщо в черзі нічого не підходить за BPM, AutoMix візьме схожий трек із телефона, а через Wi-Fi — з YouTube Music або SoundCloud", "Wenn nichts in der Warteschlange zu den BPM passt, nimmt AutoMix einen ähnlichen Titel vom Handy, im WLAN auch von YouTube Music oder SoundCloud", "Gdy nic w kolejce nie pasuje do BPM, AutoMix weźmie podobny utwór z telefonu, a przez Wi-Fi z YouTube Music lub SoundCloud")) },
+                                        leadingContent = { Icon(Icons.Filled.QueueMusic, null) },
+                                        trailingContent = { Switch(recommend, { recommend = it; mixPrefs.edit().putBoolean("recommend", it).apply() }) }
+                                    )
+                                }
                             }
                             if (com.lormusic.app.data.LyricWords.possible(context)) {
                                 val words = com.lormusic.app.data.LyricWords

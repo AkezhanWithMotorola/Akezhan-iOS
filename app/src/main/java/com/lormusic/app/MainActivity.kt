@@ -639,6 +639,24 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                             onBackToLibrary = { selectedTab = LorTab.LIBRARY }
                                         )
 
+                                        LorTab.RADIO -> {
+                                            val queue = playerViewModel.queue.value
+                                            com.lormusic.app.ui.screens.RadioScreen(
+                                                currentSong = currentSong,
+                                                nextSong = queue.getOrNull(queue.indexOfFirst { it.id == currentSong?.id } + 1).takeIf { it?.id != currentSong?.id },
+                                                isPlaying = isPlaying,
+                                                isStarting = playerViewModel.isRadioStarting.value,
+                                                onStart = playerViewModel::startRadio,
+                                                onStop = playerViewModel::stopRadio,
+                                                onTogglePlay = playerViewModel::togglePlayPause,
+                                                onBack = { selectedTab = LorTab.LIBRARY },
+                                                expressiveHeader = playerViewModel.expressiveHeader.value,
+                                                hazeState = hazeState,
+                                                enableBlur = effectiveEnableBlur,
+                                                useLiquidGlass = effectiveUseLiquidGlass,
+                                            )
+                                        }
+
                                         LorTab.SETTINGS -> {
                                             val visibleTotalSongs = remember(allSongs, hideDemoTracks, hiddenSongIds) {
                                                 allSongs.count {
