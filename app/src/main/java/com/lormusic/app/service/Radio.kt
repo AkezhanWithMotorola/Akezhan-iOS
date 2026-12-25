@@ -236,10 +236,10 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
         }
     }
 
-    /** Down quickly, up slowly, as a hand at the desk would do it. The name of the station is sung with the music, not over it. */
+    /** Down quickly, up slowly, as a hand at the desk would do it. While the name of the station is sung, a little more of the music stays. */
     private fun duck() {
         val ready = loaded; val at = air?.currentPosition ?: 0
-        val low = if (ready == null) 1f else if (ready.thin) .16f else if (at < (ready.lines.firstOrNull()?.first ?: 1e9) - 500) .5f else .3f
+        val low = if (ready == null) 1f else if (ready.thin) .16f else if (at < (ready.lines.firstOrNull()?.first ?: 1e9) - 500) .38f else .3f
         val to = if (begun && RadioStation.speaking && primary.isPlaying && at < (ready?.until ?: 0.0)) low else 1f
         val now = mixer.duck
         mixer.duck = if (to < now) maxOf(to, now * .84f) else minOf(to, now * 1.045f + .002f)

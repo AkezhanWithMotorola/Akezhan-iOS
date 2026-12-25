@@ -98,7 +98,7 @@ internal class RadioMaker(private val context: Context, private val random: Rand
         val piece = near.minByOrNull(far) ?: return null
         val turn = if (root == null) 0 else ((root - piece.key!!.tonic + 18) % 12) - 6
         val speed = 60_000 / piece.bpm!! / beat
-        val sound = open(piece) ?: return null
+        val sound = even(open(piece) ?: return null)
         return withContext(Dispatchers.Default) { Triple(sound.stretched(speed, Math.pow(2.0, turn / 12.0)), piece.first / speed, piece.first / speed + 4 * beat) }
     }
 
@@ -253,12 +253,15 @@ internal class RadioMaker(private val context: Context, private val random: Rand
         val beat = VoiceEffects.within(tune.beat ?: 500.0); val bar = beat * 4; val back = at
         effect("hit", reel, back, .75, 300.0); effect("reverse", reel, back + bar - 30, .6, 900.0)
         var end = back + bar
-        name(Tune(beat, tune.key, tune.tone))?.let { (sound, first, last) ->
+        val sung = name(Tune(beat, tune.key, tune.tone)); if (sung != null) end = back + bar + bar * 2
+        // The music lies there first and makes room for her.
+        bed(tune, end - back, own)?.let { reel.put(it.faded(30.0, 60.0), back, if (own == null) .6 else .75) }
+        sung?.let { (sound, first, last) ->
+            reel.duck(sound, back + bar - first, .45)
             val (wet, late) = withContext(Dispatchers.Default) { VoiceEffects.on(sound, VoiceEffect.HALL, beat) }
-            reel.put(wet, back + bar - first - late); effect("hit", reel, back + bar - first + last, .6, 300.0); end = back + bar + bar * 2
+            reel.put(wet, back + bar - first - late); effect("hit", reel, back + bar - first + last, .6, 300.0)
             lines += back + bar to Line(line?.host ?: Host.ALIYA, "Р+адио Акеж+ана".replace("+", ""), "")
         }
-        bed(tune, end - back, own)?.let { reel.put(it.faded(30.0, 60.0), back, if (own == null) .6 else .75) }
         effect("riser", reel, end, .5, end - back); effect("hit", reel, end, .5, 300.0)
         if (said != null && line != null) {
             // Over the first two of them it is told what is to come.
