@@ -120,8 +120,11 @@ object LyricWords {
     fun wants(lines: List<LyricLine>) = lines.isNotEmpty() && lines.none { it.timedSpans.isNotEmpty() }
 
     /** Whether the small network can help with [lines] of [item], without costing anybody anything. */
-    private fun quick(context: Context, item: MediaItem, lines: List<LyricLine>) = lines.any { it.timeStampMs > 0 } &&
+    private fun quick(context: Context, item: MediaItem, lines: List<LyricLine>) = lines.any { it.timeStampMs > 0 } && small(context) &&
         (item.localConfiguration?.uri?.scheme in listOf("file", "content") || context.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered == false)
+
+    /** Whether this build has the small network at all; without it no song is listened to in vain. */
+    private fun small(context: Context) = runCatching { context.assets.open(LyricEars.FILE).close() }.isSuccess
 
     /** Listens to the whole song without playing it. @return null when it did not work or the text is of another song. */
     @OptIn(UnstableApi::class)
