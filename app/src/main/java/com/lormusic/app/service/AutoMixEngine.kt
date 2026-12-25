@@ -46,8 +46,7 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
     private var transitionAttempted = false
     private var incoming: ExoPlayer? = null
     private var index = C.INDEX_UNSET
-    private val model = runCatching { MixModel(org.json.JSONObject(context.assets.open(MixModel.FILE).bufferedReader().use { it.readText() })) }
-        .onFailure { android.util.Log.w("AutoMix", "No model, tracks only fade", it) }.getOrNull()
+    private val model = MixModel.of(context)
     private val outgoing = SharedPlayerHolder.sound
     private var coming = MixSound()
     private var plan: MixPlan? = null
@@ -65,6 +64,9 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
     private var hurried = false
     /** How long before it is heard the next track starts. */
     private var lead = LEAD
+    /** How long a player takes from being told to play until it is heard, measured whenever it matters. */
+    private var slow = 60f
+    private var slowKnown = false
     /** How often it was not ready in time. */
     private var failed = 0
     /** When to listen to the pair of tracks, and how often that was tried. */
@@ -148,7 +150,7 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
         val next = primary.nextMediaItemIndex
         if (!enabled || ExternalPlaybackSession.active ||
             primary.repeatMode == Player.REPEAT_MODE_ONE || primary.playbackParameters.speed != 1f ||
-            duration < 8000 || next == C.INDEX_UNSET || next == primary.currentMediaItemIndex ||
+            duration < (if (Breaks.isOne(primary.currentMediaItem?.mediaId)) 3000 else 8000) || next == C.INDEX_UNSET || next == primary.currentMediaItemIndex ||
             primary.volume == 0f && !autoMixActive) {
             cancelAnalysis()
             reset()
@@ -166,11 +168,13 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
         val currentUri = primary.currentMediaItem?.localConfiguration?.uri
         val nextUri = primary.getMediaItemAt(next).localConfiguration?.uri
         val now = android.os.SystemClock.elapsedRealtime()
+        // A piece of radio knows itself how it begins and ends; only the song beside it is listened to.
+        val ended = Breaks[primary.currentMediaItem?.mediaId]; val begun = Breaks[primary.getMediaItemAt(next).mediaId]
         if (currentUri != null && nextUri != null && analyzedPair != (currentUri to nextUri)) {
             cancelAnalysis()
             analyzedPair = currentUri to nextUri
             // Whoever only leafs through the queue does not load every track for nothing.
-            listenAt = now + 2500
+            listenAt = now + (if (ended != null || begun != null) 300 else 2500)
             listened = 0
         }
         if (remaining < HURRY && !hurried && edges == null && listened > 0 && analysis?.isActive == true) {
@@ -178,7 +182,7 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
             analysis?.cancel()
             listened = 0
         }
-        if (analysis?.isActive != true && currentUri != null && nextUri != null && listened < 3 && edges?.let { it.first != null && it.second != null } != true &&
+        if (analysis?.isActive != true && currentUri != null && nextUri != null && listened < 3 && edges?.let { (it.first != null || ended != null) && (it.second != null || begun != null) } != true &&
             (now >= listenAt || remaining < LISTEN && listened == 0)) {
             // Early, so that a mix is ready wherever the slider is moved.
             listened++
@@ -190,26 +194,27 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
             analysis = analysisScope.launch {
                 // What can be told at once is enough for a mix; the network then finds the beats for certain, if there is time for it.
                 var quickEnd: TrackEdge? = null; var quickBegin: TrackEdge? = null
-                fun quick() { if (edges == null && quickEnd != null && quickBegin != null) take(quickEnd to quickBegin) }
-                val ending = async { analyzer.measure(current, duration, true, model, endOf) { quickEnd = it; quick() } }
+                fun quick() { if (edges == null && (quickEnd != null || ended != null) && (quickBegin != null || begun != null)) take(quickEnd to quickBegin) }
+                val ending = async { if (ended != null) null else analyzer.measure(current, duration, true, model, endOf) { quickEnd = it; quick() } }
                 // One after the other while there is time, so that the phone has less to do at once
                 while (ending.isActive && quickEnd == null && primary.duration - primary.currentPosition > LISTEN) delay(200)
-                val both = coroutineScope { val beginning = async { analyzer.measure(then, 0, false, model, beginOf) { quickBegin = it; quick() } }; ending.await() to beginning.await() }
+                val both = coroutineScope { val beginning = async { if (begun != null) null else analyzer.measure(then, 0, false, model, beginOf) { quickBegin = it; quick() } }; ending.await() to beginning.await() }
                 take(both)
             }
         }
         // While the tracks are still being listened to there is nothing to go by, or only a guess, unless the end is near.
-        if (analysis?.isActive == true && remaining > if (edges == null) 9_000 else 30_000) return
+        if (analysis?.isActive == true && remaining > if (ended != null) ended.tail + 4000 else if (edges == null) 9_000 else 30_000) return
         val position = primary.currentPosition + outgoing.shift
         if (!autoMixActive) {
             val nextDuration = primary.currentTimeline.getWindow(next, androidx.media3.common.Timeline.Window()).durationMs
             // A track which is loaded already needs less; one which was not ready in time gets more.
             val after = position + (if (incoming?.playbackState == Player.STATE_READY) 2500 else READY) + failed * 2500
-            var wanted = plan ?: planMix(duration, nextDuration, edges, model, clash, after)
+            fun make(after: Long) = if (ended != null || begun != null) planBreak(duration, ended, begun, edges, after) else planMix(duration, nextDuration, edges, model, clash, after)
+            var wanted = plan ?: make(after)
             // Someone moved the slider past the beginning, or the next track was not ready in time.
-            if (!running && position > wanted.start - (if (wanted.style != null) (LEAST - wanted.enter).coerceAtLeast(0) else 0) + 100 && (wanted.style != null || incoming == null)) {
+            if (!running && position > wanted.start - (if (wanted.style != null) ((if (incoming == null) LEAST else minOf(LEAST, lead)) - wanted.enter).coerceAtLeast(0) else 0) + 100 && (wanted.style != null || incoming == null)) {
                 failed++
-                wanted = planMix(duration, nextDuration, edges, model, clash, after + 1000)
+                wanted = make(after + 1000)
             }
             if (incoming != null && wanted != plan) {
                 // The next track was made ready for another beginning.
@@ -244,11 +249,13 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
         }
         if (!running) {
             if (remaining < 550 || secondary.playbackState != Player.STATE_READY) return
-            val early = mix.start + mix.enter - lead - position
+            // Without a run-up it is told to begin as much earlier as it usually needs.
+            val early = mix.start + mix.enter - lead - position - (if (lead < 300) slow.toLong() else 0)
             if (early > 5) { wait = early.coerceAtMost(35); return }
             // It took longer to load: what it has missed is left out.
             if (early < -200 && mix.style != null && mix.start + mix.enter - position > LEAST + 100 && lead > maxOf(LEAST, mix.enter)) { aim(secondary, mix, position); return }
             running = true
+            slowKnown = false
             // The sound of the next second is made now, so its knobs have to be known before it is heard.
             outgoing.script = mix.ending(match())
             checkAt = position + 450
@@ -272,6 +279,7 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
             autoMixActive = true
         }
         if (mix.style != null) keepTogether(secondary, mix, position)
+        if (lead < 300 && !slowKnown && there > mix.cue + 250) { slowKnown = true; slow = (slow + ((position - mix.start - mix.enter) - (there - mix.cue) / mix.speed) * .5f).coerceIn(0f, 400f) }
         if (position >= mix.start + mix.overlap || remaining < 120) {
             handoff = true
             tries = 0
@@ -335,9 +343,9 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
         pickedFor = current.mediaId
         picking?.cancel()
         // Too late to change anything calmly, or the listener has chosen the next song.
-        if (remaining < LISTEN || primary.getMediaItemAt(primary.nextMediaItemIndex).mediaId in SharedPlayerHolder.chosen) return
+        if (remaining < LISTEN || Breaks.isOne(current.mediaId) || primary.getMediaItemAt(primary.nextMediaItemIndex).mediaId.let { it in SharedPlayerHolder.chosen || Breaks.isOne(it) }) return
         val first = primary.currentMediaItemIndex + 1
-        val songs = (first until minOf(primary.mediaItemCount, first + 60)).map { primary.getMediaItemAt(it) }.filter { it.mediaId != current.mediaId }
+        val songs = (first until minOf(primary.mediaItemCount, first + 60)).map { primary.getMediaItemAt(it) }.filter { it.mediaId != current.mediaId && !Breaks.isOne(it.mediaId) }
         val more = prefs.getBoolean("recommend", true) && foreign < 2
         if (songs.size < 2 && !more) return
         // Only while there is time: the edges of the pair are to be measured after that.
@@ -364,7 +372,7 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
             // The queue could have changed meanwhile.
             val place = primary.currentMediaItemIndex + 1
             if (primary.currentMediaItem?.mediaId != current.mediaId || primary.shuffleModeEnabled || autoMixActive || ExternalPlaybackSession.active || !enabled ||
-                place >= primary.mediaItemCount || primary.getMediaItemAt(place).mediaId in SharedPlayerHolder.chosen) return@launch
+                place >= primary.mediaItemCount || primary.getMediaItemAt(place).mediaId.let { it in SharedPlayerHolder.chosen || Breaks.isOne(it) }) return@launch
             if (guest != null) {
                 foreign++
                 Recommended.taken[guest.id] = guest
@@ -399,11 +407,39 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
     /** Whether the next song is still being chosen. */
     val choosing get() = picking?.isActive == true
 
-    /** Tempo and key of a song which was listened to before. */
-    suspend fun tone(item: androidx.media3.common.MediaItem): TrackTone? = model?.let { if (analyzer.knows(item)) analyzer.tone(item, it) else null }
+    /** Whether two tracks are being mixed, or are about to be: then nothing in the queue may be moved. */
+    val busy get() = autoMixActive || handoff || running || incoming != null
 
-    /** Where a host may speak for [length] ms around the next mix, not before [after]. Null as long as there is no plan for it. */
-    fun talkAt(length: Long, after: Long): Moment? = plan?.let { talkMoment(length, it, edges?.first?.sound, edges?.second?.sound, after) }
+    /** Tempo and key of a song which was listened to before. @param learn whether to listen to it now, when it costs nothing. */
+    suspend fun tone(item: androidx.media3.common.MediaItem, learn: Boolean = false): TrackTone? = model?.let { if (analyzer.knows(item) || learn && (free || !analyzer.remote(item))) analyzer.tone(item, it) else null }
+    fun remote(item: androidx.media3.common.MediaItem) = analyzer.remote(item)
+    /** Whether the network costs nothing now. */
+    val free get() = context.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered == false
+    /** The best moments of a song, heard with the ears of AutoMix. */
+    suspend fun spots(finder: Teasers, item: androidx.media3.common.MediaItem, length: Long, part: Boolean): Spots? = finder.find(item, length, analyzer::ears, part)
+
+    /**
+     * Where a host may speak for [length] ms around the next mix, not before [after]. Null as long as there is no plan for it.
+     * @param anchor a moment of what is said which belongs on the first beat of a bar, because it is sung.
+     */
+    fun talkAt(length: Long, after: Long, anchor: Double? = null): Moment? {
+        val mix = plan ?: return null
+        val best = talkMoment(length, mix, edges?.first?.sound, edges?.second?.sound, after)
+        val tempo = edges?.first?.sound?.tempo?.takeIf { anchor != null } ?: return best
+        // As long as the ending song is heard the beats of the next one fall on its own.
+        val latest = (mix.start + mix.overlap - 4 * tempo.period * 2).coerceAtLeast(after.toDouble()); val bar = tempo.period * 4
+        val wanted = minOf(best.here.toDouble(), latest) + anchor!!
+        var first = tempo.bar + kotlin.math.round((wanted - tempo.bar) / bar) * bar - anchor
+        while (first < after) first += bar
+        return Moment(first.toLong(), best.there + (first - best.here).toLong())
+    }
+
+    /** Whether there is so little music around the next mix that a voice would stand there alone for [length] ms. */
+    fun quietAt(length: Long): Boolean {
+        val mix = plan ?: return false; val out = edges?.first?.sound ?: return false; val next = edges?.second?.sound ?: return false
+        val at = talkMoment(length, mix, out, next, 0); val end = mix.start + mix.overlap; val span = 1000.0
+        return (0 until (length / span).toInt()).map { i -> maxOf(if (at.here + i * span < end) out.loudAt(at.here + i * span, span) else 0.0, if (at.here + i * span > mix.start + mix.enter) next.loudAt(at.there + i * span, span) else 0.0) }.average() < .3
+    }
 
     /** Hurries the next track or holds it back until its beats fall on those of the ending one. */
     private fun keepTogether(secondary: ExoPlayer, mix: MixPlan, position: Long) {

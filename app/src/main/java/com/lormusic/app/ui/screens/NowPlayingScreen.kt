@@ -1552,16 +1552,18 @@ private fun FullScreenLyricsLayout(
                                                 val nextLineTime = visibleLines.drop(index + 1).firstOrNull {
                                                     !it.isTranslation && it.timeStampMs > line.timeStampMs
                                                 }?.timeStampMs ?: (line.timeStampMs + 3500L)
+                                                // Nobody sings the words of a short line slowly because the next one comes late.
+                                                val sung = minOf(nextLineTime - line.timeStampMs, line.content.split(' ').count(String::isNotBlank) * 420L + 700L)
                                                 val timings = line.timedSpans.ifEmpty {
                                                     Regex("\\S+").findAll(line.content).map { word ->
                                                         com.lormusic.app.model.LyricSpan(word.range.first, word.range.last + 1,
-                                                            line.timeStampMs + (nextLineTime - line.timeStampMs) * word.range.first / length)
+                                                            line.timeStampMs + sung * word.range.first / length)
                                                     }.toList()
                                                 }
                                                 addStyle(androidx.compose.ui.text.SpanStyle(color = textColor.copy(alpha = .45f)), 0, length)
                                                 timings.forEachIndexed { spanIndex, span ->
                                                     if (span.start < span.end && span.end <= length) {
-                                                        val nextTime = span.endTimeMs ?: timings.getOrNull(spanIndex + 1)?.timeMs ?: nextLineTime
+                                                        val nextTime = span.endTimeMs ?: timings.getOrNull(spanIndex + 1)?.timeMs ?: if (line.timedSpans.isEmpty()) line.timeStampMs + sung else nextLineTime
                                                         val spanLength = (nextTime - span.timeMs).coerceAtLeast(1L)
                                                         val progress = ((karaokePosition - span.timeMs) / spanLength.toFloat()).coerceIn(0f, 1f)
                                                         val width = span.end - span.start

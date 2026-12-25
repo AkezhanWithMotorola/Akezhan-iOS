@@ -11,9 +11,12 @@ import androidx.media3.common.util.UnstableApi
 import com.lormusic.app.model.LyricLine
 import com.lormusic.app.model.LyricSpan
 import com.lormusic.app.model.Song
+import com.lormusic.app.service.LyricEars
 import com.lormusic.app.service.LyricTimer
 import com.lormusic.app.service.Tape
 import com.lormusic.app.service.hear
+import com.lormusic.app.service.layClose
+import com.lormusic.app.service.melOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,7 +35,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-/** The times of words for lyrics which have only those of lines, or none at all. The networks for it are loaded when the listener asks for them. */
+/**
+ * The times of words for lyrics which have only those of lines, or none at all. A small network which comes with the app does it for lyrics whose lines have times;
+ * two large ones, which are loaded when the listener asks for them, do it more exactly and for any lyrics.
+ */
 object LyricWords {
     /** @property change bytes to be changed once the file is known to be the right one: where, and to what. */
     private class Part(val name: String, val url: String, val size: Long, val sum: String, val change: List<Pair<Long, ByteArray>> = emptyList())
@@ -113,20 +119,29 @@ object LyricWords {
     /** Whether there is anything to do for [lines]. */
     fun wants(lines: List<LyricLine>) = lines.isNotEmpty() && lines.none { it.timedSpans.isNotEmpty() }
 
+    /** Whether the small network can help with [lines] of [item], without costing anybody anything. */
+    private fun quick(context: Context, item: MediaItem, lines: List<LyricLine>) = lines.any { it.timeStampMs > 0 } &&
+        (item.localConfiguration?.uri?.scheme in listOf("file", "content") || context.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered == false)
+
     /** Listens to the whole song without playing it. @return null when it did not work or the text is of another song. */
     @OptIn(UnstableApi::class)
     internal suspend fun time(context: Context, song: Song, item: MediaItem, lines: List<LyricLine>): List<LyricLine>? {
-        if (!enabled(context) || !here(context) || !possible(context) || !wants(lines)) return null
+        if (!wants(lines)) return null
+        val large = enabled(context) && here(context) && possible(context)
+        if (!large && !quick(context, item, lines)) return null
         // The work of minutes is not left where Android clears up.
-        val memory = File(File(context.filesDir, "lyric-times"), nameOf(song, lines))
+        val memory = File(File(context.filesDir, "lyric-times"), nameOf(song, lines, large))
         withContext(Dispatchers.IO) { runCatching { linesOf(memory.readText()) }.getOrNull() }?.let { known -> if (known.isEmpty()) return null; done = done + song.id; return known }
         if (song.durationMs > LONGEST * 1000L) return null
         return one.withLock {
             working = song.id
             try {
-                val heard = hear(context, item, 0) { rate -> Tape(rate, LONGEST) }?.takeIf { it.whole && !it.ear.full } ?: return@withLock null
+                val heard = (if (large) hear(context, item, 0) { rate -> Tape(rate, LONGEST) } else hear(context, item, 0) { rate -> Tape(rate, LONGEST, com.lormusic.app.service.WIDE) })?.takeIf { it.whole && !it.ear.full } ?: return@withLock null
                 val job = currentCoroutineContext()
-                val timed = withContext(Dispatchers.Default) { LyricTimer(file(context, voice), file(context, letters)).time(heard.ear.sound, lines) { job.ensureActive() } }
+                val timed = withContext(Dispatchers.Default) {
+                    if (large) LyricTimer(file(context, voice), file(context, letters)).time(heard.ear.sound, lines) { job.ensureActive() }
+                    else LyricEars(context.assets.open(LyricEars.FILE).use { it.readBytes() }).use { ears -> layClose(ears.spell(melOf(heard.ear.sound)) { job.ensureActive() }, lines) { job.ensureActive() } }
+                }
                 withContext(Dispatchers.IO) { runCatching { memory.parentFile?.mkdirs(); memory.writeText(textOf(timed.orEmpty())) } }
                 timed?.also { done = done + song.id }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
@@ -137,7 +152,7 @@ object LyricWords {
 
     private const val LONGEST = 720
 
-    private fun nameOf(song: Song, lines: List<LyricLine>) = MessageDigest.getInstance("SHA-256").digest("2|${song.id}|${lines.joinToString("\n") { "${it.timeStampMs}|${it.content}" }}".toByteArray()).take(16).joinToString("") { "%02x".format(it) }
+    private fun nameOf(song: Song, lines: List<LyricLine>, large: Boolean) = MessageDigest.getInstance("SHA-256").digest("${if (large) "2" else "s1"}|${song.id}|${lines.joinToString("\n") { "${it.timeStampMs}|${it.content}" }}".toByteArray()).take(16).joinToString("") { "%02x".format(it) }
 
     internal fun textOf(lines: List<LyricLine>) = JSONArray().also { all -> lines.forEach { line ->
         all.put(JSONObject().put("t", line.timeStampMs).put("c", line.content).put("x", line.isTranslation).put("i", line.isInstrumental)

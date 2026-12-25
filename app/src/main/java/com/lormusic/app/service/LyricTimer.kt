@@ -128,7 +128,7 @@ internal class LyricTimer(private val voice: File, private val letters: File) {
      */
     fun time(sound: FloatArray, lines: List<LyricLine>, alive: () -> Unit = {}): List<LyricLine>? {
         if (lines.none { it.words().isNotEmpty() } || sound.size < VOICE_RATE * 5) return null
-        return lay(spell(sing(sound, alive), alive), lines, alive)
+        return lay(spell(sing(sound, alive), alive), lines, alive = alive)
     }
 
     companion object {
@@ -140,6 +140,40 @@ internal class LyricTimer(private val voice: File, private val letters: File) {
         private const val PART = 700
         private const val EDGE = 100
         private val THREADS = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
+    }
+}
+
+/**
+ * The small sister of the aligner, which is always there: tools/lyrics/letters.py taught it to hear in a whole song, with the music, what the large one hears in a voice alone.
+ * Not good enough to find a line anywhere in a song, but good enough to put it where it is sung when its time is about right.
+ */
+internal class LyricEars(file: ByteArray) : AutoCloseable {
+    private val environment = OrtEnvironment.getEnvironment()
+    private val session = OrtSession.SessionOptions().use { it.setIntraOpNumThreads(2); environment.createSession(file, it) }
+
+    /** @param sheet what [melOf] makes of a song: a row for every [LETTER_MS]. @return the same as [LyricTimer.spell]. */
+    fun spell(sheet: FloatArray, alive: () -> Unit = {}): FloatArray {
+        val frames = sheet.size / ROW; val result = FloatArray(frames * LyricTimer.LETTERS)
+        for (from in 0 until frames step PART) {
+            alive()
+            val a = max(0, from - EDGE); val b = minOf(frames, from + PART + EDGE)
+            OnnxTensor.createTensor(environment, FloatBuffer.wrap(sheet, a * ROW, (b - a) * ROW), longArrayOf(1, (b - a).toLong(), ROW.toLong())).use { input ->
+                session.run(mapOf("mel" to input)).use { said ->
+                    val values = (said[0] as OnnxTensor).floatBuffer; values.position((from - a) * LyricTimer.LETTERS)
+                    values.get(result, from * LyricTimer.LETTERS, (minOf(PART, frames - from)) * LyricTimer.LETTERS)
+                }
+            }
+        }
+        return result
+    }
+    override fun close() = session.close()
+
+    companion object {
+        const val FILE = "lyrics/letters.onnx"
+        private const val ROW = 128
+        private const val PART = 1500
+        /** All layers together see so many rows to both sides. */
+        private const val EDGE = 90
     }
 }
 
@@ -184,7 +218,7 @@ internal fun LyricLine.words(): List<Word> {
 }
 
 /** Lays [lines] over what was [heard] and gives them the times of their words. */
-internal fun lay(heard: FloatArray, lines: List<LyricLine>, alive: () -> Unit = {}): List<LyricLine>? {
+internal fun lay(heard: FloatArray, lines: List<LyricLine>, slack: Long = SLACK, least: Double = LEAST_SURE, alive: () -> Unit = {}): List<LyricLine>? {
     val frames = heard.size / LyricTimer.LETTERS
     val sung = lines.map { it.words() }; val words = sung.flatten()
     if (words.isEmpty()) return null
@@ -195,11 +229,11 @@ internal fun lay(heard: FloatArray, lines: List<LyricLine>, alive: () -> Unit = 
         var k = 0
         for ((i, line) in lines.withIndex()) {
             val next = (i + 1 until lines.size).firstOrNull { sung[it].isNotEmpty() && lines[it].timeStampMs > line.timeStampMs }?.let { lines[it].timeStampMs } ?: Long.MAX_VALUE / 2
-            repeat(sung[i].size) { low[k] = ((line.timeStampMs - SLACK) / LETTER_MS).toInt().coerceIn(0, frames); high[k] = ((next + SLACK) / LETTER_MS).coerceAtMost(frames.toDouble()).toInt(); k++ }
+            repeat(sung[i].size) { low[k] = ((line.timeStampMs - slack) / LETTER_MS).toInt().coerceIn(0, frames); high[k] = ((next + slack) / LETTER_MS).coerceAtMost(frames.toDouble()).toInt(); k++ }
         }
     }
     val found = align(heard, words.map { it.letters }, low, high, alive) ?: return null
-    if (found.sure < LEAST_SURE) return null
+    if (found.sure < least) return null
     var k = 0
     return lines.mapIndexed { i, line ->
         if (sung[i].isEmpty()) return@mapIndexed line
@@ -216,6 +250,17 @@ internal fun lay(heard: FloatArray, lines: List<LyricLine>, alive: () -> Unit = 
         // What is not sung stays where it was between the others.
         if (known) all else { var last = 0L; all.map { line -> if (line.timedSpans.isEmpty()) line.copy(timeStampMs = last + 1) else line.also { last = it.timeStampMs } } }
     }
+}
+
+/**
+ * The same with the small network, which needs to know about when every line comes. The lyrics of a site often belong to another edition of the song, so all lines may be
+ * late by the same time: that is looked for first, and what is left, a different bit for every line, afterwards.
+ */
+internal fun layClose(heard: FloatArray, lines: List<LyricLine>, alive: () -> Unit = {}): List<LyricLine>? {
+    if (lines.count { it.timeStampMs > 0 && it.words().isNotEmpty() } < 4) return null
+    val wide = lay(heard, lines, FAR, -99.0, alive) ?: return null
+    val late = lines.indices.filter { wide[it].timedSpans.isNotEmpty() }.map { wide[it].timeStampMs - lines[it].timeStampMs }.sorted().let { it[it.size / 2] }
+    return lay(heard, lines.map { it.copy(timeStampMs = (it.timeStampMs + late).coerceAtLeast(1)) }, NEAR, CLOSE_SURE, alive)
 }
 
 /** @property first and @property last the first and the last frame of every word. @property sure how likely their letters are on average, a logarithm. */
@@ -277,3 +322,7 @@ private const val ANYTHING = -2.5f
 /** How far the words may be from the time of their line, in milliseconds. */
 private const val SLACK = 1200L
 internal const val LEAST_SURE = -2.6
+/** For the small network: how far off all lines may be together, and then each of them. */
+private const val FAR = 2600L
+private const val NEAR = 900L
+private const val CLOSE_SURE = -3.6

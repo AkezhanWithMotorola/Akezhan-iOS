@@ -15,6 +15,9 @@ internal object Recommended {
     /** The songs on the phone, without those which the listener has hidden. */
     @Volatile var songs: () -> List<Song> = { emptyList() }
     val library get() = songs()
+    /** How often the listener has played every song, and which ones are favourites. Not on the main thread. */
+    @Volatile var plays: () -> Map<String, Int> = { emptyMap() }
+    @Volatile var loved: (String) -> Boolean = { false }
 
     private val like = ConcurrentHashMap<String, List<Song>>()
 

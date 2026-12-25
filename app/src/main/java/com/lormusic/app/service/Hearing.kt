@@ -25,6 +25,8 @@ import java.nio.ByteOrder
 internal interface Listener {
     val full: Boolean
     fun hear(value: Double)
+    /** Both sides, for whoever wants them. */
+    fun hear(left: Double, right: Double) = hear((left + right) / 2)
 }
 
 /** What was heard of a track. @property begins where the hearing began, in milliseconds of the recording. @property whole whether all of it was heard. */
@@ -93,6 +95,7 @@ private class EarSink<T : Listener>(private val make: (Int) -> T, private val fr
         val sound = buffer.order(ByteOrder.nativeOrder())
         val listener = ear ?: make(rate).also { ear = it; begins = ((presentationTimeUs - offset) / 1000.0).let { t -> if (kotlin.math.abs(t - from) < 2000) t else from } }
         while (sound.remaining() >= 2 * channels) {
+            if (channels == 2) { val left = sound.short / 32768.0; listener.hear(left, sound.short / 32768.0); continue }
             var value = 0.0
             repeat(channels) { value += sound.short / 32768.0 }
             listener.hear(value / channels)

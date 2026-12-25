@@ -43,9 +43,10 @@ internal class SoundModel(bytes: ByteArray) : AutoCloseable {
     private val session: OrtSession = OrtSession.SessionOptions().use { it.setIntraOpNumThreads(2); environment.createSession(bytes, it) }
 
     /** @param sound at [WIDE] samples a second. */
-    @Synchronized fun hear(sound: FloatArray): Sounds? {
-        if (closed) return null
-        val sheet = melOf(sound)
+    fun hear(sound: FloatArray): Sounds? = if (closed) null else hear(sound, melOf(sound))
+    /** @param sheet what [melOf] makes of it. */
+    @Synchronized fun hear(sound: FloatArray, sheet: FloatArray): Sounds? {
+        if (closed || sound.isEmpty()) return null
         val frames = sheet.size / MELS
         if (frames < 100) return null
         val beat = FloatArray(frames) { -9f }; val down = FloatArray(frames) { -9f }; val voice = FloatArray((frames / 8).coerceAtLeast(1))

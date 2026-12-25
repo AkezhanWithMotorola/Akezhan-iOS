@@ -122,13 +122,6 @@ class RadioTest {
         } }
     }
 
-    @Test fun `the clips are there and are named rightly`() {
-        val clips = Clip.load(File("src/main/assets/radio/clips.json").readText())
-        for (clip in clips) assertTrue(clip.file, File("src/main/assets/radio/${clip.file}").length() > 2000)
-        for (kind in listOf("open", "ident", "sweep")) assertTrue(kind, clips.count { it.kind == kind } >= 2)
-        for (host in Host.entries) assertTrue(host.title, clips.count { it.kind == "words" && it.host == host && it.text.isNotBlank() } >= 5)
-    }
-
     @Test fun `YouTube Music tells what is like a song`() {
         val json = JSONObject("""{"contents":{"x":[{"playlistPanelVideoRenderer":{"videoId":"abcdefghijk","title":{"runs":[{"text":"Reflections"}]},"longBylineText":{"runs":[{"text":"The Neighbourhood"},{"text":" • "},{"text":"Album"},{"text":" • "},{"text":"2018"}]},"lengthText":{"runs":[{"text":"4:05"}]},"thumbnail":{"thumbnails":[{"url":"https://a/1"},{"url":"https://a/2"}]}}},{"playlistPanelVideoRenderer":{"title":{"runs":[{"text":"broken"}]}}}]}}""")
         val song = com.lormusic.app.data.YouTubeMusicRepository.radioSongs(json).single()

@@ -51,6 +51,8 @@ internal class MixModel(json: JSONObject) {
 
     companion object {
         const val FILE = "automix/mixingbyakezhan.json"
+        fun of(context: android.content.Context) = runCatching { MixModel(JSONObject(context.assets.open(FILE).bufferedReader().use { it.readText() })) }
+            .onFailure { android.util.Log.w("AutoMix", "No model, tracks only fade", it) }.getOrNull()
         private fun JSONArray.numbers() = DoubleArray(length()) { getDouble(it) }
         fun log2(x: Double) = ln(x) / ln(2.0)
     }
@@ -205,7 +207,7 @@ internal data class MixPlan(val start: Long, val cue: Long, val overlap: Long, v
         val (a, b) = style?.at(time) ?: (Knobs(cos(time * PI / 2)) to Knobs(sin(time * PI / 2)))
         val into = b.level * (1 + (match - 1) * (1 - time))
         // Two tracks at once are louder than one. With only one bass a little more is safe.
-        val room = (a.level + into).coerceAtLeast(1.0).let { if (style != null) it.pow(.8) else it }
+        val room = if (style?.name?.startsWith("break") == true) 1.0 else (a.level + into).coerceAtLeast(1.0).let { if (style != null) it.pow(.8) else it }
         return Knobs(a.level / room, a.bass, a.sweep, a.echo) to Knobs(into / room, b.bass, b.sweep, b.echo)
     }
     fun ending(match: Double) = MixScript(start.toDouble(), overlap.toDouble(), beat * .75, true) { knobs(it, match).first }
@@ -335,3 +337,25 @@ private fun news(phrases: Phrases?, time: Double, bar: Double): Double {
 /** By how many milliseconds of its own the next track is behind the beat of the ending one; negative when it is ahead. */
 internal fun mixDrift(nextPosition: Long, position: Long, start: Long, mix: MixPlan): Double =
     (position - start - mix.enter) * mix.speed.toDouble() - (nextPosition - mix.cue)
+
+/** The ending song goes away under the first sounds of a break: thinner and thinner, and into an echo. */
+private val intoBreak by lazy { MixStyle(JSONObject("""{"name":"break-in","out":[[0,1],[0.45,0.85],[0.8,0.25],[1,0]],"outBass":[[0,1],[0.5,0]],"outSweep":[[0,0],[0.4,0.1],[1,0.75]],"echo":[[0,0],[0.3,0.4],[1,0.9]],"in":[[0,1],[1,1]],"inBass":[[0,1],[1,1]]}""")) }
+/** The last hit of a break rings on over the first bars of the song. */
+private val outOfBreak by lazy { MixStyle(JSONObject("""{"name":"break-out","out":[[0,1],[1,1]],"outBass":[[0,1],[1,1]],"in":[[0,1],[1,1]],"inBass":[[0,1],[1,1]]}""")) }
+
+/** The transition from or to a piece of radio, which knows itself how it wants to begin and to end. */
+internal fun planBreak(duration: Long, here: Break?, there: Break?, ends: Pair<TrackEdge?, TrackEdge?>?, after: Long): MixPlan {
+    if (here != null) {
+        val start = maxOf(duration - here.tail, after).coerceIn(0, (duration - 500).coerceAtLeast(0))
+        return MixPlan(start, if (there != null) 0 else ends?.second?.sound?.from ?: 0, (duration - 150 - start).coerceAtLeast(300), 1f, outOfBreak)
+    }
+    val lead = there!!.lead.coerceAtLeast(400); val out = ends?.first?.sound
+    val until = minOf(out?.until ?: duration, duration - 180).coerceAtLeast(duration - 60_000)
+    val end = minOf(out?.strong ?: until, until - leaves(duration.toDouble()).toLong()).coerceAtLeast(duration * 6 / 10).toDouble()
+    val tempo = out?.tempo; val bar = tempo?.let { it.period * 4 }
+    // It is gone on the first beat of a bar.
+    var gone = if (tempo != null && bar != null) tempo.bar + kotlin.math.floor((end - tempo.bar) / bar + .02) * bar else end
+    while (gone - lead < after) gone += bar ?: 500.0
+    val start = (gone - lead).toLong().coerceAtMost(duration - lead - 350).coerceAtLeast(0)
+    return MixPlan(start, 0, minOf(lead + 200, duration - start - 200).coerceAtLeast(300), 1f, intoBreak, beat = tempo?.period ?: 500.0)
+}

@@ -297,7 +297,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 creditPlayback()
                 durationMs.value = exoPlayer.duration.takeIf { it > 0 } ?: withTags.durationMs
                 positionMs.value = exoPlayer.currentPosition.coerceAtLeast(0L)
-                prefs.saveLastPlayedSongId(withTags.id)
+                if (!com.lormusic.app.service.Breaks.isOne(withTags.id)) prefs.saveLastPlayedSongId(withTags.id)
                 recordRecentlyPlayed(withTags)
                 recordSongPlay(withTags)
                 loadLyricsFor(withTags)
@@ -352,6 +352,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         YouTubeMusicRepository.currentLanguage = appLanguage.value.contentLanguageCode
         exoPlayer.addListener(playerListener)
         com.lormusic.app.service.Recommended.songs = { allSongs.value.filter { it.isLocal && it.id !in hiddenSongIds.value } }
+        com.lormusic.app.service.Recommended.plays = prefs::getSongPlayCounts
+        com.lormusic.app.service.Recommended.loved = ::isFavorite
         if (!com.lormusic.app.service.ExternalPlaybackSession.active) exoPlayer.setPlaybackSpeed(playbackSpeed.value)
         com.lormusic.app.data.EqualizerManager.initAudioSession(exoPlayer.audioSessionId, prefs)
         startPlaybackServiceIfNeeded()
@@ -477,6 +479,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun recordSongPlay(song: Song) {
+        // A piece of radio is no song.
+        if (com.lormusic.app.service.Breaks.isOne(song.id)) return
         statsScope.launch {
             prefs.recordSongPlay(song.id, song.title, song.artist, song.album)
             val top = prefs.getTopPlayedSong()
@@ -489,6 +493,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun recordRecentlyPlayed(song: Song) {
+        if (com.lormusic.app.service.Breaks.isOne(song.id)) return
         if (!song.isLocal && (song.isRemoteYt || song.id.startsWith("yt_"))) {
             prefs.addRecentlyPlayedId(song.id)
             recentlyPlayedIds.value = prefs.getRecentlyPlayedIds()
@@ -982,6 +987,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         lyricsJob = viewModelScope.launch {
             isLoadingLyrics.value = true
             currentLyrics.value = emptyList()
+            if (com.lormusic.app.service.Breaks.isOne(song.id)) { isLoadingLyrics.value = false; return@launch }
             val lines = LyricsRepository.getLyricsForSong(getApplication(), song)
             currentLyrics.value = lines
             isLoadingLyrics.value = false
@@ -1650,7 +1656,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         currentSong.value = targetSong
         durationMs.value = targetSong.durationMs
         positionMs.value = 0L
-        prefs.saveLastPlayedSongId(targetSong.id)
+        if (!com.lormusic.app.service.Breaks.isOne(targetSong.id)) prefs.saveLastPlayedSongId(targetSong.id)
         recordRecentlyPlayed(targetSong)
         recordSongPlay(targetSong)
         loadLyricsFor(targetSong)
@@ -1691,12 +1697,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun playRadio(songs: List<Song>) {
-        val list = songs.shuffled()
-        // It begins with a favourite, if there is one.
-        val first = list.firstOrNull { isFavorite(it.id) } ?: list.first()
-        if (repeatMode.value != RepeatMode.OFF) { repeatMode.value = RepeatMode.OFF; exoPlayer.repeatMode = Player.REPEAT_MODE_OFF }
-        setQueueAndPlay(listOf(first) + (list - first).take(40), 0, context = PlaybackContext(PlaybackContextType.RADIO, com.lormusic.app.service.RADIO_NAME))
-        com.lormusic.app.service.RadioStation.start(songs)
+        isRadioStarting.value = true
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            // What is played most and what is loved comes more often; Lorraine goes through the list again when she is connected.
+            val plays = withContext(Dispatchers.IO) { prefs.getSongPlayCounts() }
+            val list = com.lormusic.app.service.RadioDirector(app).order(songs, plays, com.lormusic.app.service.Recommended.loved, setOfNotNull(currentSong.value?.id)).take(41)
+            val opening = com.lormusic.app.service.RadioHost.opening(app, list.first())
+            isRadioStarting.value = false
+            if (repeatMode.value != RepeatMode.OFF) { repeatMode.value = RepeatMode.OFF; exoPlayer.repeatMode = Player.REPEAT_MODE_OFF }
+            setQueueAndPlay(listOfNotNull(opening) + list, 0, context = PlaybackContext(PlaybackContextType.RADIO, com.lormusic.app.service.RADIO_NAME))
+            com.lormusic.app.service.RadioStation.start(songs)
+        }
     }
 
     fun stopRadio() {
@@ -1869,6 +1881,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val minutes = argument.filter(Char::isDigit).toIntOrNull()?.coerceAtMost(720) ?: return null
                 setSleepTimer(minutes.takeIf { it > 0 })
                 if (minutes > 0) say("sleep", minutes.toString()) else say("awake")
+            }
+            "radio" -> if (argument.trim().lowercase() in listOf("off", "stop", "0", "выключи")) { stopRadio(); say("off air") } else { if (!com.lormusic.app.service.RadioStation.on) startRadio(); say("air") }
+            "order" -> if (argument.isBlank()) null else {
+                com.lormusic.app.service.RadioStation.order(argument)
+                if (!com.lormusic.app.service.RadioStation.on) startRadio()
+                say("order", argument.trim())
             }
             else -> null
         }

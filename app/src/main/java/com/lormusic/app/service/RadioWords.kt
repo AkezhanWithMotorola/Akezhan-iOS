@@ -8,8 +8,8 @@ internal enum class Host(val title: String, val voice: Long, val air: Double) { 
 /** What a host says. @property shown as it is read on the screen. @property spoken the same for [Speech], "+" stands before a stressed vowel. */
 internal class Line(val host: Host, val shown: String, val spoken: String)
 
-/** What the hosts know of the songs they talk about. */
-internal class OnAir(val title: String, val artist: String, val bpm: Double? = null)
+/** What the hosts know of the songs they talk about. @property plays how often the listener has played it. */
+internal class OnAir(val title: String, val artist: String, val bpm: Double? = null, val plays: Int = 0)
 
 /** The words of Радио Акежана. The hosts speak Russian. */
 internal object RadioWords {
@@ -34,6 +34,32 @@ internal object RadioWords {
         "С тоб+ой по-пр+ежнему {host}. Сл+ушаем «{b}», {y}.",
         "На час+ах {time}. Сам+ое вр+емя для п+есни «{b}».",
     )
+    /** The name of the next song, short and clear: this is said at every change. {от} is "от" with the artist. */
+    private val names = listOf(
+        "Следующая п+есня: {b}, {от}.",
+        "Следующий трек: {b}, {от}.",
+        "А д+альше {b}, {от}.",
+        "Теп+ерь {b}, {от}.",
+        "Сл+ушаем д+альше: {b}, {от}.",
+        "На очереди {b}, {от}.",
+    )
+    /** For songs which the listener plays again and again. */
+    private val loved = listOf(
+        "Эта п+есня звуч+ала у тебя чаще друг+их: уже {plays}. {b}, {от}.",
+        "Твой л+ичный хит. {plays} на твоём сч+ету! {b}, {от}.",
+        "Я зн+аю, что ты л+юбишь. {b}, {от}. Это уже {plays}.",
+    )
+    private val fresh = listOf("А эта п+есня у нас впервые. {b}, {от}.", "Новинка в твоём эф+ире: {b}, {от}.")
+    private val asked = listOf(
+        "Ты просишь, мы игр+аем: {b}, {от}. Заявка принята!",
+        "По твоей заявке: {b}, {от}. Прямо сейч+ас!",
+        "Твоя заявка в эф+ире. {b}, {от}.",
+    )
+    private val coming = listOf(
+        "Скоро на Р+адио Акеж+ана: {all} и не т+олько.",
+        "Не переключ+айся! Впереди {all}, и это ещё не всё.",
+        "Вот что прозвучит д+альше: {all}.",
+    )
     private val tempo = listOf(
         "Держ+им темп: {bpm} в мин+уту. {y}, «{b}».",
         "Б+ит не остан+авливается. {bpm} в мин+уту, и это {y}.",
@@ -56,6 +82,39 @@ internal object RadioWords {
         return way to line(way, host, ended, begins, hour, minute)
     }
 
+    /** The name of the next song, which is said at every change. */
+    fun name(host: Host, begins: OnAir, random: Random, last: String? = null): Pair<String, Line>? {
+        if (!speakable(begins.title)) return null
+        val ways = if (speakable(begins.artist)) names else listOf("Следующая п+есня: {b}.", "Следующий трек: {b}.", "А д+альше {b}.")
+        val way = ways.filter { it != last }.random(random)
+        return way to line(way, host, null, begins, 0, 0)
+    }
+
+    /** For a song which was played very often, or never. Null when there is nothing to say about that. */
+    fun story(host: Host, begins: OnAir, random: Random): Line? =
+        if (!speakable(begins.title) || !speakable(begins.artist)) null else if (begins.plays >= 5) line(loved.random(random), host, null, begins, 0, 0) else if (begins.plays == 0) line(fresh.random(random), host, null, begins, 0, 0) else null
+
+    /** At the request desk. */
+    fun order(host: Host, song: OnAir, random: Random): Line? =
+        if (!speakable(song.title)) null else line(if (speakable(song.artist)) asked.random(random) else "Твоя заявка в эф+ире. {b}.", host, null, song, 0, 0)
+
+    /** Before the teasers. */
+    fun coming(host: Host, songs: List<OnAir>, random: Random): Line? {
+        val artists = songs.map { it.artist }.filter(::speakable).map(::clean).distinct().take(3)
+        if (artists.isEmpty()) return null
+        val way = coming.random(random)
+        fun fill(list: List<String>) = way.replace("{all}", list.joinToString(", "))
+        return Line(host, fill(artists).replace(Regex("\\+(?=[а-яёА-ЯЁ])"), ""), letters(fill(artists.map(::spell))))
+    }
+
+    /** What Lorraine has written, or null when a host cannot say it. */
+    fun written(host: Host, text: String): Line? {
+        val short = text.replace(Regex("[*_#`\\[\\]<>{}]"), "").replace(Regex("\\s+"), " ").trim()
+        if (short.length !in 8..260 || short.count { it.isLetter() } < short.length * .6 || Regex("https?:|www\\.").containsMatchIn(short)) return null
+        val clean = short.replace(Regex("\\+(?=[а-яёА-ЯЁ])"), "")
+        return Line(host, clean, letters(spell(short)))
+    }
+
     private fun line(way: String, host: Host, ended: OnAir?, begins: OnAir, hour: Int, minute: Int): Line {
         val day = when (hour) { in 5..10 -> "Д+оброе +утро"; in 11..16 -> "Д+обрый день"; in 17..22 -> "Д+обрый в+ечер"; else -> "Д+оброй н+очи" }
         val beats = (begins.bpm ?: 0.0).let { kotlin.math.round(it).toInt() }
@@ -64,8 +123,10 @@ internal object RadioWords {
             val time = if (shown) "%d:%02d".format(hour, minute) else hours(hour, minute)
             val values = mapOf("day" to day, "host" to if (host == Host.ALIYA) "Ал+ия" else "Тим+ур", "clock" to if (shown) "На часах $time" else "на час+ах $time", "time" to time,
                 "bpm" to if (shown) "$beats ${plural(beats, "удар", "удара", "ударов")}" else "${number(beats)} ${plural(beats, "уд+ар", "уд+ара", "уд+аров")}",
+                "от" to if (shown) "от " + RadioNames.of(clean(begins.artist), false) else "от " + spell(RadioNames.of(clean(begins.artist), true)),
+                "plays" to if (shown) "${begins.plays} ${plural(begins.plays, "раз", "раза", "раз")}" else "${number(begins.plays)} ${plural(begins.plays, "раз", "р+аза", "раз")}",
                 "a" to name(ended?.title.orEmpty()), "x" to name(ended?.artist.orEmpty()), "b" to name(begins.title), "y" to name(begins.artist))
-            return Regex("\\{(\\w+)\\}").replace(way) { values.getValue(it.groupValues[1]) }
+            return Regex("\\{([\\wа-я]+)\\}").replace(way) { values.getValue(it.groupValues[1]) }
         }
         val shown = Regex("\\+(?=[а-яёА-ЯЁ])").replace(fill(true), "").replace(Regex("(^|[.!?] )([а-яё])")) { it.groupValues[1] + it.groupValues[2].uppercase() }
         return Line(host, shown, letters(fill(false)))
@@ -94,12 +155,12 @@ internal object RadioWords {
     private const val LETTERS = "абвгдеёжзийклмнопрстуфхцчшщъыьэюяіїєґўәғқңөұүһàáâãäåçèéêëìíîïñòóôõöøùúûüýÿšžčćğışßæœ"
 
     /** [text] as it is said: numbers as words, and Kazakh and Ukrainian letters as the Russian ones which are the nearest. */
-    fun spell(text: String): String = Regex("\\d+|[\\p{L}']+|[^\\p{L}\\d]+").findAll(text.replace('’', '\'')).joinToString("") { part ->
+    fun spell(text: String): String = Regex("\\d+|(?:[\\p{L}']|\\+(?=[аеёиоуыэюяАЕЁИОУЫЭЮЯ]))+|[^\\p{L}\\d]+?(?=\\+[аеёиоуыэюяАЕЁИОУЫЭЮЯ]|[\\p{L}\\d']|$)").findAll(text.replace('’', '\'')).joinToString("") { part ->
         val word = part.value
         when {
             word[0].isDigit() -> (if (word.length > 4 || word.length > 1 && word[0] == '0') word.toList().joinToString(" ") { number(it.digitToInt()) } else number(word.toInt())) + " "
             word.any { it.lowercaseChar() in 'a'..'z' } -> plain(word.lowercase())
-            word[0].isLetter() -> kazakh(word.lowercase())
+            word[0].isLetter() || word[0] == '+' && word.length > 1 && word[1].isLetter() -> kazakh(word.lowercase())
             else -> word.replace("&", " и ").replace("+", " плюс ").replace(Regex("[/|]"), ", ").replace('-', ' ')
         }
     }

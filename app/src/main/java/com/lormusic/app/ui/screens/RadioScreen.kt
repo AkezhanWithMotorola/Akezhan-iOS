@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,6 +47,7 @@ import com.lormusic.app.haptic
 import com.lormusic.app.model.LocalStrings
 import com.lormusic.app.model.Song
 import com.lormusic.app.service.Host
+import com.lormusic.app.service.Order
 import com.lormusic.app.service.RadioStation
 import com.lormusic.app.service.RadioWishes
 import com.lormusic.app.service.autoMixPreferences
@@ -73,6 +75,7 @@ fun RadioScreen(
             val station: @Composable () -> Unit = { Station(on, on && isPlaying, isStarting) { if (!on) onStart() else onTogglePlay() } }
             val rest: @Composable ColumnScope.() -> Unit = {
                 Speaker(on)
+                Desk(on, isStarting, onStart)
                 if (on) Songs(currentSong, nextSong)
                 Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.padding(vertical = 14.dp)) {
@@ -84,12 +87,12 @@ fun RadioScreen(
                             listOf(null to beta190Text("Оба", "Both", "Обоє", "Beide", "Oboje"), Host.ALIYA to Host.ALIYA.title, Host.TIMUR to Host.TIMUR.title), host) { host = it; wishes.host = it }
                         Spacer(Modifier.height(12.dp))
                         Choice(beta190Text("Как часто говорят", "How often they speak", "Як часто говорять", "Wie oft sie sprechen", "Jak często mówią"),
-                            listOf(1 to beta190Text("Часто", "Often", "Часто", "Oft", "Często"), 2 to beta190Text("Обычно", "Normal", "Звичайно", "Normal", "Normalnie"),
+                            listOf(1 to beta190Text("Всегда", "Always", "Завжди", "Immer", "Zawsze"), 2 to beta190Text("Через раз", "In turns", "Через раз", "Mal so", "Co drugi"),
                                 4 to beta190Text("Редко", "Rarely", "Рідко", "Selten", "Rzadko"), 0 to beta190Text("Молчат", "Never", "Мовчать", "Nie", "Milczą")), every) { every = it; wishes.every = it }
                         Spacer(Modifier.height(6.dp))
                         val colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                         ListItem(colors = colors, headlineContent = { Text(beta190Text("Джинглы", "Jingles", "Джингли", "Jingles", "Dżingle")) },
-                            supportingContent = { Text(beta190Text("Позывные станции между треками", "Station signals between the songs", "Позивні станції між треками", "Senderkennung zwischen den Titeln", "Sygnały stacji między utworami")) },
+                            supportingContent = { Text(beta190Text("Поются в тональности и в ритм трека", "Sung in the key and on the beat of the song", "Співаються в тональності й ритмі треку", "Gesungen in Tonart und Takt des Titels", "Śpiewane w tonacji i rytmie utworu")) },
                             trailingContent = { Switch(jingles, { jingles = it; wishes.jingles = it }) })
                         ListItem(colors = colors, headlineContent = { Text(beta190Text("Рекомендованные треки", "Recommended songs", "Рекомендовані треки", "Empfohlene Titel", "Polecane utwory")) },
                             supportingContent = { Text(beta190Text("Если ничего своего не подходит по BPM. Из сети — только по Wi-Fi", "When none of your own fits by BPM. From the network only on Wi-Fi", "Якщо нічого свого не підходить за BPM. З мережі — лише через Wi-Fi", "Wenn nichts Eigenes zu den BPM passt. Aus dem Netz nur über WLAN", "Gdy nic własnego nie pasuje do BPM. Z sieci tylko przez Wi-Fi")) },
@@ -100,7 +103,7 @@ fun RadioScreen(
                     Text(beta190Text("Выключить радио", "Turn the radio off", "Вимкнути радіо", "Radio ausschalten", "Wyłącz radio"))
                 }
             }
-            val edges = PaddingValues(start = 16.dp, end = 16.dp, top = headerHeight + 12.dp, bottom = LocalBottomControlsHeight.current + 16.dp)
+            val edges = PaddingValues(start = 16.dp, end = 16.dp, top = headerHeight + 12.dp, bottom = LocalBottomControlsHeight.current + 32.dp)
             // On its side, or on a tablet, what is said stands beside the station.
             if (LocalConfiguration.current.screenWidthDp >= 700) Row(Modifier.widthIn(max = 1040.dp).verticalScroll(rememberScrollState()).padding(edges), Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.weight(1f)) { station() }
@@ -173,7 +176,7 @@ private fun Speaker(on: Boolean) {
     val colors = MaterialTheme.colorScheme
     val line = RadioStation.line.takeIf { on }
     val speaking = RadioStation.speaking && line != null
-    Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerLow) {
+    Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerLow) { Column {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             val back by animateColorAsState(if (speaking) colors.primary else colors.secondaryContainer, label = "microphone")
             Box(Modifier.size(48.dp).background(back, CircleShape), Alignment.Center) {
@@ -184,8 +187,63 @@ private fun Speaker(on: Boolean) {
                 Column {
                     Text(said?.host?.title ?: "${Host.ALIYA.title} · ${Host.TIMUR.title}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(said?.shown ?: if (on) beta190Text("Ведущие готовятся к эфиру", "The hosts are getting ready", "Ведучі готуються до ефіру", "Die Moderation macht sich bereit", "Prowadzący przygotowują się")
-                        else beta190Text("Скажут время, назовут треки и свяжут их в один эфир. Говорят по-русски", "They tell the time, name the songs and tie them together. They speak Russian", "Скажуть час, назвуть треки і зв’яжуть їх в один ефір. Говорять російською", "Sie sagen die Zeit und die Titel an und verbinden sie. Sie sprechen Russisch", "Podają czas, zapowiadają utwory i łączą je. Mówią po rosyjsku"),
+                        else beta190Text("Назовут каждый трек, покажут, что будет дальше, и сыграют заявки. Говорят по-русски", "They name every song, show what comes next and play requests. They speak Russian", "Назвуть кожен трек, покажуть, що буде далі, і зіграють заявки. Говорять російською", "Sie sagen jeden Titel an, zeigen, was kommt, und spielen Wünsche. Sie sprechen Russisch", "Zapowiadają każdy utwór, pokazują, co dalej, i grają życzenia. Mówią po rosyjsku"),
                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                }
+            }
+        }
+        // What Lorraine has in mind for the next songs.
+        val note = RadioStation.note.takeIf { on }
+        if (note != null) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp), tint = colors.primary)
+            Spacer(Modifier.width(8.dp))
+            Text("Лоррейн: $note", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    } }
+}
+
+/** The request desk: a song, an artist or a mood in one's own words. */
+@Composable
+private fun Desk(on: Boolean, starting: Boolean, onStart: () -> Unit) {
+    val colors = MaterialTheme.colorScheme; val view = LocalView.current
+    var text by remember { mutableStateOf("") }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val send = {
+        if (text.isNotBlank()) {
+            view.haptic(Haptic.FIRM)
+            RadioStation.order(text); text = ""; focus.clearFocus()
+            // Whoever asks for a song wants to hear the radio.
+            if (!on && !starting) onStart()
+        }
+    }
+    Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(10.dp)) {
+            Text(beta190Text("Стол заказов", "Request desk", "Стіл замовлень", "Wunschtitel", "Koncert życzeń"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextField(text, { text = it.take(200) }, Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(18.dp),
+                    placeholder = { Text(beta190Text("Песня или настроение", "Song or mood", "Пісня або настрій", "Titel oder Stimmung", "Utwór lub nastrój"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, focusedContainerColor = colors.surfaceContainerHighest, unfocusedContainerColor = colors.surfaceContainerHighest),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send), keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { send() }))
+                Spacer(Modifier.width(8.dp))
+                FilledIconButton(send, Modifier.size(52.dp), enabled = text.isNotBlank(), shape = RoundedCornerShape(18.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.Send, beta190Text("Заказать", "Request", "Замовити", "Wünschen", "Zamów"))
+                }
+            }
+            if (RadioStation.orders.isEmpty()) Text(beta190Text("Лоррейн найдёт трек, пока играет текущий, и поставит его следующим", "Lorraine finds the song while the current one plays and puts it next", "Лоррейн знайде трек, поки грає поточний, і поставить його наступним", "Lorraine sucht den Titel, während der aktuelle läuft, und spielt ihn als Nächstes", "Lorraine znajdzie utwór, gdy gra bieżący, i puści go jako następny"),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            for (order in RadioStation.orders.takeLast(4)) Row(verticalAlignment = Alignment.CenterVertically) {
+                val song = order.song
+                if (order.state == Order.State.NEW || order.state == Order.State.SEARCHING) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.5.dp)
+                else Icon(when (order.state) { Order.State.PLAYING -> Icons.Filled.GraphicEq; Order.State.MISSING -> Icons.Filled.SearchOff; else -> Icons.Filled.CheckCircle }, null, Modifier.size(20.dp), tint = if (order.state == Order.State.MISSING) colors.error else colors.primary)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (song == null) order.text else "${song.artist} — ${song.title}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(when (order.state) {
+                        Order.State.WAITING -> beta190Text("Принято, прозвучит после текущего", "Accepted, comes after the current song", "Прийнято, прозвучить після поточного", "Angenommen, läuft nach dem aktuellen Titel", "Przyjęte, zabrzmi po bieżącym utworze")
+                        Order.State.PLAYING -> beta190Text("Уже в эфире", "On air now", "Уже в ефірі", "Läuft gerade", "Już na antenie")
+                        Order.State.MISSING -> beta190Text("Не нашлось. Попробуй название и артиста", "Not found. Try the title and the artist", "Не знайшлося. Спробуй назву й артиста", "Nicht gefunden. Versuch es mit Titel und Künstler", "Nie znaleziono. Podaj tytuł i artystę")
+                        else -> beta190Text("Ищу", "Searching", "Шукаю", "Suche", "Szukam")
+                    }, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
             }
         }

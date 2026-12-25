@@ -1,14 +1,21 @@
 # Радио Акежана
 
-The station of AkeHook: the songs of the listener, mixed by AutoMix, with two hosts and jingles. Everything which is heard is made on the phone or lies in the app; no server.
+The station of AkeHook: the songs of the listener, mixed by AutoMix, with two hosts, jingles, teasers and a request desk. Everything which is heard is made on the phone or lies in the app; no server.
+
+No jingle lies in the app as a whole any more. A ready one has a tempo and a key of its own, and between two songs with others it sounds wrong. So the app has single things (the name of the station, sung
+without any music in all twelve keys; calls and greetings of the hosts; risers, hits, whooshes; a dialled number) and `RadioMaker.kt` puts them together for the very songs they stand between.
 
 | part | made by | in the app |
 |---|---|---|
 | hosts | [Kokoro in Russian by zaakirio](https://huggingface.co/zaakirio/kokoro-ru): `sveta` is Алия, `dima` is Тимур (`export.py`) | `voice.onnx`, 84 MB |
 | how a word is said: the stress, and every sound | a small network taught here (`speech/`) and a list of what it does not know by itself | `speech.onnx`, 3 MB; `words.txt`, 1.3 MB |
 | phrases of the station which never change | the same two voices (`words.py`) | recordings |
-| music of the jingles | [ACE-Step v1 3.5B](https://github.com/ace-step/ACE-Step), taught here what jingles are like (`lora.py`, `jingles.py`, `jingles.json`); 36 made, the best kept | recordings |
-| the name of the station, sung in them | Алия: Kokoro on the notes, then [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) v2 taught her voice (`rvc/`) | recordings |
+| the name of the station, sung | Алия: Kokoro on the notes, then [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) v2 taught her voice (`rvc/names.py`): 12 keys, for slow and for quick songs | recordings |
+| beds to speak over, when the song itself has no bars without a voice | [ACE-Step v1 3.5B](https://github.com/ace-step/ACE-Step), taught here what jingles are like (`lora.py`, `jingles.py`, `jingles.json`) | recordings |
+| risers, hits, whooshes, the dialled number | `own.py`: made of noise and tones; the number is dialled four times as fast as a phone does it | recordings |
+| which effect a voice gets: room, hall, echo, delay on the beat, telephone, doubling, stutter ... | a small network taught here (`effects.py`); the effects are made on the phone (`RadioSound.kt`) | `effects.json` |
+| what comes next, what is said, which song a request means | Lorraine (`RadioDirector.kt`): the language model the listener has connected; without one, rules on the phone | - |
+| the best moments of songs | `RadioTeasers.kt`: the ears of AutoMix and how often a part comes back | - |
 | keeping recordings of talk out of the music | [YAMNet](https://huggingface.co/jafet21/yamnetonnx) | `yamnet.onnx`, 4 MB |
 | speaking where nobody sings | the voice head of [mixingbyakezhan](../automix), a pupil of HT-Demucs and Silero VAD | is there already |
 
@@ -28,7 +35,27 @@ Russian writing does not show which vowel is stressed, and a wrong one is what m
 
 `say.py` does on a computer exactly what the app does: `python say.py <assets/radio> out.wav 0 "Доброе утро! В эфире Радио Акежана."` A "+" before a vowel stresses it.
 
-## Jingles
+## Between two songs
+
+* **The name of the next song** is said at every change (it can be made rarer), over the mix, where nobody sings. The music goes down for the voice.
+* **The name of the station** is sung in the key of the ending song; its first note falls on the first beat of a bar.
+* **Teasers**: up to ten excerpts of whole bars, 4.3 to 7.6 s each, of the songs to come. A song has up to four best moments (loud, sung, coming back, after a rise), and one of them is taken by chance. An excerpt goes over into the
+  next one on the beat; when both are about as fast (6 %) the next one is brought to the same tempo. Then comes the name of the station, over bars of the first teaser's song, and that song begins on the last hit.
+* **The request desk**: a request is searched for while the current song plays: among the own songs, then by Lorraine, then (a mood) by the ears of AutoMix, then in YouTube Music and SoundCloud. At the end of the song the desk opens over bars
+  of the song which was asked for, and that song begins.
+
+Teasers and the desk are pieces of their own in the queue (`Breaks`), so the notification and the buttons go on working; they are heard once and are taken out afterwards.
+
+`sounds.py <assets/radio/sounds> pack <folders>` adds sounds a builder has got elsewhere. They stay out of the repository (`.gitignore`), because their licence may not allow it; without them the app uses its own.
+
+## Effects for the voices
+
+EFFECTS
+
+## The jingles of before
+
+The beds are what is left of them.
+
 
 1. **What a jingle is like.** `lora.py` taught ACE-Step on 21 pieces of 5 to 12 s out of a demo of a jingle studio, three more kept aside: rank 32, 400 steps, 90 minutes on four cores. The error on the ones kept
    aside fell from 0.0685 to 0.0517. With the same words and the same seeds the sound came nearer to that of the demo (4.4, 3.8, 2.5 → 2.8, 2.1, 1.2, where 1 is as near as its own pieces are to each other).

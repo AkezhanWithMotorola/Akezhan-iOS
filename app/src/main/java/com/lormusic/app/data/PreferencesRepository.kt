@@ -935,6 +935,12 @@ class PreferencesRepository(context: Context) {
         return value
     }
 
+    /** How often every song was played. Reads the whole history: call it off the main thread. */
+    fun getSongPlayCounts(): Map<String, Int> = try {
+        val counts = JSONObject(prefs.getString(KEY_SONG_PLAY_COUNTS, "{}") ?: "{}")
+        buildMap { for (id in counts.keys()) put(id, counts.optInt(id, 0)) }
+    } catch (_: Exception) { emptyMap() }
+
     fun getTopPlayedSong(): Triple<String, String, Int>? {
         return try {
             val countsJson = prefs.getString(KEY_SONG_PLAY_COUNTS, "{}") ?: "{}"

@@ -36,32 +36,39 @@ internal object RadioStation {
         internal set
     var speaking by mutableStateOf(false)
         internal set
+    /** What Lorraine thinks about the evening, in a few words, when she is connected. */
+    var note by mutableStateOf<String?>(null)
+        internal set
+    /** What was asked for at the request desk. */
+    val orders = androidx.compose.runtime.mutableStateListOf<Order>()
     /** What the radio may play. */
     @Volatile var songs: List<Song> = emptyList()
         private set
 
-    fun start(songs: List<Song>) { this.songs = songs; line = null; on = true }
-    fun stop() { on = false; speaking = false }
+    fun start(songs: List<Song>) { this.songs = songs; line = null; note = null; on = true }
+    fun stop() { if (on) orders.clear(); on = false; speaking = false }
+
+    /** Asks for a song in one's own words. It comes when the one which plays has ended. */
+    fun order(text: String) { if (text.isNotBlank()) { orders.removeAll { it.state == Order.State.MISSING }; orders += Order(text.trim().take(200)) } }
+}
+
+/** A request. */
+internal class Order(val text: String) {
+    enum class State { NEW, SEARCHING, WAITING, PLAYING, MISSING }
+    var state by mutableStateOf(State.NEW)
+        internal set
+    var song by mutableStateOf<Song?>(null)
+        internal set
 }
 
 /** How the listener wants the radio. */
 internal class RadioWishes(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("radio", Context.MODE_PRIVATE)
     /** A host speaks between so many songs; 0 is never. */
-    var every get() = prefs.getInt("every", 2); set(value) = prefs.edit().putInt("every", value).apply()
+    var every get() = prefs.getInt("every", 1); set(value) = prefs.edit().putInt("every", value).apply()
     /** Null for both of them in turns. */
     var host: Host? get() = Host.entries.getOrNull(prefs.getInt("host", -1)); set(value) = prefs.edit().putInt("host", value?.ordinal ?: -1).apply()
     var jingles get() = prefs.getBoolean("jingles", true); set(value) = prefs.edit().putBoolean("jingles", value).apply()
-}
-
-/** A piece which was recorded before: a jingle, or words of a host. */
-internal class Clip(val file: String, val length: Long, val kind: String, val host: Host?, val text: String) {
-    val item: MediaItem get() = MediaItem.Builder().setMediaId(kind).setUri("asset:///radio/$file").build()
-
-    companion object {
-        fun load(json: String): List<Clip> = org.json.JSONArray(json).let { all -> List(all.length()) { all.getJSONObject(it) }.map { c ->
-            Clip(c.getString("file"), c.getLong("ms"), c.getString("kind"), c.optString("host").let { h -> Host.entries.firstOrNull { it.name == h } }, c.optString("text")) } }
-    }
 }
 
 /** Where someone may speak. @property here in the ending song, and @property there the same moment in the next one, in milliseconds. */
@@ -92,35 +99,53 @@ internal fun talkMoment(length: Long, mix: MixPlan, out: EdgeSound?, next: EdgeS
 }
 private const val STEP = 500.0
 
-/** Speaks into the music of [primary], which [mixer] mixes, while [RadioStation] is on. Lives as long as the player. */
+/** Runs the air over [primary], whose songs [mixer] mixes, while [RadioStation] is on: Lorraine decides, the desk builds, the hosts speak. Lives as long as the player. */
 @OptIn(UnstableApi::class)
 internal class RadioHost(private val context: Context, private val primary: ExoPlayer, private val mixer: AutoMixEngine) {
-    private class Talk(val from: String, val to: String, val items: List<MediaItem>, val length: Long, val lines: Map<Int, Line>) { var moment: Moment? = null }
+    /** What is said over the change of two songs. @property until when it has faded away. @property thin whether it brings music of its own, because there is hardly any. */
+    private class Talk(val from: String, val to: String, val file: File, val length: Long, val anchor: Double?, val lines: List<Pair<Double, Line>>, val until: Double, val thin: Boolean) { var moment: Moment? = null }
 
     private val handler = Handler(primary.applicationLooper)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // What goes wrong while something is prepared costs an announcement, not the music.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, e -> android.util.Log.w("Radio", "Not ready", e) })
     private val wishes = RadioWishes(context)
-    private val clips by lazy { runCatching { Clip.load(context.assets.open("radio/clips.json").bufferedReader().use { it.readText() }) }.getOrDefault(emptyList()) }
-    private val heard = context.getSharedPreferences("radio_talk", Context.MODE_PRIVATE)
     private val random = Random(System.currentTimeMillis())
+    private val director = RadioDirector(context, random)
+    private val maker = RadioMaker(context, random)
+    private val finder = Teasers(context)
+    private val heard = context.getSharedPreferences("radio_talk", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("radio", Context.MODE_PRIVATE)
+    /** Voices and other large networks one after the other: together they would take too much memory. */
     private val loading = Mutex()
     @Volatile private var ears: TalkModel? = null
-    /** Plays the hosts and the jingles. It does not ask for the audio focus: the music has it. */
+    /** Plays the hosts. It does not ask for the audio focus: the music has it. */
     private var air: ExoPlayer? = null
-    private var lines = emptyMap<Int, Line>()
     @Volatile private var was = false
     private var talk: Talk? = null
+    /** What [air] has been given, and whether it was told to begin. */
+    private var loaded: Talk? = null
+    private var begun = false
     private var preparing: Job? = null
     private var pair: Pair<String, String>? = null
+    private var building: Job? = null
+    private var builtFor: Pair<String, String>? = null
     private var checking: Job? = null
     private var checked: String? = null
+    private var deciding: Job? = null
+    private var act: Act? = null
     private var song: String? = null
     private var count = 0
+    private var since = 0
     private var pattern: String? = null
+    private val said = ArrayDeque<String>()
+    private val lately = ArrayDeque<String>()
+    private var plays = emptyMap<String, Int>()
     private var lastHost = Host.TIMUR
-    private var used = ArrayDeque<String>()
     private var file = 0
     private var look = 0L
+    /** How long the player of the hosts takes until something is heard, measured every time. */
+    private var lag = prefs.getFloat("lag", 90f)
+    private var measured = true
 
     private val tick = object : Runnable {
         override fun run() {
@@ -133,99 +158,257 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
     private fun update() {
         if (!RadioStation.on || ExternalPlaybackSession.active) { if (was) off(); return }
         val current = primary.currentMediaItem ?: return
-        if (!was) { was = true; count = 0; song = current.mediaId; open(current) }
+        if (!was) { was = true; count = 0; since = 0; song = null; begin() }
+        val here = Breaks[current.mediaId]
+        if (song != current.mediaId) { song = current.mediaId; changed(current, here) }
         // Whoever pauses the music does not want to hear the host, either; and nobody speaks into a phone call, for which the system holds the music.
         val goes = primary.playWhenReady && primary.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
-        air?.let { if (RadioStation.speaking && it.playWhenReady != goes) it.playWhenReady = goes }
-        duck()
-        if (song != current.mediaId) { song = current.mediaId; count++ }
-        refill()
-        check()
+        air?.let { if (begun && RadioStation.speaking && it.playWhenReady != goes) it.playWhenReady = goes }
+        for (order in RadioStation.orders.filter { it.state == Order.State.NEW }) take(order)
+        val now = primary.currentPosition
+        if (here != null) {
+            if (!begun) { val line = here.lines.lastOrNull { it.first <= now }; line?.let { RadioStation.line = it.second }; RadioStation.speaking = line != null && now < line.first + 900 + line.second.shown.length * 72 && primary.isPlaying }
+            duck(); return
+        }
+        follow(); duck(); refill(); check(); tidy(now)
         if (RadioStation.speaking) return
         val next = primary.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let(primary::getMediaItemAt)
-        val now = primary.currentPosition
-        talk?.let { ready ->
-            val moment = ready.moment
-            if (ready.from == current.mediaId && ready.to == next?.mediaId) {
-                val time = SystemClock.elapsedRealtime()
-                // What is known of both songs gets better while they are listened to.
-                if (time >= look) { look = time + 700; mixer.talkAt(ready.length, now)?.let { ready.moment = it } }
-                ready.moment?.let { if (now >= it.here && now < it.here + 2500 && primary.isPlaying) speak(ready) }
-            } else if (ready.to == current.mediaId && pair?.first == ready.from) {
-                // The songs have changed already. Without a mix the first moment is as good as any.
-                val at = moment?.there ?: 300
-                if (now >= at - 100 && now < at + 4000) { if (primary.isPlaying) speak(ready) } else if (now >= at + 4000 || at > now + 60_000) talk = null
-            } else talk = null
+        talk?.let { ready -> meet(ready, current, next, now) }
+        if (next == null || primary.duration <= 0) return
+        val remaining = primary.duration - now; val two = current.mediaId to next.mediaId
+        if (Breaks.isOne(next.mediaId) || talk != null) return
+        val order = RadioStation.orders.firstOrNull { it.state == Order.State.WAITING && it.song?.id == next.mediaId }
+        if (builtFor != two && remaining > 16_000 && !mixer.busy) {
+            if (order != null) build(two, "Стол заказов") { desk(next) }
+            else if (act?.kind == Act.Kind.TEASERS && !mixer.choosing) build(two, "Скоро в эфире") { teasers(next) }
         }
-        if (next == null || pair == current.mediaId to next.mediaId || talk != null) return
-        val remaining = primary.duration - now
-        if (primary.duration <= 0 || remaining > 62_000 || mixer.choosing) return
-        pair = current.mediaId to next.mediaId
+        // It took too long: then at least the name of the next song is said.
+        if (building?.isActive == true && builtFor == two) { if (remaining > 28_000) return; building?.cancel() }
+        if (pair == two || remaining > 62_000 || mixer.choosing || deciding?.isActive == true && remaining > 45_000) return
+        pair = two
         preparing?.cancel()
-        val every = wishes.every
-        if (every > 0 && (count + 1) % every == 0) preparing = scope.launch { talk = write(current, next) }
-        else if (wishes.jingles && every != 1 && (count + 1) % 3 == 0) clip("sweep")?.let { talk = Talk(current.mediaId, next.mediaId, listOf(it.item), it.length, emptyMap()) }
+        val every = wishes.every; val decided = act?.takeIf { it.kind != Act.Kind.TEASERS } ?: Act(Act.Kind.NAME)
+        preparing = when {
+            order == null && (decided.kind == Act.Kind.QUIET || every == 0 || (count - 1) % every != 0) -> if (wishes.jingles && count % 3 == 0) scope.launch { talk = write(current, next, null) } else null
+            else -> scope.launch { talk = write(current, next, decided) }
+        }
     }
 
-    /** Down quickly, up slowly, as a hand at the desk would do it. */
+    /** The station has just been turned on. */
+    private fun begin() {
+        lately.clear(); said.clear()
+        scope.launch {
+            plays = withContext(Dispatchers.IO) { Recommended.plays() }
+            // The first songs play already while she thinks about the ones after them.
+            val (order, why) = director.playlist(RadioStation.songs.let { all -> director.order(all, plays, Recommended.loved, emptySet()) }, plays, Recommended.loved, clock().first) ?: return@launch
+            RadioStation.note = why
+            val from = primary.currentMediaItemIndex + 1 + (if (Breaks.isOne(primary.currentMediaItem?.mediaId)) 1 else 0)
+            if (!was || mixer.busy || from >= primary.mediaItemCount) return@launch
+            val stay = (0 until from).map { primary.getMediaItemAt(it).mediaId }.toSet(); val asked = SharedPlayerHolder.chosen.toSet()
+            val rest = (from until primary.mediaItemCount).map(primary::getMediaItemAt); val new = order.filter { it.id !in stay && it.id !in asked }
+            for (song in new) Recommended.taken[song.id] = song
+            val names = new.map { it.id }.toSet()
+            primary.replaceMediaItems(from, primary.mediaItemCount, rest.filter { it.mediaId in asked } + new.map { it.toMediaItem() } + rest.filter { it.mediaId !in names && it.mediaId !in asked })
+        }
+    }
+
+    /** Another song has begun: what comes after it is decided now, while there is time. */
+    private fun changed(current: MediaItem, here: Break?) {
+        act = null; deciding?.cancel()
+        for (order in RadioStation.orders.toList()) if (order.state == Order.State.PLAYING) RadioStation.orders.remove(order) else if (order.song?.id == current.mediaId && order.state == Order.State.WAITING) order.state = Order.State.PLAYING
+        if (here != null) { if (here.song.title == "Скоро в эфире") since = 0; return }
+        count++; since++
+        lately += current.mediaId; while (lately.size > 40) lately.removeFirst()
+        deciding = scope.launch {
+            delay(3000)
+            while (mixer.choosing || primary.duration <= 0) delay(400)
+            val from = primary.currentMediaItemIndex + 1; val (hour, minute) = clock()
+            val coming = (from until minOf(primary.mediaItemCount, from + 12)).map(primary::getMediaItemAt).filterNot { Breaks.isOne(it.mediaId) }.map { it.mediaId to about(it, mixer.tone(it)) }
+            val waiting = RadioStation.orders.any { it.state != Order.State.PLAYING && it.state != Order.State.MISSING }
+            val decided = director.act(OnTheAir(about(current, mixer.tone(current)), coming, hour, minute, since, count, said.toList(), waiting))
+            act = decided; decided.why?.let { RadioStation.note = it }
+            // She wants another song to follow.
+            val place = primary.currentMediaItemIndex + 1
+            if (decided.next != null && place < primary.mediaItemCount && primary.getMediaItemAt(place).mediaId.let { it != decided.next && it !in SharedPlayerHolder.chosen && !Breaks.isOne(it) } && !mixer.busy && primary.duration - primary.currentPosition > 50_000) {
+                val at = (place until primary.mediaItemCount).firstOrNull { primary.getMediaItemAt(it).mediaId == decided.next } ?: return@launch
+                SharedPlayerHolder.chosen += decided.next; primary.moveMediaItem(at, place)
+            }
+        }
+    }
+
+    /** Down quickly, up slowly, as a hand at the desk would do it. The name of the station is sung with the music, not over it. */
     private fun duck() {
-        val low = if (air?.currentMediaItem?.mediaId in JINGLES) .34f else .24f
-        val to = if (RadioStation.speaking && primary.isPlaying) low else 1f
+        val ready = loaded; val at = air?.currentPosition ?: 0
+        val low = if (ready == null) 1f else if (ready.thin) .16f else if (at < (ready.lines.firstOrNull()?.first ?: 1e9) - 500) .5f else .3f
+        val to = if (begun && RadioStation.speaking && primary.isPlaying && at < (ready?.until ?: 0.0)) low else 1f
         val now = mixer.duck
-        mixer.duck = if (to < now) maxOf(to, now * .82f) else minOf(to, now * 1.045f + .002f)
+        mixer.duck = if (to < now) maxOf(to, now * .84f) else minOf(to, now * 1.045f + .002f)
     }
 
-    private fun speak(what: Talk) {
-        talk = null
-        lines = what.lines
+    /** Waits for the moment of [ready], and begins on time. */
+    private fun meet(ready: Talk, current: MediaItem, next: MediaItem?, now: Long) {
+        val moment = ready.moment
+        if (ready.from == current.mediaId && ready.to == next?.mediaId) {
+            val time = SystemClock.elapsedRealtime()
+            // What is known of both songs gets better while they are listened to; but shortly before the moment it stays.
+            if (time >= look && (moment == null || moment.here - now > 2500)) { look = time + 700; mixer.talkAt(ready.length, now + 400, ready.anchor)?.let { ready.moment = it } }
+            ready.moment?.let {
+                val left = it.here - now
+                if (left < 6000 && loaded !== ready) load(ready)
+                if (left in -2500L..400L && primary.isPlaying) speak(ready, left)
+            }
+        } else if (ready.to == current.mediaId && pair?.first == ready.from) {
+            // The songs have changed already. Without a mix the first moment is as good as any.
+            val at = moment?.there ?: 300
+            if (now >= at - 400 && now < at + 4000) { if (primary.isPlaying) speak(ready, at - now) } else if (now >= at + 4000 || at > now + 60_000) talk = null
+        } else talk = null
+    }
+
+    private fun load(ready: Talk) {
         val player = air ?: ExoPlayer.Builder(context.applicationContext).build().also { made ->
             air = made
-            made.addListener(object : Player.Listener {
-                override fun onEvents(player: Player, events: Player.Events) {
-                    lines[player.currentMediaItemIndex]?.takeIf { player.playWhenReady && player.playbackState == Player.STATE_READY }?.let { RadioStation.line = it }
-                    if (player.playbackState == Player.STATE_ENDED || player.playerError != null) RadioStation.speaking = false
-                }
-            })
+            made.addListener(object : Player.Listener { override fun onEvents(player: Player, events: Player.Events) { if (begun && (player.playbackState == Player.STATE_ENDED || player.playerError != null)) { begun = false; loaded = null; RadioStation.speaking = false } } })
         }
-        RadioStation.speaking = true
-        player.setMediaItems(what.items)
+        begun = false; loaded = ready
+        player.playWhenReady = false
+        player.setMediaItem(MediaItem.fromUri(Uri.fromFile(ready.file)))
         player.prepare()
-        player.play()
     }
 
-    /** The station goes on: a jingle at once, and a greeting as soon as it is made. */
-    private fun open(current: MediaItem) {
-        if (wishes.jingles) clip("open")?.let { speak(Talk("", "", listOf(it.item), it.length, emptyMap())) }
-        if (wishes.every == 0) return
+    private fun speak(ready: Talk, left: Long) {
+        talk = null
+        if (loaded !== ready) load(ready)
+        RadioStation.speaking = true
+        val from = song
+        handler.postDelayed({
+            if (loaded !== ready || !RadioStation.on) return@postDelayed
+            if (!primary.isPlaying && song == from) { RadioStation.speaking = false; loaded = null; return@postDelayed }
+            begun = true; measured = false; air?.play()
+        }, (left - lag.toLong()).coerceAtLeast(0))
+    }
+
+    /** Which line is heard, and how late it began. */
+    private fun follow() {
+        val ready = loaded ?: return; val player = air ?: return
+        if (!begun || !player.isPlaying) return
+        val at = player.currentPosition
+        ready.lines.lastOrNull { it.first <= at + 150 }?.let { if (RadioStation.line !== it.second) RadioStation.line = it.second }
+        val here = ready.moment?.here
+        if (!measured && at > 700 && song == ready.from && here != null) {
+            measured = true; val late = primary.currentPosition - here - at
+            if (kotlin.math.abs(late) < 400) { lag = (lag + late * .5f).coerceIn(0f, 400f); prefs.edit().putFloat("lag", lag).apply() }
+        }
+    }
+
+    /** What is laid over the change of two songs. @param act null for the name of the station alone. */
+    private suspend fun write(current: MediaItem, next: MediaItem, act: Act?): Talk? {
+        val here = mixer.tone(current); val begins = about(next, mixer.tone(next)); val host = act?.host ?: host()
+        var line: Line? = null; var call: String? = null
+        if (act != null) {
+            val own = act.say?.let { if (act.next == null || act.next == next.mediaId) RadioWords.written(host, it) else null }
+            line = own ?: (if (act.kind == Act.Kind.STORY) RadioWords.story(host, begins, random) ?: clock().let { (h, m) -> RadioWords.between(host, about(current, here), begins, h, m, random, pattern).also { pattern = it.first }.second } else null)
+                ?: RadioWords.name(host, begins, random, pattern)?.also { pattern = it.first }?.second
+            call = if (!wishes.jingles || act.kind == Act.Kind.LOGO) null else if (act.kind == Act.Kind.STORY) (if (begins.plays >= 5) "hit" else if (begins.plays == 0) "new" else null) else "next".takeIf { random.nextInt(3) > 0 }
+        }
+        val sung = wishes.jingles && (act == null || act.kind == Act.Kind.LOGO)
+        val voice = line?.let { voice(it) }
+        // Without memory for a voice something recorded is heard.
+        val spare = if (line != null && voice == null) maker.pick("words") { it.host == host } else null
+        val sound = voice ?: spare?.let { maker.open(it) }; val words = if (voice != null) line else spare?.let { Line(host, it.text, "") }
+        val thin = mixer.quietAt(9000)
+        val made = maker.talk(sound, words, Tune(here), call, sung, thin) ?: return null
+        words?.let { said += it.shown; while (said.size > 8) said.removeFirst() }
+        val target = File(context.cacheDir, "radio/say-${file++ % 3}.wav")
+        withContext(Dispatchers.IO) { made.sound.write(target) }
+        return Talk(current.mediaId, next.mediaId, target, made.sound.ms.toLong(), made.anchor, made.lines, made.sound.until(.035), thin)
+    }
+
+    /** Puts a piece of radio between two songs, when it is ready in time and both are still there. */
+    private fun build(two: Pair<String, String>, title: String, what: suspend () -> Made?) {
+        builtFor = two
+        building?.cancel(); preparing?.cancel(); talk = null
+        building = scope.launch {
+            val made = what()?.takeIf { it.sound.ms > 3000 }
+            val index = primary.currentMediaItemIndex
+            fun fits() = was && primary.currentMediaItem?.mediaId == two.first && index + 1 < primary.mediaItemCount && primary.getMediaItemAt(index + 1).mediaId == two.second && !mixer.busy && primary.duration - primary.currentPosition > 9000 + made!!.lead
+            if (made == null || !fits()) { if (act?.kind == Act.Kind.TEASERS) act = Act(Act.Kind.NAME); return@launch }
+            val ready = Breaks.keep(context, made, title)
+            if (!fits()) return@launch
+            SharedPlayerHolder.chosen += two.second
+            primary.addMediaItem(index + 1, ready.song.toMediaItem())
+        }
+    }
+
+    private suspend fun desk(next: MediaItem): Made? {
+        val tone = mixer.tone(next, true); val host = host()
+        val line = RadioWords.order(host, about(next, tone), random)
+        return coroutineScope {
+            val voice = async { line?.let { voice(it) } }; val spots = spots(next); val own = spots?.calm?.let { calm(next, it) }; val said = voice.await()
+            maker.desk(said, line.takeIf { said != null }, tune(tone, spots), own)
+        }
+    }
+
+    /** The first one is the next song, the others are from the songs after it. */
+    private suspend fun teasers(next: MediaItem): Made? {
+        val from = primary.currentMediaItemIndex + 2
+        val rest = (from until minOf(primary.mediaItemCount, from + 24)).map(primary::getMediaItemAt).filterNot { Breaks.isOne(it.mediaId) }
+        val ready = ArrayList<Teaser>(); var first: Spots? = null
+        for (item in listOf(next) + rest) {
+            // The end of the song which plays is near.
+            if (ready.size == MOST || ready.size >= 2 && primary.duration - primary.currentPosition < 45_000) break
+            val song = songOf(item) ?: continue; val spots = spots(item)
+            if (item === next) first = spots
+            val spot = spots?.let { finder.any(it, random) }
+            if (spot == null) { if (item === next) return null else continue }
+            val beat = VoiceEffects.within(spot.beat ?: 500.0); val before = minOf(beat * 2, spot.from)
+            val sound = finder.cut(item, spot.from - before, before + spot.length + beat * 2) ?: if (item === next) return null else continue
+            ready += Teaser(song, spot, sound, before)
+        }
+        if (ready.size < 3) return null
+        // From one to the next as little changes in tempo as possible.
+        val row = arrayListOf(ready.removeAt(0))
+        while (ready.isNotEmpty()) { val now = row.last().spot.beat; row += ready.removeAt(ready.indices.minByOrNull { i -> val b = ready[i].spot.beat; if (now == null || b == null) .5 else MixModel.log2(b / now).let { o -> kotlin.math.abs(o - Math.rint(o)) } }!!) }
+        val host = host(); val line = RadioWords.coming(host, row.map { about(it.song.toMediaItem(), null) }, random)
+        return coroutineScope {
+            val voice = async { line?.let { voice(it) } }; val tone = mixer.tone(next, true); val own = first?.calm?.let { calm(next, it) }; val said = voice.await()
+            maker.teasers(row, said, line.takeIf { said != null }, tune(tone, first), own)
+        }
+    }
+    private fun tune(tone: TrackTone?, spots: Spots?) = Tune(spots?.calm?.beat ?: spots?.best?.firstOrNull()?.beat ?: tone?.bpm?.let { 60_000 / it }, tone?.key?.takeIf { tone.sure >= .35 }, tone)
+    private suspend fun calm(item: MediaItem, spot: Spot) = finder.cut(item, spot.from, spot.length + 12)?.let { it to spot.length }
+    private fun songOf(item: MediaItem) = Recommended.taken[item.mediaId] ?: RadioStation.songs.firstOrNull { it.id == item.mediaId }
+    private suspend fun spots(item: MediaItem): Spots? {
+        val far = mixer.remote(item)
+        if (far && !mixer.free) return null
+        return mixer.spots(finder, item, songOf(item)?.durationMs ?: return null, far)
+    }
+
+    /** Somebody has asked for a song. */
+    private fun take(order: Order) {
+        order.state = Order.State.SEARCHING
         scope.launch {
-            val host = host(); val (hour, minute) = clock()
-            // A slow phone may need too long for its own words: then something recorded is heard in time.
-            val made = scope.async { say(RadioWords.greeting(host, about(current, null), hour, minute, random)) }
-            val said = withTimeoutOrNull(17_000) { made.await() } ?: recorded(host) ?: return@launch
-            // The jingle is not interrupted; and a greeting in the middle of a song would be strange.
-            while (RadioStation.speaking) delay(50)
-            if (RadioStation.on && primary.currentMediaItem?.mediaId == current.mediaId && primary.currentPosition < 25_000) speak(Talk("", "", listOf(said.first), said.second, mapOf(0 to said.third)))
+            val song = runCatching { director.find(order.text, Recommended.library.ifEmpty { RadioStation.songs }) { mixer.tone(it) } }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+            if (!was || order !in RadioStation.orders) return@launch
+            if (song == null) { order.state = Order.State.MISSING; return@launch }
+            order.song = song
+            // After the song which plays; and when that is ending already, or something was built for its end, after the next one. Requests come in the order in which they were made.
+            while (mixer.busy) delay(300)
+            Recommended.taken[song.id] = song
+            var place = primary.currentMediaItemIndex + 1
+            if (Breaks.isOne(primary.currentMediaItem?.mediaId) || place < primary.mediaItemCount && Breaks.isOne(primary.getMediaItemAt(place).mediaId)) place += if (Breaks.isOne(primary.currentMediaItem?.mediaId)) 1 else 2
+            else if (primary.duration > 0 && primary.duration - primary.currentPosition < 25_000) place++
+            val others = RadioStation.orders.filter { it.state == Order.State.WAITING }.mapNotNull { it.song?.id }
+            while (place < primary.mediaItemCount && (primary.getMediaItemAt(place).mediaId in others || Breaks.isOne(primary.getMediaItemAt(place).mediaId))) place++
+            SharedPlayerHolder.chosen += song.id
+            val there = (primary.currentMediaItemIndex + 1 until primary.mediaItemCount).firstOrNull { primary.getMediaItemAt(it).mediaId == song.id }
+            if (primary.currentMediaItem?.mediaId == song.id) { order.state = Order.State.PLAYING; return@launch }
+            if (there == null) primary.addMediaItem(place.coerceAtMost(primary.mediaItemCount), song.toMediaItem()) else primary.moveMediaItem(there, place.coerceAtMost(primary.mediaItemCount - 1))
+            order.state = Order.State.WAITING; act = null
         }
     }
 
-    /** What is said between two songs, or null when that did not work. */
-    private suspend fun write(current: MediaItem, next: MediaItem): Talk? {
-        val host = host()
-        val jingle = if (wishes.jingles && random.nextInt(3) > 0) clip("ident") else null
-        val (item, length, line) = (if (random.nextInt(4) == 0) recorded(host) else null) ?: run {
-            val (hour, minute) = clock()
-            val (way, line) = RadioWords.between(host, about(current, mixer.tone(current)), about(next, mixer.tone(next)), hour, minute, random, pattern)
-            pattern = way
-            say(line) ?: recorded(host) ?: return null
-        }
-        return Talk(current.mediaId, next.mediaId, listOfNotNull(jingle?.item, item), length + (jingle?.length ?: 0), mapOf((if (jingle != null) 1 else 0) to line))
-    }
-
-    /** Words which were recorded before. */
-    private fun recorded(host: Host) = clip("words", host)?.let { Triple(it.item, it.length, Line(host, it.text, "")) }
-
-    /** Null when it did not work, or when the phone has no memory to spare for a voice. */
-    private suspend fun say(line: Line): Triple<MediaItem, Long, Line>? = withContext(Dispatchers.Default) {
+    /** What a host says, spoken, as it comes from a studio. Null when it did not work, or when the phone has no memory to spare for a voice. */
+    private suspend fun voice(line: Line): Sound? = withContext(Dispatchers.Default) {
         runCatching {
             val sound = loading.withLock {
                 if (!was || !roomy()) return@withContext null
@@ -233,12 +416,8 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
                 val network = context.assets.openFd(RadioVoice.FILE).use { f -> FileInputStream(f.fileDescriptor).channel.map(FileChannel.MapMode.READ_ONLY, f.startOffset, f.length) }
                 RadioVoice(network).use { it.say(sounds, line.host.voice) }
             }
-            val ready = studio(sound ?: return@withContext null, RadioVoice.RATE, line.host.air)
-            // One is heard while the next one is written.
-            val target = File(context.cacheDir, "radio/say-${file++ % 3}.wav")
-            writeWave(target, ready, RadioVoice.RATE)
-            Triple(MediaItem.Builder().setMediaId("say").setUri(Uri.fromFile(target)).build(), ready.size * 1000L / RadioVoice.RATE, line)
-        }.onFailure { android.util.Log.w("Radio", "The host is silent", it) }.getOrNull()
+            wide(studio(sound ?: return@withContext null, RadioVoice.RATE, line.host.air), RadioVoice.RATE)
+        }.onFailure { if (it is CancellationException) throw it; android.util.Log.w("Radio", "The host is silent", it) }.getOrNull()
     }
     private fun read(file: String) = context.assets.open(file).use { it.readBytes() }
     private fun roomy(): Boolean {
@@ -246,27 +425,25 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
         return !memory.lowMemory && memory.availMem - memory.threshold > 500L * 1024 * 1024
     }
 
-    private fun about(item: MediaItem, tone: TrackTone?) = OnAir(item.mediaMetadata.title?.toString().orEmpty(), item.mediaMetadata.artist?.toString().orEmpty(), tone?.bpm)
+    private fun about(item: MediaItem, tone: TrackTone?) = OnAir(item.mediaMetadata.title?.toString().orEmpty(), item.mediaMetadata.artist?.toString().orEmpty(), tone?.bpm, plays[item.mediaId] ?: 0)
     private fun clock() = Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) to it.get(Calendar.MINUTE) }
     private fun host() = (wishes.host ?: if (lastHost == Host.ALIYA) Host.TIMUR else Host.ALIYA).also { lastHost = it }
-
-    /** One which was not heard lately. */
-    private fun clip(kind: String, host: Host? = null): Clip? {
-        val all = clips.filter { it.kind == kind && (host == null || it.host == host) }
-        val fresh = all.filter { it.file !in used }.ifEmpty { all }.randomOrNull(random) ?: return null
-        used += fresh.file; while (used.size > 12) used.removeFirst()
-        return fresh
-    }
 
     /** The radio does not end. */
     private fun refill() {
         val left = primary.mediaItemCount - primary.currentMediaItemIndex
         if (left > 4 || RadioStation.songs.isEmpty()) return
-        val lately = (maxOf(0, primary.mediaItemCount - RadioStation.songs.size / 2) until primary.mediaItemCount).map { primary.getMediaItemAt(it).mediaId }.toSet()
-        val more = RadioStation.songs.filter { it.id !in lately }.shuffled(random).take(20)
+        val there = (maxOf(0, primary.mediaItemCount - RadioStation.songs.size / 2) until primary.mediaItemCount).map { primary.getMediaItemAt(it).mediaId }.toSet()
+        val more = director.order(RadioStation.songs.filter { it.id !in there }, plays, Recommended.loved, lately.toSet()).take(20)
         if (more.isEmpty()) return
         for (song in more) Recommended.taken[song.id] = song
         primary.addMediaItems(more.map { it.toMediaItem() })
+    }
+
+    /** A piece of radio is heard once: whoever goes back wants to hear the song before it. */
+    private fun tidy(now: Long) {
+        val before = primary.currentMediaItemIndex - 1
+        if (now > 9000 && before >= 0 && !mixer.busy && Breaks.isOne(primary.getMediaItemAt(before).mediaId)) primary.removeMediaItem(before)
     }
 
     /** What is not music is taken out before its turn comes. */
@@ -278,12 +455,12 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
         checking = scope.launch {
             val talks = isTalk(item) ?: false
             heard.edit().putBoolean(item.mediaId, talks).apply()
-            if (!talks || !RadioStation.on || primary.mediaItemCount < 2) return@launch
+            if (!talks || !RadioStation.on || primary.mediaItemCount < 2 || item.mediaId in SharedPlayerHolder.chosen) return@launch
             val place = (0 until primary.mediaItemCount).firstOrNull { primary.getMediaItemAt(it).mediaId == item.mediaId } ?: return@launch
             primary.removeMediaItem(place)
         }
     }
-    private fun known(item: MediaItem) = item.localConfiguration?.uri?.scheme !in FILES || heard.contains(item.mediaId)
+    private fun known(item: MediaItem) = item.localConfiguration?.uri?.scheme !in FILES || Breaks.isOne(item.mediaId) || heard.contains(item.mediaId)
 
     private suspend fun isTalk(item: MediaItem): Boolean? = runCatching {
         // Talk at two places of it is no intro of a song.
@@ -297,13 +474,13 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
         }
     }.getOrNull()
 
-    private fun silence() { talk = null; preparing?.cancel(); air?.stop(); RadioStation.speaking = false; mixer.duck = 1f }
+    private fun silence() { talk = null; loaded = null; begun = false; preparing?.cancel(); air?.stop(); RadioStation.speaking = false; mixer.duck = 1f }
 
     private fun off() {
         was = false
         silence()
-        pair = null; checked = null
-        checking?.cancel()
+        pair = null; builtFor = null; checked = null; act = null
+        checking?.cancel(); building?.cancel(); deciding?.cancel()
         air?.release(); air = null
         val ear = ears; ears = null
         kotlin.concurrent.thread(name = "radio off") { ear?.close() }
@@ -311,8 +488,18 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
 
     fun close() { handler.removeCallbacks(tick); scope.cancel(); off(); RadioStation.stop() }
 
-    private companion object {
-        val JINGLES = setOf("open", "ident", "sweep")
-        val FILES = setOf("file", "content")
+    companion object {
+        private val FILES = setOf("file", "content")
+        /** More teasers than that nobody wants to hear at once. */
+        private const val MOST = 10
+
+        /** The first thing which is heard when the station is turned on, made for the [first] song. Null when it could not be made: then the song just begins. */
+        suspend fun opening(context: Context, first: Song): Song? = runCatching {
+            val wishes = RadioWishes(context); val item = first.toMediaItem()
+            val host = if (wishes.every == 0) null else wishes.host ?: Host.entries.random()
+            // Four seconds are as long as anybody waits for a radio.
+            val tone = TrackAnalyzer(context).use { ears -> MixModel.of(context)?.let { model -> if (ears.remote(item) && !ears.knows(item)) null else withTimeoutOrNull(4000) { ears.tone(item, model) } } }
+            RadioMaker(context).opening(Tune(tone), host, Calendar.getInstance().get(Calendar.HOUR_OF_DAY), wishes.jingles)?.let { Breaks.keep(context, it, RADIO_NAME).song }
+        }.onFailure { if (it is CancellationException) throw it; android.util.Log.w("Radio", "No opening", it) }.getOrNull()
     }
 }

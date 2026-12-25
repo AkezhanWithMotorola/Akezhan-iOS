@@ -38,6 +38,11 @@
 - Automatic gapless transitions between local audio files and remote streams.
 - **Unified Favorites**: A single dedicated hub for favorite tracks across all platforms.
 
+### 📻 Radio Akezhan
+- A station of your own songs, run by Lorraine: two AI hosts name every song, the station's name is sung in the key and on the beat of the song, and up to ten teasers show what comes next.
+- **Request desk**: ask for a song or a mood in your own words; it is found while the current song plays.
+- Voices, effects, jingles and teasers are made on the phone ([how](tools/radio/README.md)). With a language model connected to Lorraine she decides what is said; without one she follows rules on the phone.
+
 ### 🎨 Material 3 Expressive & Liquid Glass Design
 - **Material You Dynamic Theming**: Monet color palette dynamically generated from the user's wallpaper.
 - **Apple Liquid Glass & Frosted Blur**: Hardware-accelerated real-time blur (`RenderEffect` / `Haze`) with customizable intensity.
@@ -104,6 +109,7 @@ cd Akezhan-iOS
   - **YouTube Music**: персональные подборки, «Моя волна», чарты, скачивание песен с тегами и обложками, вход через Google.
   - **SoundCloud**: поиск треков, жанровые чарты, Daily Drops, профиль пользователя, скачивание треков и экспорт ссылок.
 - **Общие плейлисты и избранное**: объединяйте локальные треки, YouTube Music и SoundCloud в единые плейлисты с бесшовным переключением.
+- **Радио Акежана**: эфир из твоей музыки, который ведёт Лоррейн. Ведущие называют каждую песню, название станции поётся в тональности и ритме трека, до десяти тизеров показывают, что будет дальше, а «Стол заказов» находит песню по твоим словам, пока играет текущая.
 - **Дизайн Material 3 Expressive и Liquid Glass**: адаптивные цвета Material You под обои рабочего стола, эффекты матового стекла и размытия (Blur), анимированный волнистый слайдер.
 - **Смена иконок приложения**: Стандартная, Минимализм и Классика (Old) с уникальными анимациями запуска.
 - **Встроенный TagFix**: интеллектуальное авто-исправление тегов и очистка названий файлов.

@@ -24,6 +24,8 @@ internal class TrackAnalyzer(private val context: Context) : AutoCloseable {
     /** Loaded when it is first needed, away from the main thread. Without it the simpler ways to hear a beat remain. */
     private val loaded = lazy { runCatching { SoundModel(context.assets.open(SoundModel.FILE).use { it.readBytes() }) }.onFailure { android.util.Log.w("AutoMix", "No ears", it) }.getOrNull() }
     private val ears by loaded
+    /** The network which hears, for others who want to ask it. Not on the main thread: it is loaded now. */
+    fun ears() = ears
 
     /** Not on this thread: the network may be busy for a second. */
     override fun close() { kotlin.concurrent.thread(name = "ears") { if (loaded.isInitialized()) ears?.close() } }
