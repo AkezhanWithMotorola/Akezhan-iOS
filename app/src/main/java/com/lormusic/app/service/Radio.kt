@@ -341,7 +341,7 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
 
     private suspend fun desk(next: MediaItem): Made? {
         val tone = mixer.tone(next, true); val host = host()
-        val line = RadioWords.order(host, about(next, tone), random)
+        val line = if (wishes.every == 0) null else RadioWords.order(host, about(next, tone), random)
         return coroutineScope {
             val voice = async { line?.let { voice(it) } }; val spots = spots(next); val own = spots?.calm?.let { calm(next, it) }; val said = voice.await()
             maker.desk(said, line.takeIf { said != null }, tune(tone, spots), own)
@@ -368,7 +368,7 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
         // From one to the next as little changes in tempo as possible.
         val row = arrayListOf(ready.removeAt(0))
         while (ready.isNotEmpty()) { val now = row.last().spot.beat; row += ready.removeAt(ready.indices.minByOrNull { i -> val b = ready[i].spot.beat; if (now == null || b == null) .5 else MixModel.log2(b / now).let { o -> kotlin.math.abs(o - Math.rint(o)) } }!!) }
-        val host = host(); val line = RadioWords.coming(host, row.map { about(it.song.toMediaItem(), null) }, random)
+        val host = host(); val line = if (wishes.every == 0) null else RadioWords.coming(host, row.map { about(it.song.toMediaItem(), null) }, random)
         return coroutineScope {
             val voice = async { line?.let { voice(it) } }; val tone = mixer.tone(next, true); val own = first?.calm?.let { calm(next, it) }; val said = voice.await()
             maker.teasers(row, said, line.takeIf { said != null }, tune(tone, first), own)
