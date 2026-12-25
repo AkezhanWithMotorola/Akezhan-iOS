@@ -1,0 +1,54 @@
+[
+ {
+  "bed": "bed-house-42.wav",
+  "name": "open-house-42",
+  "say": "Т+олько тво+я м+узыка. Т+олько в тво+ём телеф+оне.",
+  "host": 1
+ },
+ {
+  "bed": "bed-disco-41.wav",
+  "name": "open-disco-41",
+  "say": "Сд+елай погр+омче! Мы начин+аем.",
+  "host": 1
+ },
+ {
+  "bed": "bed-rock-41.wav",
+  "name": "open-rock-41",
+  "say": "Никак+ой рекл+амы. Т+олько тво+и п+есни.",
+  "host": 0
+ },
+ {
+  "bed": "bed-synthwave-41.wav",
+  "name": "open-synthwave-41",
+  "say": "Тво+я волн+а. Тво+й р+итм.",
+  "host": 1
+ },
+ {
+  "bed": "bed-house-41.wav",
+  "name": "logo-house-41"
+ },
+ {
+  "bed": "bed-disco-42.wav",
+  "name": "logo-disco-42"
+ },
+ {
+  "bed": "bed-rnb-41.wav",
+  "name": "logo-rnb-41"
+ },
+ {
+  "bed": "hit-12.wav",
+  "name": "logo-hit-12"
+ },
+ {
+  "bed": "pop-12.wav",
+  "name": "logo-pop-12"
+ },
+ {
+  "bed": "dance-12.wav",
+  "name": "logo-dance-12"
+ },
+ {
+  "bed": "urban-12.wav",
+  "name": "logo-urban-12"
+ }
+]

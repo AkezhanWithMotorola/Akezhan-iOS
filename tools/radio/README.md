@@ -7,7 +7,8 @@ The station of AkeHook: the songs of the listener, mixed by AutoMix, with two ho
 | hosts | [Kokoro in Russian by zaakirio](https://huggingface.co/zaakirio/kokoro-ru): `sveta` is Алия, `dima` is Тимур (`export.py`) | `voice.onnx`, 84 MB |
 | how a word is said: the stress, and every sound | a small network taught here (`speech/`) and a list of what it does not know by itself | `speech.onnx`, 3 MB; `words.txt`, 1.3 MB |
 | phrases of the station which never change | the same two voices (`words.py`) | recordings |
-| jingles | [ACE-Step v1 3.5B](https://github.com/ace-step/ACE-Step) (`jingles.py`, `jingles.json`), 26 made, the best kept | recordings |
+| music of the jingles | [ACE-Step v1 3.5B](https://github.com/ace-step/ACE-Step), taught here what jingles are like (`lora.py`, `jingles.py`, `jingles.json`); 36 made, the best kept | recordings |
+| the name of the station, sung in them | Алия: Kokoro on the notes, then [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) v2 taught her voice (`rvc/`) | recordings |
 | keeping recordings of talk out of the music | [YAMNet](https://huggingface.co/jafet21/yamnetonnx) | `yamnet.onnx`, 4 MB |
 | speaking where nobody sings | the voice head of [mixingbyakezhan](../automix), a pupil of HT-Demucs and Silero VAD | is there already |
 
@@ -26,6 +27,19 @@ Russian writing does not show which vowel is stressed, and a wrong one is what m
    two possible stresses, chosen by hand for what a radio says). So what is in the dictionaries is always right, and the network is on its own only with new words.
 
 `say.py` does on a computer exactly what the app does: `python say.py <assets/radio> out.wav 0 "Доброе утро! В эфире Радио Акежана."` A "+" before a vowel stresses it.
+
+## Jingles
+
+1. **What a jingle is like.** `lora.py` taught ACE-Step on 21 pieces of 5 to 12 s out of a demo of a jingle studio, three more kept aside: rank 32, 400 steps, 90 minutes on four cores. The error on the ones kept
+   aside fell from 0.0685 to 0.0517. With the same words and the same seeds the sound came nearer to that of the demo (4.4, 3.8, 2.5 → 2.8, 2.1, 1.2, where 1 is as near as its own pieces are to each other).
+   **The demo, the pieces and what was learned from them belong to nobody here and are not in this repository.** Nobody who sings in the demo was copied.
+2. **Not a copy.** Every jingle was compared with the whole demo by harmony and melody, in all keys. The ones in the app reach 0.55 to 0.68; jingles made before the lesson, which cannot know the demo, 0.54 to 0.68.
+   Beds over 0.75 were thrown away.
+3. **The name.** ACE-Step sings it unclearly («Радио акиша»). So the station has a tune of its own, seven notes of a pentatonic scale which fit major and minor. `rvc/logo.py` finds the beat, the bar and the key of a bed,
+   lets Kokoro hold the syllables on the notes, and RVC sings it as Алия with a choir of herself. RVC softens consonants («к» becomes «т»), so those stay from Kokoro.
+   RVC learned from 200 sentences (872 s) which Kokoro said in her voice at several heights: 400 steps, 30 minutes; the error on sentences kept aside fell from 1.005 to 0.364.
+
+`RADIO_WORK`, `RVC_REPO`, `DEMUCS` and `BEAT` tell the scripts of `rvc/` where everything lies: `voice.py`, `prep.py`, `learn.py`, then `bed.py` and `logo.py`.
 
 ## Why not...
 

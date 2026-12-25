@@ -111,3 +111,6 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
 
+
+// The tests read the sounds and networks of the app; new ones have to be tested, too.
+tasks.withType<Test>().configureEach { inputs.dir("src/main/assets").withPathSensitivity(PathSensitivity.RELATIVE) }

@@ -18,8 +18,10 @@ if len(sys.argv) > 5:
     for m in net.modules():
         if isinstance(m, LoraLayer): m.scaling['jingle'] *= float((sys.argv + ['1'])[6]); m.merge()
 os.makedirs(out, exist_ok=True)
-for seed in seeds:
-    for job in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'jingles.json'))):
+# "taught" ones were made with what lora.py learned, the others without.
+for job in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'jingles.json'))):
+    if job.get('taught', False) != (len(sys.argv) > 5): continue
+    for seed in job.get('seeds', seeds):
         path = f"{out}/{job['name']}-{seed}.wav"
         if os.path.exists(path): continue
         t = time.time()
