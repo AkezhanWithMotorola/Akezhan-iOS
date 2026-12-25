@@ -1785,7 +1785,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (q.isEmpty()) return
         val current = currentSong.value
         val idx = if (current != null) q.indexOfFirst { it.id == current.id } else exoPlayer.currentMediaItemIndex
-        val nextIdx = if (idx >= 0 && idx < q.lastIndex) idx + 1 else 0
+        var nextIdx = if (idx >= 0 && idx < q.lastIndex) idx + 1 else 0
+        // Whoever skips a song wants to hear the next one, not what the radio has put between them.
+        while (nextIdx in 1 until q.lastIndex && com.lormusic.app.service.Breaks.isOne(q[nextIdx].id)) nextIdx++
         if (nextIdx == 0 && repeatMode.value == RepeatMode.OFF && idx == q.lastIndex) {
             isPlaying.value = false
             positionMs.value = 0L
@@ -1812,7 +1814,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (q.isEmpty()) return
         val current = currentSong.value
         val idx = if (current != null) q.indexOfFirst { it.id == current.id } else exoPlayer.currentMediaItemIndex
-        val prevIdx = if (idx > 0) idx - 1 else (if (repeatMode.value == RepeatMode.ALL) q.lastIndex else 0)
+        var prevIdx = if (idx > 0) idx - 1 else (if (repeatMode.value == RepeatMode.ALL) q.lastIndex else 0)
+        while (prevIdx in 1 until idx && com.lormusic.app.service.Breaks.isOne(q[prevIdx].id)) prevIdx--
         if (prevIdx != idx) countSkip()
         if (prevIdx in 0 until exoPlayer.mediaItemCount) {
             exoPlayer.seekToDefaultPosition(prevIdx)

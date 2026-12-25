@@ -494,12 +494,12 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
         private const val MOST = 10
 
         /** The first thing which is heard when the station is turned on, made for the [first] song. Null when it could not be made: then the song just begins. */
-        suspend fun opening(context: Context, first: Song): Song? = runCatching {
+        suspend fun opening(context: Context, first: Song): Song? = withTimeoutOrNull(10_000) { runCatching {
             val wishes = RadioWishes(context); val item = first.toMediaItem()
             val host = if (wishes.every == 0) null else wishes.host ?: Host.entries.random()
             // Four seconds are as long as anybody waits for a radio.
             val tone = TrackAnalyzer(context).use { ears -> MixModel.of(context)?.let { model -> if (ears.remote(item) && !ears.knows(item)) null else withTimeoutOrNull(4000) { ears.tone(item, model) } } }
             RadioMaker(context).opening(Tune(tone), host, Calendar.getInstance().get(Calendar.HOUR_OF_DAY), wishes.jingles)?.let { Breaks.keep(context, it, RADIO_NAME).song }
-        }.onFailure { if (it is CancellationException) throw it; android.util.Log.w("Radio", "No opening", it) }.getOrNull()
+        }.onFailure { if (it is CancellationException) throw it; android.util.Log.w("Radio", "No opening", it) }.getOrNull() }
     }
 }
