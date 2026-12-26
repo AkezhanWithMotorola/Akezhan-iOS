@@ -87,19 +87,22 @@ fun SongRow(
             )
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = song.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = if (isCurrentSong) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (isCurrentSong) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    modifier = Modifier.basicMarquee(
-                        iterations = Int.MAX_VALUE,
-                        initialDelayMillis = 2000,
-                        repeatDelayMillis = 2500,
-                        velocity = 35.dp
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = song.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = if (isCurrentSong) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (isCurrentSong) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f, fill = false).basicMarquee(
+                            iterations = Int.MAX_VALUE,
+                            initialDelayMillis = 2000,
+                            repeatDelayMillis = 2500,
+                            velocity = 35.dp
+                        )
                     )
-                )
+                    ExplicitBadge(song, 14.dp)
+                }
                 Text(
                     text = "${song.artist} • ${song.album} • ${formatDurationShort(song.durationMs)}",
                     style = MaterialTheme.typography.bodyMedium,

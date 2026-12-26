@@ -40,5 +40,44 @@ SOFTWARE.
 - Trained by tools/automix/train.py, starting from the weights of AI Mini-DJ by johaness14 (MIT), https://huggingface.co/johaness14/AI_MiniDJ
 - Training data: djmix/transitions and djmix/beats-tracks, https://huggingface.co/djmix (no licence is stated there; the data itself is not a part of this repository)
 - Keys: learned from 1202 tracks of GiantSteps Key and GiantSteps MTG Key (CC BY-SA 4.0), https://huggingface.co/datasets/ltuncay/chime-giantsteps-key
-- Bars, phrases and styles: learned from the answers of Beat This! by CPJKU (MIT), https://github.com/CPJKU/beat_this, CUE-DETR by ETH DISCO (MIT), https://github.com/eth-disco/cue-detr, and CLAP by LAION (Apache 2.0), https://huggingface.co/laion/clap-htsat-unfused
+- Bars and phrases: learned from the answers of Beat This! by CPJKU (MIT), https://github.com/CPJKU/beat_this, and CUE-DETR by ETH DISCO (MIT), https://github.com/eth-disco/cue-detr
 - The music which they were asked about (GiantSteps, Free Music Archive) and their weights are not a part of this repository
+
+## AutoMix ears (app/src/main/assets/automix/mixingbyakezhan.onnx)
+- Beats and bars are the weights of Beat This! small by CPJKU (MIT), https://github.com/CPJKU/beat_this, as ONNX by jenila-ai, https://huggingface.co/jenila-ai/beat-this-small0-onnx
+- The rest was trained by tools/automix/ears.py on the answers of
+  - MERT-v2-FullSong by m-a-p, https://huggingface.co/m-a-p/MERT-v2-FullSong, **CC BY-NC 4.0: not for commercial use**
+  - HT-Demucs by Meta (MIT), as ONNX by StemSplitio, https://huggingface.co/StemSplitio/htdemucs-onnx
+  - Silero VAD (MIT), https://github.com/snakers4/silero-vad
+  - Qwen2-Audio-7B-Instruct by Alibaba Cloud (Apache 2.0), as GGUF by second-state and mradermacher, https://huggingface.co/second-state/Qwen2-Audio-7B-Instruct-GGUF
+- The music they were asked about comes from the Free Music Archive, https://huggingface.co/datasets/benjamin-paine/free-music-archive-medium; it and the weights of the four are not a part of this repository
+
+## Lyrics word by word (loaded by the app when it is switched on)
+- UVR-MDX-NET Inst 1 of Ultimate Vocal Remover (MIT; its authors ask to be named), https://github.com/Anjok07/ultimatevocalremovergui, from the collection of Politrees (MIT), https://huggingface.co/Politrees/UVR_resources
+- Tune Studio aligner by tuneperfect, https://huggingface.co/tuneperfect/tunestudio-aligner, made from MahmoudAshraf/mms-300m-1130-forced-aligner and MMS by Meta, **CC BY-NC 4.0: not for commercial use**. Changed: the weights are 8-bit whole numbers (tools/lyrics/shrink.py). `lyrics/letters.onnx` is a pupil of it (tools/lyrics/letters.py) and so under the same licence; its lessons were songs of the Free Music Archive and Russian LibriSpeech (public domain)
+
+## ONNX Runtime
+- License: MIT, Copyright (c) Microsoft Corporation, https://github.com/microsoft/onnxruntime
+
+## Sound effects
+- Reverbs, chorus, flanger, vibrato and the moving filter follow effects.py and core.py of DDSP by Google Magenta (Apache License 2.0, Copyright The DDSP Authors), https://github.com/magenta/ddsp; rewritten in Kotlin for a stream of music and changed there
+- The licence: app/src/main/assets/licenses/ddsp-APACHE-2.0.txt
+
+## Better sound (app/src/main/assets/sound/highs.json)
+- Trained from scratch by tools/sound/highs.py; the music it learned from (Free Music Archive) is not a part of this repository
+- The idea is that of FlashSR by jakeoneijk, https://github.com/jakeoneijk/FlashSR_Inference; neither its code nor its weights are used
+
+## Sharper covers (app/src/main/assets/cover/upscale.onnx)
+- Real-ESRGAN, realesr-general-x4v3, by Xintao Wang and others (BSD 3-Clause License, Copyright (c) 2021, Xintao Wang), https://github.com/xinntao/Real-ESRGAN. Changed: as ONNX, the weights are 16-bit numbers (tools/cover/upscale.py)
+- The licence: app/src/main/assets/licenses/Real-ESRGAN-BSD-3-Clause.txt
+
+## Animated covers
+- They are streamed from Apple Music and are neither in the app nor in this repository; they belong to Apple and the labels. How to find them is known from https://github.com/m8tec/apple-music-animated-artworks, whose public server is asked when the page of an album says nothing; none of its code is used
+
+## Радио Акежана (app/src/main/assets/radio)
+- voice.onnx: Kokoro in Russian by zaakirio (weights under the OpenRAIL licence, code under the Apache License 2.0), https://huggingface.co/zaakirio/kokoro-ru, the voices sveta and dima of studio actors who agreed to it; after Kokoro-82M by hexgrad (Apache License 2.0), https://huggingface.co/hexgrad/Kokoro-82M. Changed: exported with both voices inside, the weights are 8-bit whole numbers. Whoever uses it has to keep to the limits of the licence: app/src/main/assets/licenses/radio-NOTICES.txt
+- speech.onnx and words.txt: trained here (tools/radio) on the stress dictionary of ruaccent/accentuator (MIT License), https://huggingface.co/ruaccent/accentuator, on what eSpeak NG (https://github.com/espeak-ng/espeak-ng) says with the rules of kokoro-ru, and on the CMU Pronouncing Dictionary (Copyright 1993-2015 Carnegie Mellon University, BSD 2-Clause), http://www.speech.cs.cmu.edu/cgi-bin/cmudict
+- host.onnx and host.bin: ruGPT-3 small by ai-forever (Apache License 2.0), https://huggingface.co/ai-forever/rugpt3small_based_on_gpt2. Changed: taught with the lines of tools/radio/hosts.txt, only the words which are used are left, the weights are 4-bit whole numbers (tools/radio/hosts.py)
+- yamnet.onnx: YAMNet by Google (Apache License 2.0, Copyright The TensorFlow Authors), https://github.com/tensorflow/models/tree/master/research/audioset/yamnet, as ONNX by jafet21, https://huggingface.co/jafet21/yamnetonnx. Changed: the weights are 8-bit whole numbers
+- The jingles were made with ACE-Step v1 3.5B (Apache License 2.0), https://github.com/ace-step/ACE-Step; neither its code nor its weights are in the app. The voice which sings the name in them was made with RVC (MIT License, Copyright 2023 liujing04 and others), https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI, taught on speech of the voice above; it is not in the app, either
+- The licences: app/src/main/assets/licenses/radio-APACHE-2.0.txt and radio-NOTICES.txt

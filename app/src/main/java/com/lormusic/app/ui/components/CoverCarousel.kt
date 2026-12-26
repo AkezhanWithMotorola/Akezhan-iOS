@@ -87,6 +87,7 @@ fun CoverCarousel(
     onPrevious: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    playing: Boolean = false,
 ) {
     val view = LocalView.current
     val scope = rememberCoroutineScope()
@@ -185,6 +186,7 @@ fun CoverCarousel(
                             .then(if (place == 0) Modifier.clickable(onClick = onClick) else Modifier)
                     ) {
                         SongArtwork(cover.coverColorSeed, Modifier.fillMaxSize(), cover.albumArtUri, cover.uri, cornerRadius = 30.dp, large = place == 0)
+                        if (place == 0) AnimatedCover(cover, playing, Modifier.fillMaxSize())
                     }
                 }
             }

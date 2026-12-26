@@ -23,6 +23,12 @@ class LorraineTest {
         "Создай плейлист из песен Кино" to Command("playlist", "Кино"), "Открой Liquid Glass" to Command("glass"),
     )
 
+    @Test fun `the radio is Lorraine's`() = check(
+        "Включи радио" to Command("radio", "on"), "запусти Радио Акежана!" to Command("radio", "on"), "turn on the radio" to Command("radio", "on"), "Выключи радио" to Command("radio", "off"),
+        "Закажи песню Группа крови" to Command("order", "группа крови"), "закажи на радио что-нибудь для танцев, пожалуйста" to Command("order", "что-нибудь для танцев"), "Закажи Life Goes On на радио" to Command("order", "life goes on"),
+        "Поставь радио Тапок" to Command("play", "радио тапок"),
+    )
+
     @Test fun `questions go to the model`() = check(
         *listOf("Почему музыка останавливается?", "Расскажи о группе Кино", "Что значит эта песня?", "Hello", "How do I pause a video?",
             "Включи тёмную тему", "Как играть на гитаре?", "Привет", "What is jazz?", "Напиши файл с таймером на Python").map { it to Command("chat") }.toTypedArray()

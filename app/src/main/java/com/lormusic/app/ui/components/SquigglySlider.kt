@@ -9,8 +9,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -19,9 +21,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.abs
@@ -231,6 +238,40 @@ fun SquigglySlider(
             size = Size(curThumbW, curThumbH),
             cornerRadius = CornerRadius(curThumbW / 2f, curThumbW / 2f)
         )
+    }
+}
+
+/** Shows on the line of a player where AutoMix brings in the next song. Lies over the slider and does not take touches. */
+@Composable
+fun AutoMixPlace(start: Float, end: Float, time: String, active: Boolean, color: Color, modifier: Modifier = Modifier) {
+    val from by animateFloatAsState(start.coerceIn(0f, 1f), spring(stiffness = Spring.StiffnessLow), label = "mixStart")
+    val to by animateFloatAsState(end.coerceIn(0f, 1f), spring(stiffness = Spring.StiffnessLow), label = "mixEnd")
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, tween(400)) }
+    val strength by animateFloatAsState(if (active) 1f else .85f, label = "mixStrength")
+    Layout(
+        content = { Text("AutoMix", style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1) },
+        modifier = modifier.fillMaxWidth().height(36.dp).graphicsLayer {
+                alpha = shown.value * strength
+                // The name stands above the bounds and would be cut off otherwise.
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }
+            .semantics(mergeDescendants = true) { contentDescription = "AutoMix, $time" }
+            .drawBehind {
+                val pad = 6.dp.toPx(); val width = size.width - pad * 2
+                val left = pad + width * from; val right = maxOf(pad + width * to, left + 3.dp.toPx())
+                val thick = 10.dp.toPx(); val pin = 3.dp.toPx(); val high = 18.dp.toPx()
+                drawRoundRect(color.copy(alpha = .3f), Offset(left, (size.height - thick) / 2), Size(right - left, thick), CornerRadius(thick / 2))
+                drawRoundRect(color, Offset(left - pin / 2, (size.height - high) / 2), Size(pin, high), CornerRadius(pin / 2))
+            }
+    ) { texts, limits ->
+        val text = texts[0].measure(limits.copy(minWidth = 0, minHeight = 0))
+        layout(limits.maxWidth, limits.maxHeight) {
+            val pad = 6.dp.roundToPx()
+            val middle = pad + ((limits.maxWidth - pad * 2) * from).toInt()
+            // Above the line, over its pin, but never beyond the edge.
+            text.place((middle - text.width / 2).coerceIn(0, maxOf(0, limits.maxWidth - text.width)), 7.dp.roundToPx() - text.height)
+        }
     }
 }
 

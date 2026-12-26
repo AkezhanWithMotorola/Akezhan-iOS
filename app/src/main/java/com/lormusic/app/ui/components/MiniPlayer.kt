@@ -181,14 +181,17 @@ fun MiniPlayer(
                     label = "miniPlayerSongText"
                 ) { targetSong ->
                     Column {
-                        Text(
-                            text = targetSong.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = targetSong.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f, fill = false).basicMarquee(iterations = Int.MAX_VALUE)
+                            )
+                            ExplicitBadge(targetSong, 14.dp, ask = true)
+                        }
                         Text(
                             text = targetSong.artist,
                             style = MaterialTheme.typography.bodyMedium,

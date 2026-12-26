@@ -60,6 +60,7 @@ import com.lormusic.app.ui.components.backdrop.effects.blur
 
 enum class LorTab(val route: String, val label: String, val filled: ImageVector, val outline: ImageVector) {
     LIBRARY("library", "Tracks", Icons.Filled.MusicNote, Icons.Outlined.MusicNote),
+    RADIO("radio", "Radio", Icons.Filled.Radio, Icons.Outlined.Radio),
     PLAYLISTS("playlists", "Library", Icons.Filled.LibraryMusic, Icons.Outlined.LibraryMusic),
     SETTINGS("settings", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings);
 
@@ -67,17 +68,26 @@ enum class LorTab(val route: String, val label: String, val filled: ImageVector,
         return when (this) {
             LIBRARY -> strings.navLibrary
             PLAYLISTS -> strings.navPlaylists
+            RADIO -> strings.navRadio
             SETTINGS -> strings.navSettings
         }
     }
 }
 
-val DEFAULT_LOR_TAB_ORDER: List<LorTab> = listOf(LorTab.PLAYLISTS, LorTab.LIBRARY, LorTab.SETTINGS)
+/** The same word in every language of the app but for the letters. */
+val com.lormusic.app.model.AppStrings.navRadio: String get() = when (this) {
+    com.lormusic.app.model.StringsEn, com.lormusic.app.model.StringsDe, com.lormusic.app.model.StringsPl -> "Radio"
+    com.lormusic.app.model.StringsUk -> "Радіо"
+    else -> "Радио"
+}
+
+val DEFAULT_LOR_TAB_ORDER: List<LorTab> = listOf(LorTab.PLAYLISTS, LorTab.LIBRARY, LorTab.RADIO, LorTab.SETTINGS)
 
 fun normalizeLorTabOrder(order: List<LorTab>): List<LorTab> {
-    val unique = order.distinct()
-    val missing = DEFAULT_LOR_TAB_ORDER.filterNot { unique.contains(it) }
-    return (unique + missing).take(LorTab.entries.size)
+    val all = order.distinct().toMutableList()
+    // A tab which is newer than the saved order comes where it belongs, not behind the settings.
+    DEFAULT_LOR_TAB_ORDER.forEachIndexed { place, tab -> if (tab !in all) all.add(place.coerceAtMost(all.size), tab) }
+    return all
 }
 
 fun parseLorTabOrder(raw: String?): List<LorTab> {

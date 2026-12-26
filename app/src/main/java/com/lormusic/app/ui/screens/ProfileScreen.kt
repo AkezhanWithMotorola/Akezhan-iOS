@@ -1,5 +1,6 @@
 package com.lormusic.app.ui.screens
 
+import kotlinx.coroutines.launch
 import com.lormusic.app.ui.components.meltAnchor
 import com.lormusic.app.ui.components.SmoothOutlinedTextField
 import androidx.compose.ui.draw.drawWithContent
@@ -50,6 +51,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SpatialAudio
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Label
@@ -214,6 +216,7 @@ internal fun ProfileScreen(
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
     var showEqualizerSheet by remember { mutableStateOf(false) }
+    var showEffectsSheet by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showLiquidGlassWarning by remember { mutableStateOf<String?>(null) }
     val isLiquidGlassSupported = Build.VERSION.SDK_INT >= 33
@@ -298,7 +301,7 @@ internal fun ProfileScreen(
                 .fillMaxSize()
                 .background(if (activeCategory == SettingsCategory.SYSTEM) Color.Transparent else MaterialTheme.colorScheme.background)
                 .then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier)
-                .then(if ((showLanguageDialog || showSleepDialog || showThemeDialog || showAccentColorDialog || showSpeedDialog || showEqualizerSheet || easterEggStage > 0) && enableBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(24.dp) else Modifier)
+                .then(if ((showLanguageDialog || showSleepDialog || showThemeDialog || showAccentColorDialog || showSpeedDialog || showEqualizerSheet || showEffectsSheet || easterEggStage > 0) && enableBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(24.dp) else Modifier)
                 .appBackdropSource()
 
         ) {
@@ -470,6 +473,22 @@ internal fun ProfileScreen(
                                 supportingContent = { Text(beta190Text("Использовать размытую обложку текущего трека в качестве фона.", "Use blurred artwork from the current track as the background.", "Використовувати розмиту обкладинку поточного треку як фон.", "Das verschwommene Cover des aktuellen Titels als Hintergrund verwenden.", "Użyj rozmytej okładki bieżącego utworu jako tła.")) },
                                 leadingContent = { Icon(Icons.Filled.Image, null) },
                                 trailingContent = { Switch(blurredCover, { savePlayerBetaOption(context, "blurred_cover", it) }, enabled = Build.VERSION.SDK_INT >= 31) }
+                            )
+                            SettingsDivider()
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text(beta190Text("Живые обложки", "Animated artwork", "Живі обкладинки", "Animierte Cover", "Animowane okładki"), fontWeight = FontWeight.SemiBold) },
+                                supportingContent = { Text(beta190Text("Обложка движется, если у альбома в Apple Music есть видео. Расходует интернет", "The cover moves when the album has a video in Apple Music. Uses the internet", "Обкладинка рухається, якщо альбом має відео в Apple Music. Витрачає інтернет", "Das Cover bewegt sich, wenn das Album in Apple Music ein Video hat. Verbraucht Internetdaten", "Okładka się porusza, jeśli album ma wideo w Apple Music. Zużywa internet")) },
+                                leadingContent = { Icon(Icons.Filled.Movie, null) },
+                                trailingContent = { Switch(com.lormusic.app.ui.components.animatedCovers, { savePlayerBetaOption(context, "animated_covers", it) }) }
+                            )
+                            SettingsDivider()
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text(beta190Text("Чёткие обложки", "Sharp artwork", "Чіткі обкладинки", "Scharfe Cover", "Ostre okładki"), fontWeight = FontWeight.SemiBold) },
+                                supportingContent = { Text(beta190Text("Нейросеть на телефоне увеличивает маленькие обложки в плеере", "A network on the phone enlarges small covers in the player", "Нейромережа на телефоні збільшує малі обкладинки в плеєрі", "Ein neuronales Netz auf dem Handy vergrößert kleine Cover im Player", "Sieć neuronowa w telefonie powiększa małe okładki w odtwarzaczu")) },
+                                leadingContent = { Icon(Icons.Filled.HighQuality, null) },
+                                trailingContent = { Switch(com.lormusic.app.ui.components.sharpCovers, { savePlayerBetaOption(context, "sharp_covers", it) }) }
                             )
                             SettingsDivider()
                             ListItem(
@@ -820,11 +839,45 @@ internal fun ProfileScreen(
                                 ListItem(
                                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                     headlineContent = { Text(beta190Text("Подбирать следующий трек", "Choose the next track", "Підбирати наступний трек", "Nächsten Titel aussuchen", "Dobieraj następny utwór")) },
-                                    supportingContent = { Text(beta190Text("Из очереди: та же тональность, такой же BPM или выше", "From the queue: the same key, the same BPM or higher", "Із черги: та сама тональність, такий самий BPM або вищий", "Aus der Warteschlange: gleiche Tonart, gleiche BPM oder mehr", "Z kolejki: ta sama tonacja, takie samo BPM lub wyższe")) },
+                                    supportingContent = { Text(beta190Text("Из очереди: та же или близкая тональность и самый близкий BPM. Треки из сети — только по Wi-Fi", "From the queue: the same key or a close one and the nearest BPM. Tracks from the network only on Wi-Fi", "Із черги: та сама або близька тональність і найближчий BPM. Треки з мережі — лише через Wi-Fi", "Aus der Warteschlange: gleiche oder nahe Tonart und die nächsten BPM. Titel aus dem Netz nur über WLAN", "Z kolejki: ta sama lub bliska tonacja i najbliższe BPM. Utwory z sieci tylko przez Wi-Fi")) },
                                     leadingContent = { Icon(Icons.Filled.AutoAwesome, null) },
                                     trailingContent = { Switch(pick, { pick = it; mixPrefs.edit().putBoolean("pick", it).apply() }) }
                                 )
+                                if (pick) {
+                                    var recommend by remember { mutableStateOf(mixPrefs.getBoolean("recommend", true)) }
+                                    SettingsDivider()
+                                    ListItem(
+                                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                        headlineContent = { Text(beta190Text("Рекомендованные треки", "Recommended songs", "Рекомендовані треки", "Empfohlene Titel", "Polecane utwory")) },
+                                        supportingContent = { Text(beta190Text("Если в очереди ничего не подходит по BPM, AutoMix возьмёт похожий трек с телефона, а по Wi-Fi — из YouTube Music или SoundCloud", "When nothing in the queue fits by BPM, AutoMix takes a similar song from the phone, and on Wi-Fi from YouTube Music or SoundCloud", "Якщо в черзі нічого не підходить за BPM, AutoMix візьме схожий трек із телефона, а через Wi-Fi — з YouTube Music або SoundCloud", "Wenn nichts in der Warteschlange zu den BPM passt, nimmt AutoMix einen ähnlichen Titel vom Handy, im WLAN auch von YouTube Music oder SoundCloud", "Gdy nic w kolejce nie pasuje do BPM, AutoMix weźmie podobny utwór z telefonu, a przez Wi-Fi z YouTube Music lub SoundCloud")) },
+                                        leadingContent = { Icon(Icons.Filled.QueueMusic, null) },
+                                        trailingContent = { Switch(recommend, { recommend = it; mixPrefs.edit().putBoolean("recommend", it).apply() }) }
+                                    )
+                                }
                             }
+                            if (com.lormusic.app.data.LyricWords.possible(context)) {
+                                val words = com.lormusic.app.data.LyricWords
+                                var on by remember { mutableStateOf(words.enabled(context)) }
+                                LaunchedEffect(Unit) { words.refresh(context) }
+                                SettingsDivider()
+                                ListItem(
+                                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                    headlineContent = { Text(beta190Text("Текст слово в слово", "Lyrics word by word", "Текст слово в слово", "Songtext Wort für Wort", "Tekst słowo po słowie")) },
+                                    supportingContent = {
+                                        val size = "${words.megabytes} MB"
+                                        Text(when {
+                                            on && words.state == com.lormusic.app.data.LyricWords.State.LOADING -> beta190Text("Загружаю модель", "Loading the model", "Завантажую модель", "Modell wird geladen", "Pobieram model") + " · ${(words.loaded * 100).toInt()}%"
+                                            on && words.state == com.lormusic.app.data.LyricWords.State.FAILED -> beta190Text("Модель не загрузилась. Нажми, чтобы попробовать ещё раз", "The model did not load. Tap to try again", "Модель не завантажилася. Натисни, щоб спробувати ще раз", "Das Modell wurde nicht geladen. Zum Wiederholen tippen", "Model się nie pobrał. Dotknij, aby spróbować ponownie")
+                                            else -> beta190Text("ИИ на телефоне слушает песню и находит время каждого слова, если его нет ни на одном сайте", "AI on the phone listens to the song and finds the time of every word when no site has it", "ШІ на телефоні слухає пісню і знаходить час кожного слова, якщо його немає на жодному сайті", "KI auf dem Handy hört den Song und findet die Zeit jedes Wortes, wenn keine Seite sie hat", "AI w telefonie słucha utworu i znajduje czas każdego słowa, gdy nie ma go żadna strona") + if (on) "" else " · $size"
+                                        })
+                                    },
+                                    leadingContent = { Icon(Icons.Filled.AutoAwesome, null) },
+                                    trailingContent = { Switch(on, { on = it; words.enable(context, it) }) },
+                                    modifier = Modifier.clickable(enabled = on && words.state == com.lormusic.app.data.LyricWords.State.FAILED) { words.enable(context, true) }
+                                )
+                            }
+                            SettingsDivider()
+                            LyricLibraryItem()
                             SettingsDivider()
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -845,6 +898,14 @@ internal fun ProfileScreen(
                                 supportingContent = { Text(if (prefs.getEqualizerEnabled()) strings.equalizerStatusEnabled else strings.equalizerStatusDisabled) },
                                 leadingContent = { Icon(Icons.Filled.GraphicEq, contentDescription = null) },
                                 modifier = Modifier.clickable { showEqualizerSheet = true }
+                            )
+                            SettingsDivider()
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text(beta190Text("Звук и эффекты", "Sound and effects", "Звук та ефекти", "Klang und Effekte", "Dźwięk i efekty")) },
+                                supportingContent = { Text(beta190Text("Улучшение звука, реверберация, хорус и другое", "Better sound, reverb, chorus and more", "Покращення звуку, реверберація, хорус та інше", "Besserer Klang, Hall, Chorus und mehr", "Lepszy dźwięk, pogłos, chorus i więcej")) },
+                                leadingContent = { Icon(Icons.Outlined.SpatialAudio, null) },
+                                modifier = Modifier.clickable { showEffectsSheet = true }
                             )
                             SettingsDivider()
                             ListItem(
@@ -1766,6 +1827,7 @@ internal fun ProfileScreen(
             onDismiss = { showBackupDialog = false }
         )
     }
+    if (showEffectsSheet) com.lormusic.app.ui.components.EffectsSheet { showEffectsSheet = false }
     if (showEqualizerSheet) {
         com.lormusic.app.ui.components.EqualizerSheet(
             onDismiss = { showEqualizerSheet = false }
@@ -1865,4 +1927,25 @@ private fun settingsCategoryIcon(category: SettingsCategory) = when (category) {
     SettingsCategory.ACHIEVEMENTS -> Icons.Filled.EmojiEvents
     SettingsCategory.BETA -> Icons.Filled.Science
     SettingsCategory.SYSTEM -> Icons.Filled.Sync
+}
+
+/** How many lyrics are on the phone, and the way to add one's own. */
+@Composable
+private fun LyricLibraryItem() {
+    val context = LocalContext.current; val scope = rememberCoroutineScope(); val library = com.lormusic.app.data.LyricLibrary
+    var added by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { library.count(context) } }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { files ->
+        if (files.isNotEmpty()) scope.launch { added = library.add(context, files) }
+    }
+    ListItem(
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        headlineContent = { Text(beta190Text("Библиотека текстов", "Lyrics library", "Бібліотека текстів", "Songtext-Bibliothek", "Biblioteka tekstów")) },
+        supportingContent = {
+            Text(beta190Text("Работает без интернета. Нажми, чтобы добавить свои файлы .lrc", "Works without the internet. Tap to add your own .lrc files", "Працює без інтернету. Натисни, щоб додати свої файли .lrc", "Funktioniert ohne Internet. Zum Hinzufügen eigener .lrc-Dateien tippen", "Działa bez internetu. Dotknij, aby dodać własne pliki .lrc") + " · " +
+                beta190Text("сохранено", "saved", "збережено", "gespeichert", "zapisano") + " ${library.size}" + (added?.let { " · " + beta190Text("добавлено", "added", "додано", "hinzugefügt", "dodano") + " $it" } ?: ""))
+        },
+        leadingContent = { Icon(Icons.Filled.LibraryMusic, null) },
+        modifier = Modifier.clickable { pick.launch(arrayOf("*/*")) }
+    )
 }

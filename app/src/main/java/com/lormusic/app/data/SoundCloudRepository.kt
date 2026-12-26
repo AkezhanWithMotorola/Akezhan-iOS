@@ -148,6 +148,7 @@ object SoundCloudRepository {
             trackPermalinkMap[trackId.toString()] = permalink
         }
 
+        obj.optJSONObject("publisher_metadata")?.takeIf { it.has("explicit") }?.let { Explicit.mark("sc_$trackId", it.optBoolean("explicit")) }
         return Song(
             id = "sc_$trackId",
             title = title,
@@ -166,16 +167,20 @@ object SoundCloudRepository {
         )
     }
 
-    suspend fun searchSoundCloud(query: String, limit: Int = 25): List<Song> = withContext(Dispatchers.IO) {
-        if (query.isBlank()) return@withContext emptyList()
+    suspend fun searchSoundCloud(query: String, limit: Int = 25): List<Song> =
+        if (query.isBlank()) emptyList() else songsFrom { "https://api-v2.soundcloud.com/search/tracks?q=${URLEncoder.encode(query.trim(), "UTF-8")}&client_id=$it&limit=$limit&offset=0" }
+
+    /** What SoundCloud plays after the track [trackId]. */
+    suspend fun songsLike(trackId: String, limit: Int = 30): List<Song> =
+        if (trackId.toLongOrNull() == null) emptyList() else songsFrom { "https://api-v2.soundcloud.com/tracks/$trackId/related?client_id=$it&limit=$limit&offset=0" }
+
+    /** @param url the address for a client id; a new one is asked for when the old one is not known any more. */
+    private suspend fun songsFrom(url: (String) -> String): List<Song> = withContext(Dispatchers.IO) {
         val songs = mutableListOf<Song>()
-        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
 
         for (attempt in 0..1) {
             try {
-                val cid = getClientId()
-                val url = "https://api-v2.soundcloud.com/search/tracks?q=$encoded&client_id=$cid&limit=$limit&offset=0"
-                val conn = openConnection(url)
+                val conn = openConnection(url(getClientId()))
                 val code = conn.responseCode
 
                 if (code == 401 && attempt == 0) {

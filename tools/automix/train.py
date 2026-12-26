@@ -172,7 +172,7 @@ def main():
     key, phrases = json.load(open(o.key)), json.load(open(o.phrases))
     json.dump({"key": key.pop("check"), "phrases": phrases.pop("check")}, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "check.json"), "w"), separators=(",", ":"))
     with torch.no_grad(): f, l = net(torch.tensor(inputs(check)))
-    json.dump({"name": "mixingbyakezhan", "version": 3, "lengths": LENGTHS, "layers": layers, "key": key, "phrases": phrases["phrases"], "style": phrases["style"], "styles": json.load(open((o.extra or "chosen") + "/styles.json")),
+    json.dump({"name": "mixingbyakezhan", "version": 4, "lengths": LENGTHS, "layers": layers, "key": key, "phrases": phrases["phrases"], "styles": json.load(open((o.extra or "chosen") + "/styles.json")),
                "check": [{"x": [round(float(v), 4) for v in c], "fits": float(a), "length": [float(v) for v in b]} for c, a, b in zip(check, f.sigmoid(), l.softmax(1))]}, open(o.out, "w"), separators=(",", ":"))
     for a, b in ((124, 125), (124, 90), (70, 140), (100, 108), (100, 104)):
         with torch.no_grad(): f, l = net(torch.tensor(inputs(np.array([[a, b, 210, 210]], np.float32))))

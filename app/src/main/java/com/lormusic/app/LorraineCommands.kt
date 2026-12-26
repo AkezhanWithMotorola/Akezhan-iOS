@@ -4,7 +4,7 @@ package com.lormusic.app
 internal data class Command(val action: String, val argument: String = "", val reply: String = "")
 
 /** Actions carried out by the player; the others are handled on Lorraine's page. */
-internal val PLAYER_ACTIONS = setOf("play", "pause", "resume", "next", "previous", "current", "favorite", "shuffle", "sleep")
+internal val PLAYER_ACTIONS = setOf("play", "pause", "resume", "next", "previous", "current", "favorite", "shuffle", "sleep", "radio", "order")
 
 private val artistPlaylist = Regex(
     "(?:из песен|из треков|з пісень|songs by|tracks by|playlist (?:of|by|for)(?! (?:songs|tracks) by)|playlist von|playlistę z utworów)\\s+(.+)",
@@ -22,6 +22,10 @@ private val phrases = listOf(
     "favorite" to whole("(?:добавь|кинь)(?: это| трек| песню| эту песню| этот трек)? в (?:избранное|любимые)|лайкни(?: трек| песню)?|поставь лайк|додай(?: це| пісню)? в (?:обране|улюблені)|(?:add(?: this)?(?: song| track)? to favou?rites|like this(?: song| track)?)|zu favoriten hinzufügen|dodaj do ulubionych|таңдаулыларға қос"),
     "shuffle" to whole("(?:включи |выключи )?(?:перемеш(?:ай|ивание)(?: треки| песни)?|шафл)|перемішай|shuffle(?: the)?(?: songs| queue| music)?|mischen|pomieszaj|араластыр"),
 )
+private val radioOn = whole("(?:включи|запусти|поставь|увімкни|открой|play|start|turn on|włącz|қос|spiele?)(?: мне)? (?:the )?(?:радио|радіо|radio)(?: акежана| akezhan)?|(?:радио|радіо|radio)(?: акежана| akezhan)?")
+private val radioOff = whole("(?:выключи|останови|отключи|вимкни|stop|turn off|wyłącz|өшір) (?:the )?(?:радио|радіо|radio)(?: акежана| akezhan)?")
+/** "Закажи на радио ..." is found while the current song plays, and a host announces it. */
+private val order = Regex("(?:закажи|замов|request|order|wünsch dir|zamów)(?: мне| нам)?(?: (?:на радио|на радіо|в эфир|on the radio|im radio|w radiu))?\\s+(?:песню |песни |трек |пісню |the song |song )?(.{2,150}?)(?: (?:на радио|на радіо|в эфир|on the radio|im radio|w radiu))?$PLEASE")
 private val sleepOff = whole("(?:выключи|отключи|отмени) таймер(?: сна)?|вимкни таймер(?: сну)?|(?:cancel|turn off)(?: the)? sleep timer|ұйқы таймерін өшір")
 private val sleepIn = listOf(
     Regex("(?:.*таймер.*?|(?:выключи|останови|вимкни|зупини)(?: музыку| музику)? через )\\s*(\\d{1,3})\\s*(мин|хв|час|год)?.*"),
@@ -40,6 +44,9 @@ internal fun localCommand(text: String): Command {
     if (listOf("liquid glass", "ликвид гласс", "рідке скло").any { it in lower }) return Command("glass")
     artistPlaylist.find(query)?.groupValues?.get(1)?.trim(' ', '.', '!', '?')?.takeIf(String::isNotBlank)?.let { return Command("playlist", it.take(100)) }
     phrases.firstOrNull { (_, regex) -> regex.matches(lower) }?.let { return Command(it.first) }
+    if (radioOn.matches(lower)) return Command("radio", "on")
+    if (radioOff.matches(lower)) return Command("radio", "off")
+    order.matchEntire(lower)?.let { return Command("order", it.groupValues[1].trim(' ', '"', '«', '»', '“', '”')) }
     if (sleepOff.matches(lower)) return Command("sleep", "0")
     sleepIn.firstNotNullOfOrNull { it.matchEntire(lower) }?.let { found ->
         val number = found.groupValues.drop(1).firstNotNullOfOrNull { it.toIntOrNull() } ?: return@let
@@ -72,13 +79,13 @@ internal fun <T> bestMatches(query: String, songs: List<T>, title: (T) -> String
 /** What Lorraine says after an action of the player. */
 internal fun commandReply(language: String, action: String, detail: String = ""): String {
     val lines = when (language) {
-        "ru" -> listOf("Включаю: %s", "Ничего не нашлось по запросу «%s».", "Поставила на паузу.", "Продолжаю.", "Сейчас играет: %s", "Сейчас ничего не играет.", "Добавила в избранное: %s", "Уже в избранном: %s", "Перемешивание включено.", "Перемешивание выключено.", "Музыка остановится через %s мин.", "Таймер сна выключен.")
-        "kk" -> listOf("Қосамын: %s", "«%s» бойынша ештеңе табылмады.", "Кідірттім.", "Жалғастырамын.", "Қазір ойнап тұр: %s", "Қазір ештеңе ойнап тұрған жоқ.", "Таңдаулыларға қостым: %s", "Таңдаулыларда бар: %s", "Араластыру қосулы.", "Араластыру өшірулі.", "Музыка %s минуттан кейін тоқтайды.", "Ұйқы таймері өшірілді.")
-        "uk" -> listOf("Вмикаю: %s", "За запитом «%s» нічого не знайдено.", "Поставила на паузу.", "Продовжую.", "Зараз грає: %s", "Зараз нічого не грає.", "Додала в обране: %s", "Уже в обраному: %s", "Перемішування увімкнено.", "Перемішування вимкнено.", "Музика зупиниться через %s хв.", "Таймер сну вимкнено.")
-        "de" -> listOf("Ich spiele: %s", "Nichts gefunden zu „%s“.", "Pausiert.", "Weiter geht's.", "Gerade läuft: %s", "Gerade läuft nichts.", "Zu den Favoriten hinzugefügt: %s", "Schon in den Favoriten: %s", "Zufallswiedergabe an.", "Zufallswiedergabe aus.", "Die Musik stoppt in %s Min.", "Sleep-Timer aus.")
-        "pl" -> listOf("Włączam: %s", "Nic nie znaleziono dla „%s”.", "Wstrzymano.", "Gramy dalej.", "Teraz gra: %s", "Teraz nic nie gra.", "Dodano do ulubionych: %s", "Już w ulubionych: %s", "Losowe odtwarzanie włączone.", "Losowe odtwarzanie wyłączone.", "Muzyka zatrzyma się za %s min.", "Wyłącznik czasowy wyłączony.")
-        else -> listOf("Playing: %s", "Nothing found for “%s”.", "Paused.", "Playing on.", "Now playing: %s", "Nothing is playing now.", "Added to favorites: %s", "Already in favorites: %s", "Shuffle is on.", "Shuffle is off.", "The music will stop in %s min.", "Sleep timer is off.")
+        "ru" -> listOf("Включаю: %s", "Ничего не нашлось по запросу «%s».", "Поставила на паузу.", "Продолжаю.", "Сейчас играет: %s", "Сейчас ничего не играет.", "Добавила в избранное: %s", "Уже в избранном: %s", "Перемешивание включено.", "Перемешивание выключено.", "Музыка остановится через %s мин.", "Таймер сна выключен.", "Выхожу в эфир. Радио Акежана начинается!", "Радио выключено.", "Заявка принята: %s. Прозвучит после текущей песни.")
+        "kk" -> listOf("Қосамын: %s", "«%s» бойынша ештеңе табылмады.", "Кідірттім.", "Жалғастырамын.", "Қазір ойнап тұр: %s", "Қазір ештеңе ойнап тұрған жоқ.", "Таңдаулыларға қостым: %s", "Таңдаулыларда бар: %s", "Араластыру қосулы.", "Араластыру өшірулі.", "Музыка %s минуттан кейін тоқтайды.", "Ұйқы таймері өшірілді.", "Эфирге шығамын. Акежан радиосы басталады!", "Радио өшірулі.", "Өтініш қабылданды: %s. Қазіргі әннен кейін ойнайды.")
+        "uk" -> listOf("Вмикаю: %s", "За запитом «%s» нічого не знайдено.", "Поставила на паузу.", "Продовжую.", "Зараз грає: %s", "Зараз нічого не грає.", "Додала в обране: %s", "Уже в обраному: %s", "Перемішування увімкнено.", "Перемішування вимкнено.", "Музика зупиниться через %s хв.", "Таймер сну вимкнено.", "Виходжу в ефір. Радіо Акежана починається!", "Радіо вимкнено.", "Заявку прийнято: %s. Прозвучить після поточної пісні.")
+        "de" -> listOf("Ich spiele: %s", "Nichts gefunden zu „%s“.", "Pausiert.", "Weiter geht's.", "Gerade läuft: %s", "Gerade läuft nichts.", "Zu den Favoriten hinzugefügt: %s", "Schon in den Favoriten: %s", "Zufallswiedergabe an.", "Zufallswiedergabe aus.", "Die Musik stoppt in %s Min.", "Sleep-Timer aus.", "Ich gehe auf Sendung. Radio Akezhan beginnt!", "Das Radio ist aus.", "Wunsch angenommen: %s. Läuft nach dem aktuellen Titel.")
+        "pl" -> listOf("Włączam: %s", "Nic nie znaleziono dla „%s”.", "Wstrzymano.", "Gramy dalej.", "Teraz gra: %s", "Teraz nic nie gra.", "Dodano do ulubionych: %s", "Już w ulubionych: %s", "Losowe odtwarzanie włączone.", "Losowe odtwarzanie wyłączone.", "Muzyka zatrzyma się za %s min.", "Wyłącznik czasowy wyłączony.", "Wchodzę na antenę. Radio Akezhana zaczyna!", "Radio wyłączone.", "Życzenie przyjęte: %s. Zabrzmi po bieżącym utworze.")
+        else -> listOf("Playing: %s", "Nothing found for “%s”.", "Paused.", "Playing on.", "Now playing: %s", "Nothing is playing now.", "Added to favorites: %s", "Already in favorites: %s", "Shuffle is on.", "Shuffle is off.", "The music will stop in %s min.", "Sleep timer is off.", "Going on air. Radio Akezhan begins!", "The radio is off.", "Request accepted: %s. It comes after the current song.")
     }
-    val at = listOf("play", "missing", "pause", "resume", "current", "silence", "favorite", "liked", "shuffled", "ordered", "sleep", "awake").indexOf(action)
+    val at = listOf("play", "missing", "pause", "resume", "current", "silence", "favorite", "liked", "shuffled", "ordered", "sleep", "awake", "air", "off air", "order").indexOf(action)
     return lines[at].replace("%s", detail)
 }

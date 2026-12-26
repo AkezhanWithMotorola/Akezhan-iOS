@@ -19,15 +19,32 @@ class TrackToneTest {
         assertEquals(1, pickNext(now, listOf(tone(126.0), tone(124.0)), model))
     }
 
-    @Test fun `a much faster song only when nothing is close`() {
-        assertEquals(1, pickNext(tone(100.0), listOf(tone(90.0), tone(128.0), tone(140.0)), model))
+    @Test fun `a song at another tempo only when nothing is close`() {
+        assertEquals(0, pickNext(tone(100.0), listOf(tone(90.0), tone(128.0), tone(140.0)), model))
         assertEquals(2, pickNext(tone(100.0), listOf(tone(90.0), tone(128.0), tone(103.0)), model))
     }
 
     @Test fun `nothing is chosen by guesses`() {
-        assertNull(pickNext(tone(124.0), listOf(tone(124.0, sure = .3), tone(null), tone(124.0, minor = false)), model))
-        assertNull(pickNext(tone(124.0, sure = .2), listOf(tone(124.0)), model))
-        assertNull(pickNext(tone(124.0), listOf(tone(120.0), tone(100.0)), model))
+        assertNull(pickNext(tone(124.0), listOf(tone(null), null), model))
+        assertNull(pickNext(tone(null), listOf(tone(124.0)), model))
+    }
+
+    @Test fun `when no beats fit the nearest tempo follows`() {
+        assertEquals(1, pickNext(tone(124.0), listOf(tone(150.0), tone(136.0, tonic = 1), tone(90.0)), model))
+        // Twice as fast is the same beat.
+        assertEquals(2, pickNext(tone(100.0), listOf(tone(130.0), tone(145.0, tonic = 1), tone(224.0, tonic = 1)), model))
+        assertEquals(1, pickNext(tone(124.0), listOf(tone(160.0), tone(110.0)), model))
+        assertTrue(together(tone(124.0), tone(126.0))); assertTrue(together(tone(70.0), tone(141.0)))
+        assertFalse(together(tone(104.0), tone(120.0))); assertFalse(together(tone(124.0), tone(124.0, tonic = 1))); assertFalse(together(tone(124.0), tone(null)))
+    }
+
+    @Test fun `without the same key a neighbour whose beats fit`() {
+        val now = tone(124.0)
+        // E minor is a step from A minor, C sharp minor is far away.
+        assertEquals(2, pickNext(now, listOf(tone(124.0, tonic = 1), tone(124.0, sure = .3), tone(126.0, tonic = 4)), model))
+        assertEquals(1, pickNext(now, listOf(tone(150.0), tone(126.0, tonic = 4)), model))
+        assertEquals(1, pickNext(now, listOf(tone(150.0), tone(126.0, sure = .3)), model))
+        assertEquals(1, pickNext(now, listOf(tone(124.0, tonic = 1), tone(126.0, sure = .3)), model))
     }
 
     @Test fun `of two equal songs the one which sounds alike`() {
@@ -36,6 +53,11 @@ class TrackToneTest {
         assertEquals(1, pickNext(now, listOf(song(124.0, 0f, 1f), song(124.0, .8f, .6f), song(124.0, -1f, 0f)), model))
         // The tempo still comes first.
         assertEquals(0, pickNext(now, listOf(song(124.0, 0f, 1f), song(130.0, 1f, 0f)), model))
+    }
+
+    @Test fun `of two equal songs the one in the same mood`() {
+        fun song(vararg mood: Float) = TrackTone(124.0, Key(9, true), .9, floatArrayOf(1f, 0f), mood)
+        assertEquals(1, pickNext(song(.8f, .7f, .8f), listOf(song(.3f, .4f, .4f), song(.75f, .7f, .8f)), model))
     }
 
     @Test fun `the app computes what was trained`() {
@@ -48,8 +70,6 @@ class TrackToneTest {
         for (i in 0..7) assertEquals(phrases.getJSONArray("first").getDouble(i), first[i], .003)
         val news = model.phrases.plain(beats("looks").looks, 0)
         for (i in 1 until news.size) assertEquals("bar $i", phrases.getJSONArray("news").getDouble(i), news[i], .003)
-        val style = model.style.tell(phrases.getJSONArray("colour").let { c -> DoubleArray(c.length()) { c.getDouble(it) } })
-        for (i in style.indices) assertEquals(phrases.getJSONArray("style").getDouble(i), style[i].toDouble(), .003)
     }
 
     @Test fun `names on the wheel`() {
@@ -74,7 +94,7 @@ class TrackToneTest {
     }
 
     @Test fun `is remembered as it was`() {
-        for (tone in listOf(tone(124.03), TrackTone(null, null, 0.0), TrackTone(90.0, Key(1, false), .7, floatArrayOf(.25f, -.5f)))) TrackTone.load(tone.save())!!.let { assertEquals(tone.bpm, it.bpm); assertEquals(tone.key, it.key); assertEquals(tone.sure, it.sure, 0.0); assertArrayEquals(tone.style, it.style, 0f) }
+        for (tone in listOf(tone(124.03), TrackTone(null, null, 0.0), TrackTone(90.0, Key(1, false), .7, floatArrayOf(.25f, -.5f), floatArrayOf(.5f, .7f, .2f)))) TrackTone.load(tone.save())!!.let { assertEquals(tone.bpm, it.bpm); assertEquals(tone.key, it.key); assertEquals(tone.sure, it.sure, 0.0); assertArrayEquals(tone.style, it.style, 0f); assertArrayEquals(tone.mood, it.mood, 0f) }
         assertNull(TrackTone.load(null)); assertNull(TrackTone.load("nonsense"))
     }
 
@@ -82,5 +102,9 @@ class TrackToneTest {
         assertEquals(listOf("a", "c", "b"), inOrder(listOf("a", "b", "c"), listOf("a", "c", "b")) { it })
         assertEquals(listOf("a", "b"), inOrder(listOf("a", "b"), listOf("a", "x")) { it })
         assertEquals(listOf("a", "b", "a"), inOrder(listOf("a", "a", "b"), listOf("a", "b", "a")) { it })
+        // A recommended song came in between; what nobody knows changes nothing.
+        assertEquals(listOf("a", "r", "b"), inOrder(listOf("a", "b"), listOf("a", "r", "b"), { it.takeIf { id -> id == "r" } }) { it })
+        assertEquals(listOf("a", "b"), inOrder(listOf("a", "b"), listOf("a", "x", "b"), { null }) { it })
+        assertEquals(listOf("a", "b", "c"), inOrder(listOf("a", "b", "c"), listOf("a", "c"), { null }) { it })
     }
 }

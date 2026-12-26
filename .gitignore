@@ -34,3 +34,6 @@ keystore.properties
 # Google Services (if any)
 # google-services.json
 __pycache__/
+
+# Sounds of others which may be in an app but not in a public repository
+app/src/main/assets/radio/sounds/pack*
