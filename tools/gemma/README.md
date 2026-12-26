@@ -11,4 +11,4 @@ leave out sight and hearing and keep the 49280 words of Russian, English, Ukrain
 
 It cannot become much smaller than this without another model: the layers alone have 700 MB at 2 to 4 bits a weight.
 
-`service/Gemma.kt` asks for the small file first and takes the one of Google where the small one is not published. Beside it the engine writes 703 MB once; with them the app needs about 200 MB of its own memory while Gemma works, without them it were 2.2 GB (measured on a computer).
+`service/Gemma.kt` loads the small file from https://huggingface.co/Tyare/akehook-gemma-4-e2b and takes the one of Google when that is gone. Beside it the engine writes 703 MB once; with them the app needs about 200 MB of its own memory while Gemma works, without them it were 2.2 GB (measured on a computer).

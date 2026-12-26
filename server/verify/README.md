@@ -4,6 +4,8 @@
 
 ## Как запустить
 
+Сайт автора: https://akehook-verify.vercel.app, его адрес уже в сборке (`gradle.properties`). Свой нужен только тому, кто делает форк. После любой новой переменной сайт надо развернуть ещё раз (**Deployments → Redeploy**).
+
 1. На vercel.com: **Add New → Project**, выбрать этот репозиторий, **Root Directory** = `server/verify`, Framework = Other.
 2. В проекте: **Storage → Upstash for Redis → Create** и подключить к проекту. Переменные `KV_REST_API_URL` и `KV_REST_API_TOKEN` появятся сами.
 3. На resend.com завести ключ. Без своего домена письма ходят только на почту, на которую заведён сам Resend, с адреса `onboarding@resend.dev`; автору проекта этого хватает.
