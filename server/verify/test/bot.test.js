@@ -12,6 +12,7 @@ function world({ hook = '', key = KEY, store = memory() } = {}) {
     if (w.down) throw new Error('telegram: down')
     if (w.blocked.has(p.chat_id)) throw Object.assign(new Error('telegram: blocked'), { status: 403 })
     w.calls.push({ method, ...p })
+    if (method === 'getMe') return { username: 'test_bot' }
     if (method === 'getWebhookInfo') return { url: w.hook }
     if (method === 'setWebhook') { w.hook = p.url; w.word = p.secret_token }
     return true
@@ -75,7 +76,7 @@ test('a request stands when Telegram is down, and who blocked the bot is forgott
 })
 
 test('the hook is set once, a bot of somebody else is left alone, a new key sends everybody out', async () => {
-  const store = memory(), w = world({ store }); await w.wake(); await w.write(1, KEY); w.calls = []; await w.wake(); assert.deepEqual(w.calls, [])
+  const store = memory(), w = world({ store }); await Promise.all([w.wake(), w.wake()]); assert.equal(w.calls.filter(c => c.method === 'setWebhook').length, 1); await w.write(1, KEY); w.calls = []; await w.wake(); assert.deepEqual(w.calls, [])
   const other = world({ hook: 'https://else.example/x' }); await assert.rejects(other.wake(), /somebody else/); assert.equal(other.hook, 'https://else.example/x')
   const next = world({ store, key: 'another-long-owner-key-5678' }); next.word = w.word; assert.match((await next.write(1, '/requests'))[0].text, /Пришли ключ/)
 })

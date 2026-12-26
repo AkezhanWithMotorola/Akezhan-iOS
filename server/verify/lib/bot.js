@@ -87,13 +87,16 @@ export const bot = ({ say, store, read, decide, limit, link, ownerKey, same, sec
   return {
     /** Tells Telegram where the messages go to, once for every token. A bot which already works for somebody else is left alone. */
     async wake() {
-      const mine = sha(`${say.id} ${hook} ${word}`)
+      const mine = sha(`2 ${say.id} ${hook} ${word}`)
       if ((await store('GET', 'bot:hook')) === mine) return
+      // After a new version several requests come at once; one of them is enough.
+      if (!(await store('SET', 'bot:waking', '1', 'NX', 'EX', 30))) return
       const { url } = await say('getWebhookInfo')
       if (url && url !== hook) throw new Error('telegram: this bot has a hook of somebody else')
       await say('setWebhook', { url: hook, secret_token: word, allowed_updates: ['message', 'callback_query'], max_connections: 5 })
       await say('setMyCommands', { commands: [{ command: 'requests', description: 'Кто ждёт верификации' }, { command: 'user', description: 'Найти пользователя по имени' }, { command: 'stop', description: 'Не присылать заявки' }] })
       await store('SET', 'bot:hook', mine)
+      console.log(`telegram: @${(await say('getMe')).username} is connected`)
     },
     /** @return whether at least one author has got it. */
     async tell(u, place) {
