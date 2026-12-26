@@ -70,12 +70,14 @@ import org.json.JSONObject
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
-private suspend fun askLorraine(link: LorraineLink, history: List<Turn>, language: String, imageDataUris: List<String> = emptyList()): Command {
+/** @param found what was found on the web for the last message, or null when nothing was looked for. */
+private suspend fun askLorraine(link: LorraineLink, history: List<Turn>, language: String, imageDataUris: List<String> = emptyList(), found: List<Found>? = null): Command {
     val messages = JSONArray().put(JSONObject().put("role", "system").put("content",
         "You are Lorraine, a friendly and concise assistant in the AkeHook music player. Reply in language $language with exactly one JSON object: " +
             "{\"action\":\"chat\",\"argument\":\"\",\"reply\":\"response for chat\"}. " +
             "Actions, only when the user asks for them: glass (open the Liquid Glass settings), playlist (make a playlist of the artist in argument), " +
-            "play (argument: song or artist), pause, resume, next, previous, current (what is playing), favorite, shuffle, sleep (argument: minutes, 0 cancels), radio (the app's own station; argument: on or off), order (a song or a mood asked for on that station; argument: the request). " +
+            "play (argument: song or artist), pause, resume, next, previous, current (what is playing), favorite, shuffle, sleep (argument: minutes, 0 cancels), radio (the app's own station; argument: on or off), order (a song or a mood asked for on that station; argument: the request)" +
+            (if (found == null) ", search (look it up on the web; argument: a short query; for news, dates, prices, new releases, tour dates and whatever you are not sure of). " else ". ") +
             "Otherwise use chat. Never claim an action happened. Users may be teenagers: keep replies age-appropriate. " +
             "Format tables as Markdown. For a requested file, output its complete contents in a fenced code block with a language tag. No other actions exist."))
     val slice = history.takeLast(12)
@@ -88,6 +90,7 @@ private suspend fun askLorraine(link: LorraineLink, history: List<Turn>, languag
             messages.put(JSONObject().put("role", turn.role).put("content", parts))
         } else messages.put(JSONObject().put("role", turn.role).put("content", text))
     }
+    if (found != null) messages.put(JSONObject().put("role", "system").put("content", if (found.isEmpty()) "The web search found nothing. Say so, and answer from what you know." else LorraineSearch.told(found) + "\nAnswer the last message of the user from these with action chat. Do not write links."))
     return readCommand(lorraineChat(link, messages, imageDataUris.isNotEmpty()))
 }
 
@@ -403,9 +406,14 @@ internal fun LorraineScreen(language: String, enableBlur: Boolean, useGlass: Boo
                     attachment = null
                     attachedImages = emptyList()
                 }
-                val answer = if (local.action != "chat") local else askLorraine(link!!, request, language, imageDataUris.ifEmpty {
+                val pictures = if (local.action != "chat") emptyList() else imageDataUris.ifEmpty {
                     savedImages.mapNotNull { encodeImageToDataUri(context, android.net.Uri.fromFile(java.io.File(it))) }
-                })
+                }
+                var answer = if (local.action != "chat") local else askLorraine(link!!, request, language, pictures)
+                if (answer.action == "search") {
+                    val found = LorraineSearch.find(answer.argument.ifBlank { effectivePrompt }, language)
+                    answer = askLorraine(link!!, request, language, pictures, found).let { if (it.action == "chat" && it.reply.isNotBlank() && found.isNotEmpty()) it.copy(reply = it.reply + "\n\n" + LorraineSearch.sources(found)) else it.copy(action = "chat") }
+                }
                 if (answer.action == "glass" && replaceIndex == null) {
                     glass()
                     close()

@@ -7,8 +7,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.SpanStyle
@@ -20,10 +25,15 @@ import androidx.compose.ui.unit.dp
 import com.lormusic.app.ui.components.ScriptText
 import com.lormusic.app.ui.components.rising
 
+/** A line which is nothing but a link: a page Lorraine has read. */
+private val SOURCE = Regex("\\[(.+?)]\\((https://[^\\s()]+)\\)")
+
 @Composable
 internal fun LorraineMarkdown(text: String, script: com.lormusic.app.ui.components.RisingScript? = null, copy: (String) -> Unit, save: (String, String) -> Unit) {
     val palette = MaterialTheme.colorScheme
     val blocks = text.split("```")
+    var page by remember { mutableStateOf<String?>(null) }
+    page?.let { com.lormusic.app.browser.PageDialog(it) { page = null } }
     // How many letters stand above: every part rises after the previous one.
     var above = 0
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -67,6 +77,21 @@ internal fun LorraineMarkdown(text: String, script: com.lormusic.app.ui.componen
                             }
                         }
                         row += table.size + 1
+                    } else if (SOURCE.matches(line.trim())) {
+                        val (title, url) = SOURCE.matchEntire(line.trim())!!.destructured
+                        val here = above
+                        above += title.length
+                        Surface({ page = url }, Modifier.rising(script, here), shape = RoundedCornerShape(12.dp), color = palette.surfaceContainerHigh) {
+                            Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Language, null, Modifier.size(16.dp), tint = palette.primary)
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Text(com.lormusic.app.browser.siteOf(url), style = MaterialTheme.typography.labelSmall, color = palette.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        row++
                     } else {
                         if (line.isNotBlank()) {
                             val heading = line.startsWith("#")

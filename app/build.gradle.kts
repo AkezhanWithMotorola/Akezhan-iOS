@@ -68,7 +68,7 @@ android {
     packaging {
         // Packed, or the app would be twice as large. Only for phones and tablets: an emulator goes without the ears, and AutoMix hears the beat the simpler way there.
         jniLibs.useLegacyPackaging = true
-        jniLibs.excludes += listOf("lib/x86/libonnxruntime*.so", "lib/x86_64/libonnxruntime*.so")
+        jniLibs.excludes += listOf("lib/x86/libonnxruntime*.so", "lib/x86_64/libonnxruntime*.so", "lib/x86_64/liblitertlm*.so")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -111,6 +111,9 @@ dependencies {
 
     // Runs mixingbyakezhan.onnx, the ears of AutoMix.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
+
+    // Runs Gemma, which leads the radio; its weights are loaded when the listener wants them.
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

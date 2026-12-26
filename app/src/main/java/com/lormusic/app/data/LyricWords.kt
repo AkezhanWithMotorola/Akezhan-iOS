@@ -30,9 +30,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 
 /**
@@ -40,9 +37,6 @@ import java.security.MessageDigest
  * two large ones, which are loaded when the listener asks for them, do it more exactly and for any lyrics.
  */
 object LyricWords {
-    /** @property change bytes to be changed once the file is known to be the right one: where, and to what. */
-    private class Part(val name: String, val url: String, val size: Long, val sum: String, val change: List<Pair<Long, ByteArray>> = emptyList())
-
     /**
      * UVR-MDX-NET Inst 1 (MIT) from the collection of Politrees, and the aligner of Tune Studio (CC BY-NC 4.0) made four times smaller by tools/lyrics/shrink.py.
      * The first says that it takes 256 frames at once. It can do with any number, and with 128 it needs half the memory: those are the four bytes.
@@ -84,36 +78,10 @@ object LyricWords {
         File(File(app.noBackupFilesDir, "words"), "voice-1.onnx").delete()
         state = State.LOADING; loaded = 0f
         loading = scope.launch {
-            val result = runCatching { one.withLock { var before = 0L; for (part in parts) { load(app, part) { loaded = (before + it) / parts.sumOf { p -> p.size }.toFloat() }; before += part.size } } }
+            val result = runCatching { one.withLock { var before = 0L; for (part in parts) { fetch(file(app, part), part) { loaded = (before + it) / parts.sumOf { p -> p.size }.toFloat() }; before += part.size } } }
             currentCoroutineContext().ensureActive()
             state = if (result.isSuccess) State.READY else State.FAILED
         }
-    }
-
-    /** Goes on where it stopped; what is not exactly the known file is thrown away. */
-    private suspend fun load(context: Context, part: Part, progress: (Long) -> Unit) {
-        val target = file(context, part)
-        if (target.length() == part.size) return
-        target.parentFile?.mkdirs()
-        val begun = File(target.path + ".part"); if (begun.length() >= part.size) begun.delete()
-        val connection = (URL(part.url).openConnection() as HttpURLConnection).apply { connectTimeout = 20_000; readTimeout = 30_000; if (begun.length() > 0) setRequestProperty("Range", "bytes=${begun.length()}-") }
-        try {
-            val more = connection.responseCode == 206
-            if (!more && connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-            var count = if (more) begun.length() else 0L
-            connection.inputStream.use { input -> java.io.FileOutputStream(begun, more).use { output ->
-                val buffer = ByteArray(1 shl 16)
-                while (true) {
-                    currentCoroutineContext().ensureActive()
-                    val size = input.read(buffer); if (size < 0) break
-                    count += size; if (count > part.size) throw IOException("Too long"); output.write(buffer, 0, size); progress(count)
-                }
-            } }
-        } finally { connection.disconnect() }
-        val sum = MessageDigest.getInstance("SHA-256").also { d -> begun.inputStream().use { input -> val buffer = ByteArray(1 shl 16); while (true) { val size = input.read(buffer); if (size < 0) break; d.update(buffer, 0, size) } } }
-            .digest().joinToString("") { "%02x".format(it) }
-        if (sum == part.sum && part.change.isNotEmpty()) java.io.RandomAccessFile(begun, "rw").use { f -> part.change.forEach { (at, bytes) -> f.seek(at); f.write(bytes) } }
-        if (sum != part.sum || !begun.renameTo(target)) { begun.delete(); throw IOException("Not the file it should be") }
     }
 
     /** Whether there is anything to do for [lines]. */

@@ -34,12 +34,13 @@ internal class OnTheAir(val now: OnAir, val coming: List<Pair<String, OnAir>>, v
 
 /**
  * Lorraine, who runs the station: she puts the songs into an order, decides what happens between them, writes what the hosts say, and finds what was asked for at the request desk.
- * With a connection (the key which the listener gave her, on her page) the language model decides; without one, or when it does not answer in time, she follows rules on the phone.
+ * [Gemma] on the phone decides when the listener has it. Else, with a connection (the key which the listener gave her, on her page), the language model there; without one, or when it does not answer in time, she follows rules on the phone.
  */
 internal class RadioDirector(private val context: Context, private val random: Random = Random(System.currentTimeMillis())) {
-    private val link get() = LorraineLinks.of(context).current
+    private val gemma get() = Gemma.ready(context)
+    private val link get() = if (gemma) null else LorraineLinks.of(context).current
     /** Whether the model decides, or the phone. */
-    val connected get() = link != null
+    val connected get() = gemma || link != null
     private var failed = 0L
 
     private suspend fun ask(system: String, question: String, wait: Long): JSONObject? {
@@ -60,6 +61,19 @@ internal class RadioDirector(private val context: Context, private val random: R
      * @param songs what the scenes are about, for the model.
      */
     suspend fun write(scenes: List<Scene>, songs: List<OnAir> = emptyList(), wait: Long = 14_000): List<String?> {
+        if (gemma && songs.size == scenes.size && scenes.any(GemmaWords::writes)) {
+            val end = System.currentTimeMillis() + wait
+            val lines = scenes.mapIndexed { i, s ->
+                val left = end - System.currentTimeMillis()
+                if (!GemmaWords.writes(s) || left < 1500) null else Gemma.ask(context, GemmaWords.HOST, GemmaWords.task(s, songs[i]), GemmaWords.examples, wait = left)?.let { GemmaWords.lines(s, songs[i], it, random).randomOrNull(random) }
+            }
+            if (lines.any { it != null }) {
+                RadioStation.writer = Writer.GEMMA
+                val rest = scenes.indices.filter { lines[it] == null }; if (rest.isEmpty()) return lines
+                val more = RadioAuthor.write(context, rest.map { scenes[it] }, random, RadioWords::fits)
+                return lines.mapIndexed { i, l -> l ?: more[rest.indexOf(i)] }
+            }
+        }
         val told = if (link == null) null else ask(who + "Напиши реплики ведущих, по одной на каждую строку задания. Вместо имён ставь метки: {b} это название песни, {a} артист, {o} это «от» и артист в нужном падеже, {n} сколько раз играла («двенадцать раз»). Метки не склоняй и вставляй не больше одного раза, {a} и {o} вместе не бывают. " +
             "Виды: next: свежая мысль и объявление песни, 6-20 слов, с {b} и {o} или {a}. request: слушатель просил эту песню, с {b} и {o}. duo: двое говорят, реплики через знак |, первый начинает, второй объявляет {b}, {o}. link: 1-6 слов перед отрывком песни, с двоеточием в конце, без меток. last: то же перед последним отрывком. " +
             "hello: начало эфира, 2-3 короткие части через |: приветствие с «Радио Акежана», про пробники, и «Первым в списке:» по-своему. again: то же посреди эфира. Ни одна реплика не повторяет другую. Числа словами. Ответь одним JSON-объектом: {\"lines\":[\"…\"]}.",
@@ -67,7 +81,7 @@ internal class RadioDirector(private val context: Context, private val random: R
         val lines = scenes.mapIndexed { i, s -> told?.optString(i)?.trim()?.takeIf { RadioWords.fits(s, it) } }.toMutableList()
         val left = scenes.indices.filter { lines[it] == null }; val cloud = left.size < scenes.size
         if (left.isNotEmpty()) RadioAuthor.write(context, left.map { scenes[it] }, random, RadioWords::fits).forEachIndexed { i, text -> lines[left[i]] = text }
-        if (lines.any { it != null }) RadioStation.ownWords = !cloud
+        if (lines.any { it != null }) RadioStation.writer = if (cloud) Writer.LINK else Writer.AUTHOR
         return lines
     }
 
@@ -127,6 +141,12 @@ internal class RadioDirector(private val context: Context, private val random: R
     suspend fun playlist(songs: List<Song>, plays: Map<String, Int>, loved: (String) -> Boolean, hour: Int): Pair<List<Song>, String?>? {
         val some = songs.take(70)
         if (some.size < 6) return null
+        if (gemma) {
+            val few = some.take(40); val day = when (hour) { in 5..10 -> "Утро"; in 11..16 -> "День"; in 17..22 -> "Вечер"; else -> "Ночь" }
+            val said = Gemma.ask(context, GemmaWords.PLAN, "$day, $hour часов. Выбери ${minOf(20, few.size)} песен.\n" + few.mapIndexed { i, s -> "${i + 1}. ${RadioWords.clean(s.artist).take(40)} — ${RadioWords.clean(s.title).take(50)}" }.joinToString("\n"), heat = .4, tokens = 130, wait = 60_000) ?: return null
+            val (order, idea) = GemmaWords.plan(said, few.size)
+            return if (order.size < 5) null else order.map { few[it - 1] } to idea
+        }
         val said = ask(who + "Составь плейлист эфира из списка: 20-30 песен, чтобы они шли одна за другой по настроению и подходили ко времени суток, любимое вперемешку с редким, один артист не подряд. Ответь одним JSON-объектом: {\"order\":[номера],\"why\":\"идея плейлиста, до 10 слов\"}.",
             "Час: $hour.\n" + some.mapIndexed { i, s -> "${i + 1}. ${RadioWords.clean(s.artist)} — ${RadioWords.clean(s.title)} (${plays[s.id] ?: 0}${if (loved(s.id)) ", любимая" else ""})" }.joinToString("\n"), 30_000) ?: return null
         val order = said.optJSONArray("order") ?: return null
@@ -140,6 +160,12 @@ internal class RadioDirector(private val context: Context, private val random: R
         val bare = wish(text)
         own(bare)?.let { return@withContext it }
         val said = ask(who + "Слушатель пишет в стол заказов. Пойми, какую песню он хочет; если назвал настроение или жанр, выбери одну известную подходящую песню. Ответь одним JSON-объектом: {\"title\":\"название\",\"artist\":\"артист\"}, названия в оригинальном написании.", text.take(300), 20_000)
+        // Gemma knows few songs well, so it chooses among those which are there; how they feel, the ears know better.
+        if (gemma && moodOf(text) == null && library.isNotEmpty()) {
+            val few = library.shuffled(random).take(60)
+            val at = Gemma.ask(context, GemmaWords.DESK, "Список:\n" + few.mapIndexed { i, s -> "${i + 1}. ${RadioWords.clean(s.artist).take(40)} — ${RadioWords.clean(s.title).take(50)}" }.joinToString("\n") + "\n\nСлушатель: ${text.take(200)}", heat = .1, tokens = 6, wait = 25_000)?.let(GemmaWords::number) ?: 0
+            few.getOrNull(at - 1)?.let { return@withContext it }
+        }
         val title = said?.optString("title").orEmpty().trim(); val artist = said?.optString("artist").orEmpty().trim()
         if (title.isNotEmpty()) (own("$artist $title") ?: own(title)?.takeIf { artist.isEmpty() || like(it.artist, artist) })?.let { return@withContext it }
         // A mood, and nobody there who could name a song for it: the ears of AutoMix know how the songs on the phone feel.

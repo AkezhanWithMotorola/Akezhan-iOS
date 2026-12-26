@@ -6,6 +6,8 @@ import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -98,6 +100,7 @@ fun RadioScreen(
                         ListItem(colors = colors, headlineContent = { Text(beta190Text("Рекомендованные треки", "Recommended songs", "Рекомендовані треки", "Empfohlene Titel", "Polecane utwory")) },
                             supportingContent = { Text(beta190Text("Если ничего своего не подходит по BPM. Из сети — только по Wi-Fi", "When none of your own fits by BPM. From the network only on Wi-Fi", "Якщо нічого свого не підходить за BPM. З мережі — лише через Wi-Fi", "Wenn nichts Eigenes zu den BPM passt. Aus dem Netz nur über WLAN", "Gdy nic własnego nie pasuje do BPM. Z sieci tylko przez Wi-Fi")) },
                             trailingContent = { Switch(recommend, { recommend = it; mix.edit().putBoolean("recommend", it).apply() }) })
+                        GemmaItem(colors)
                     }
                 }
                 if (on) FilledTonalButton({ view.haptic(Haptic.FIRM); onStop() }, Modifier.align(Alignment.CenterHorizontally)) {
@@ -119,6 +122,31 @@ fun RadioScreen(
             else LegacyScreenHeader(title = title, onBack = onBack, onAction = act, actionIcon = icon, actionLabel = label, applyStatusInsets = true, hazeState = hazeState, enableBlur = enableBlur, useLiquidGlass = useLiquidGlass)
         }
     }
+}
+
+/** Gemma, the model which leads the show; it is loaded once and then needs no net. */
+@Composable
+private fun GemmaItem(colors: ListItemColors) {
+    val context = androidx.compose.ui.platform.LocalContext.current; val gemma = com.lormusic.app.service.Gemma
+    if (!remember { gemma.possible(context) }) return
+    var on by remember { mutableStateOf(gemma.enabled(context)) }
+    LaunchedEffect(Unit) { gemma.refresh(context); gemma.look(context) }
+    val again = on && gemma.state.let { it != com.lormusic.app.service.Gemma.State.READY && it != com.lormusic.app.service.Gemma.State.LOADING }
+    ListItem(colors = colors, modifier = Modifier.clickable(again) { gemma.enable(context, true) }, headlineContent = { Text("Gemma 4 E2B") },
+        supportingContent = {
+            Column(Modifier.animateContentSize()) {
+                Text(if (!on) beta190Text("Большая нейросеть Google ведёт эфир: пишет ведущим, составляет порядок песен и понимает заявки. Всё на телефоне", "Google's large model leads the show: it writes for the hosts, orders the songs and understands requests. All on the phone", "Велика нейромережа Google веде ефір: пише ведучим, складає порядок пісень і розуміє замовлення. Усе на телефоні", "Das große Modell von Google leitet die Sendung: Es schreibt für die Moderation, ordnet die Titel und versteht Wünsche. Alles auf dem Handy", "Duży model Google prowadzi audycję: pisze prowadzącym, układa utwory i rozumie życzenia. Wszystko w telefonie") +
+                    (if (gemma.megabytes == 0) "" else beta190Text(". Загрузка ${gemma.megabytes} МБ, место ${gemma.space} МБ", ". Download ${gemma.megabytes} MB, space ${gemma.space} MB", ". Завантаження ${gemma.megabytes} МБ, місце ${gemma.space} МБ", ". Download ${gemma.megabytes} MB, Platz ${gemma.space} MB", ". Pobieranie ${gemma.megabytes} MB, miejsce ${gemma.space} MB"))
+                else when (gemma.state) {
+                    com.lormusic.app.service.Gemma.State.LOADING -> beta190Text("Загружаю ${gemma.megabytes} МБ", "Loading ${gemma.megabytes} MB", "Завантажую ${gemma.megabytes} МБ", "${gemma.megabytes} MB werden geladen", "Pobieram ${gemma.megabytes} MB") + " · ${(gemma.loaded * 100).toInt()}%"
+                    com.lormusic.app.service.Gemma.State.READY -> beta190Text("Ведёт эфир. Интернет ей не нужен", "Leads the show. It needs no internet", "Веде ефір. Інтернет їй не потрібен", "Leitet die Sendung. Internet braucht sie nicht", "Prowadzi audycję. Nie potrzebuje internetu")
+                    com.lormusic.app.service.Gemma.State.FULL -> beta190Text("Не хватает места: нужно ${gemma.space} МБ. Освободи и нажми", "Not enough space: ${gemma.space} MB are needed. Free some and tap", "Не вистачає місця: треба ${gemma.space} МБ. Звільни й натисни", "Zu wenig Platz: ${gemma.space} MB nötig. Freigeben und tippen", "Za mało miejsca: potrzeba ${gemma.space} MB. Zwolnij i dotknij")
+                    com.lormusic.app.service.Gemma.State.TOO_MUCH -> beta190Text("Телефону не хватило памяти. Нажми, чтобы попробовать ещё раз", "The phone ran out of memory. Tap to try again", "Телефону забракло пам'яті. Натисни, щоб спробувати ще раз", "Dem Handy fehlte Speicher. Zum Wiederholen tippen", "Telefonowi zabrakło pamięci. Dotknij, aby spróbować ponownie")
+                    else -> beta190Text("Загрузка прервалась. Нажми, чтобы продолжить", "The download stopped. Tap to go on", "Завантаження перервалося. Натисни, щоб продовжити", "Der Download brach ab. Zum Fortsetzen tippen", "Pobieranie przerwane. Dotknij, aby kontynuować")
+                })
+                if (on && gemma.state == com.lormusic.app.service.Gemma.State.LOADING) LinearProgressIndicator({ gemma.loaded }, Modifier.fillMaxWidth().padding(top = 8.dp))
+            }
+        }, trailingContent = { Switch(on, { on = it; gemma.enable(context, it) }) })
 }
 
 /** The station itself: waves go out from the button, as strong as the music is. */
@@ -202,8 +230,9 @@ private fun Speaker(on: Boolean) {
             if (samplers < 1f) { val far by animateFloatAsState(samplers, tween(400), label = "samplers"); LinearProgressIndicator({ far }, Modifier.fillMaxWidth()) }
         }
         // What Lorraine has in mind for the next songs.
-        val note = if (!on) null else RadioStation.note ?: RadioStation.ownWords?.let { own ->
-            if (own) beta190Text("пишу реплики ведущим прямо на телефоне", "I write the hosts' lines right on the phone", "пишу репліки ведучим просто на телефоні", "ich schreibe den Moderatoren direkt auf dem Handy", "piszę kwestie prowadzących prosto na telefonie")
+        val note = if (!on) null else RadioStation.note ?: RadioStation.writer?.let { writer ->
+            if (writer == com.lormusic.app.service.Writer.GEMMA) beta190Text("реплики пишет Gemma 4 E2B прямо на телефоне", "Gemma 4 E2B writes the lines right on the phone", "репліки пише Gemma 4 E2B просто на телефоні", "Gemma 4 E2B schreibt die Texte direkt auf dem Handy", "teksty pisze Gemma 4 E2B prosto w telefonie")
+            else if (writer == com.lormusic.app.service.Writer.AUTHOR) beta190Text("пишу реплики ведущим прямо на телефоне", "I write the hosts' lines right on the phone", "пишу репліки ведучим просто на телефоні", "ich schreibe den Moderatoren direkt auf dem Handy", "piszę kwestie prowadzących prosto na telefonie")
             else beta190Text("пишу реплики ведущим через твою модель", "I write the hosts' lines with your model", "пишу репліки ведучим через твою модель", "ich schreibe den Moderatoren mit deinem Modell", "piszę kwestie prowadzących twoim modelem") }
         if (note != null) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp), tint = colors.primary)

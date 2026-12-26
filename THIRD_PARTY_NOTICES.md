@@ -87,3 +87,10 @@ SOFTWARE.
 `app/src/main/assets/keyboard/*.txt` hold the 9000 most frequent words of Russian, English, Ukrainian, German and Polish.
 They were made by `tools/keyboard/words.py` from the data of [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer, whose data is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 Changed: cut to the most frequent words, numbers and rude words left out. The lists stay under CC BY-SA 4.0.
+
+## Gemma 4 E2B (loaded by the listener, not in the app)
+- Gemma 4 by Google DeepMind (Apache License 2.0), https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm. Changed for the smaller file: sight, hearing and the words of other languages are left out (tools/gemma)
+- LiteRT-LM by Google (Apache License 2.0), https://github.com/google-ai-edge/LiteRT-LM, which runs it
+
+## Web search of Lorraine
+- After LorraineWebSearch.kt of LorMusic 1.10.0 (GPL-3.0), rewritten. Results come from DuckDuckGo and Wikipedia

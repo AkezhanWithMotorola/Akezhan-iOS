@@ -1136,6 +1136,8 @@ internal fun ProfileScreen(
                     var updateRow by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null, neverEqualPolicy()) }
                     var confirmGithub by rememberSaveable { mutableStateOf(false) }
                     val repository = com.lormusic.app.ui.components.APP_REPOSITORY
+                    var page by rememberSaveable { mutableStateOf<String?>(null) }
+                    page?.let { com.lormusic.app.browser.PageDialog(it) { page = null } }
                     val scheme = MaterialTheme.colorScheme
                     val tint = androidx.compose.ui.graphics.lerp(scheme.primary, glow, .55f)
                     val card = androidx.compose.ui.graphics.lerp(scheme.surfaceContainer, glow, .10f).copy(alpha = .85f)
@@ -1147,11 +1149,7 @@ internal fun ProfileScreen(
                         cancelLabel = systemLabels.cancel,
                         onConfirm = {
                             confirmGithub = false
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(repository)))
-                            }.onFailure {
-                                android.widget.Toast.makeText(context, systemLabels.openError, android.widget.Toast.LENGTH_SHORT).show()
-                            }
+                            page = repository
                         },
                         onDismiss = { confirmGithub = false },
                     )

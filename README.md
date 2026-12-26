@@ -38,10 +38,18 @@
 - Automatic gapless transitions between local audio files and remote streams.
 - **Unified Favorites**: A single dedicated hub for favorite tracks across all platforms.
 
+### 🧭 Browser and keyboard
+- Sign-in pages, links and what Lorraine finds on the web open in a browser like Safari: three layouts, tabs, bookmarks, search on the page, share sheet.
+- A keyboard of iOS for the fields of the app and for pages: Russian, English, Kazakh, Ukrainian, German, Polish, suggestions, emoji, dictation. What is typed is kept nowhere.
+
+### ✅ Verified users
+- Badges, the queue and the page for the author run on a small site of one's own ([how](server/verify/README.md)).
+
 ### 📻 Radio Akezhan
 - A station of your own songs, run by Lorraine: two AI hosts name every song, the station's name is sung in the key and on the beat of the song, and up to ten samplers with the names of the songs show what comes next. The host's voice is on the beat and in the key of both songs.
 - **Request desk**: ask for a song or a mood in your own words; it is found while the current song plays.
 - Voices, effects, jingles and samplers are made on the phone ([how](tools/radio/README.md)). What the hosts say is written by Lorraine for the moment: by the language model connected to her, or without one by her own small one on the phone.
+- Gemma 4 E2B can lead the show on the phone, without internet: the listener turns it on in the settings of the radio and it is loaded once ([how](tools/gemma/README.md)).
 
 ### 🎤 Lyrics & Covers
 - Lyrics move line by line on springs, every word fills while it is sung, a second singer stands on the right and the choir below; the background is made of the cover and swells with the bass.

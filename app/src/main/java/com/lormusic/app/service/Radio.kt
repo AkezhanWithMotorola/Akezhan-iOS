@@ -39,7 +39,7 @@ internal object RadioStation {
     /** What Lorraine thinks about the evening, in a few words, when she is connected. */
     var note by mutableStateOf<String?>(null)
     /** Whether the hosts say what the model on the phone writes; null as long as nobody has written anything. */
-    var ownWords by mutableStateOf<Boolean?>(null)
+    var writer by mutableStateOf<Writer?>(null)
         internal set
     /** How far the samplers for the next start are, 0 to 1; null when nobody makes them. */
     var samplers by mutableStateOf<Float?>(null)

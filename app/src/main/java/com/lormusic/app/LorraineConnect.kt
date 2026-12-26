@@ -77,7 +77,9 @@ internal fun LorraineConnectDialog(links: LorraineLinks, close: () -> Unit) {
             SmoothOutlinedTextField(key, { key = it.take(400); failure = null }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
                 label = { Text(beta190Text("Ключ API", "API key", "Ключ API", "API-Schlüssel", "Klucz API")) }, isError = failure != null,
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-            TextButton({ runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(service.keys))) } }, contentPadding = PaddingValues(0.dp)) {
+            var page by remember { mutableStateOf<String?>(null) }
+            page?.let { com.lormusic.app.browser.PageDialog(it) { page = null } }
+            TextButton({ page = service.keys }, contentPadding = PaddingValues(0.dp)) {
                 Text(beta190Text("Получить ключ %s", "Get a %s key", "Отримати ключ %s", "%s-Schlüssel holen", "Zdobądź klucz %s").replace("%s", service.label))
             }
             SmoothOutlinedTextField(model, { model = it.take(120); failure = null }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,

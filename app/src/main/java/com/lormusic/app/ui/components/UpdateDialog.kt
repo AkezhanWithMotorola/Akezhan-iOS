@@ -138,13 +138,21 @@ fun SleepTimerAutoUpdaterDialog(
                 ) { onDismiss() },
             contentAlignment = Alignment.BottomCenter
         ) {
-            Box(
+            var own by remember { mutableStateOf(false) }
+            if (own) {
+                val left = ((currentRemainingSec ?: 0) + 59) / 60
+                Box(Modifier.padding(16.dp).padding(bottom = LocalDialogBottomInset.current).clickable(remember { MutableInteractionSource() }, null) {}) {
+                    com.lormusic.app.browser.WheelCard(listOf(List(12) { "$it" }, List(60) { "%02d".format(it) }), if (left in 1..719) listOf(left / 60, left % 60) else listOf(0, 45),
+                        listOf(com.lormusic.app.beta190Text("Часы", "Hours", "Години", "Stunden", "Godziny"), com.lormusic.app.beta190Text("Минуты", "Minutes", "Хвилини", "Minuten", "Minuty")),
+                        reset = { own = false }, done = { (h, m) -> onSelectMinutes((h * 60 + m).takeIf { it > 0 }); onDismiss() })
+                }
+            } else Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
                     .padding(bottom = LocalDialogBottomInset.current)
                     .heightIn(max = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - 64.dp)
-                    .height(420.dp)
+                    .height(545.dp)
                     .clip(RoundedCornerShape(28.dp))
                     .background(
                         if (enableBlur) surfaceContainerHigh.copy(alpha = 0.96f)
@@ -219,13 +227,17 @@ fun SleepTimerAutoUpdaterDialog(
                             5 to strings.minutesFormat.format(5),
                             15 to strings.minutesFormat.format(15),
                             30 to strings.minutesFormat.format(30),
-                            60 to strings.minutesFormat.format(60)
+                            60 to strings.minutesFormat.format(60),
+                            0 to com.lormusic.app.beta190Text("Своё время", "Another time", "Свій час", "Eigene Zeit", "Własny czas")
                         ).forEach { (mins, label) ->
                             val isOff = mins == null
                             Button(
                                 onClick = {
-                                    onSelectMinutes(mins)
-                                    onDismiss()
+                                    if (mins == 0) own = true
+                                    else {
+                                        onSelectMinutes(mins)
+                                        onDismiss()
+                                    }
                                 },
                                 shape = RoundedCornerShape(18.dp),
                                 colors = if (isOff) {
