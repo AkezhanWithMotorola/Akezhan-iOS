@@ -1,10 +1,10 @@
 import { app } from '../lib/app.js'
-import { redis } from '../lib/redis.js'
+import { stored } from '../lib/wire.js'
 import { resend } from '../lib/mail.js'
 
 const env = process.env
 const answer = app({
-  store: redis(env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL, env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN),
+  store: stored(env),
   mail: resend(env.RESEND_API_KEY, env.MAIL_FROM),
   secret: env.SITE_SECRET, ownerKey: env.OWNER_KEY, ownerMail: env.OWNER_EMAIL,
   // The address in the mails is ours and never what a request says about itself.

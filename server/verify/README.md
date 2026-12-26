@@ -7,7 +7,7 @@
 Сайт автора: https://akehook-verify.vercel.app, его адрес уже в сборке (`gradle.properties`). Свой нужен только тому, кто делает форк. После любой новой переменной сайт надо развернуть ещё раз (**Deployments → Redeploy**).
 
 1. На vercel.com: **Add New → Project**, выбрать этот репозиторий, **Root Directory** = `server/verify`, Framework = Other.
-2. В проекте: **Storage → Upstash for Redis → Create** и подключить к проекту. Переменные `KV_REST_API_URL` и `KV_REST_API_TOKEN` появятся сами.
+2. В проекте: **Storage → Upstash for Redis → Create** и подключить к проекту. Переменные `KV_REST_API_URL` и `KV_REST_API_TOKEN` появятся сами. Обычный **Redis** оттуда же тоже подходит (сайт найдёт переменную на `REDIS_URL`), но его бесплатный тариф ничего не пишет на диск: после перезапуска базы имена и бейджи пропадут.
 3. На resend.com завести ключ. Без своего домена письма ходят только на почту, на которую заведён сам Resend, с адреса `onboarding@resend.dev`; автору проекта этого хватает.
 4. **Settings → Environment Variables**:
 
