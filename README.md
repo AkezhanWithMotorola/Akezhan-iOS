@@ -1,6 +1,6 @@
 # 🎵 AkeHook
 
-<img src="app/src/main/res/drawable-nodpi/icon_preview_regular.png" width="96" alt="App icon">
+<img src="docs/icon.png" width="96" alt="App icon">
 
 > A modified version of [LorMusic](https://github.com/lorvance/LorMusic) 1.9.1 by Lorvance, changed in December 2026: liquid glass windows and dock, snow, new motion, haptics and sounds, a working Lorraine, and bars that follow the music. Licensed under GPL-3.0, like the original.
 
@@ -54,8 +54,8 @@
 - **Customizable Search Placement**: Quick toggle between top bar or bottom navigation bar search.
 
 ### 🎭 Dynamic App Icon Switcher & Splash Animations
-- Choose between multiple launcher icons directly in settings (**Default**, **Minimalism**, **Classic**).
-- Matching launch animations tailored to each icon style (Equalizer pulse, Retro flying ball, Bouncing sphere).
+- Choose between multiple launcher icons directly in settings (**Hook**, **Night**, **Flat**, **Vinyl**, **Snow**, **Sunset**, **Mint**, **Glass**), all drawn by `tools/icons/make.py`.
+- A splash screen which grows out of the picture Android shows first.
 
 ### 🏷️ Built-in Tag Editor & TagFix
 - Edit song title, artist, album name, and custom cover art directly within the app.

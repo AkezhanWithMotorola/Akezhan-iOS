@@ -189,7 +189,7 @@ fun NowPlayingScreen(
         }
     }
 
-    val artworkColors = rememberAlbumArtGradient(song, useAlbumArtGradient || useDynamicPlayerColors, accentColor)
+    val artworkColors = rememberAlbumArtGradient(song, useAlbumArtGradient || useDynamicPlayerColors)
     val cachedDominant = remember(song.id, song.albumArtUri, artworkColors) {
         coverAccentCache.get(song.id) ?: artworkColors.firstOrNull()?.copy(alpha = 1.0f) ?: accentColor
     }
@@ -1213,8 +1213,7 @@ private fun LiveBottomLyricBanner(
 @Composable
 private fun rememberAlbumArtGradient(
     song: Song,
-    enabled: Boolean,
-    fallbackColor: Color
+    enabled: Boolean
 ): List<Color> {
     val context = LocalContext.current
     val surfaceColor = MaterialTheme.colorScheme.background
@@ -1229,7 +1228,7 @@ private fun rememberAlbumArtGradient(
             return@produceState
         }
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val extracted = extractSongGradientColors(context, song, fallbackColor)
+            val extracted = extractSongGradientColors(context, song)
             value = listOf(
                 extracted.first,
                 extracted.second,
@@ -1260,48 +1259,12 @@ fun ensureReadableAccent(color: Color, minLuminance: Float = 0.52f): Color {
     )
 }
 
-private suspend fun extractSongGradientColors(
-    context: android.content.Context,
-    song: Song,
-    fallback: Color
-): Pair<Color, Color> {
-    val cacheKey = song.albumArtUri?.takeIf { it.isNotBlank() } ?: song.id
-    coverGradientsCache.get(cacheKey)?.let { coverAccentCache.put(song.id,it.first.copy(alpha=1f));return it }
-
-    run {
-        try {
-            // Use the same URI/path/embedded-art loader as the visible cover.
-            val bmp = com.lormusic.app.ui.components.loadSongBitmap(context,"gradient_${song.uri}_${song.albumArtUri}",song.albumArtUri,song.uri)?.asAndroidBitmap()
-
-            if (bmp != null) {
-                val p1 = bmp.getPixel(bmp.width / 4, bmp.height / 4)
-                val p2 = bmp.getPixel((bmp.width * 3) / 4, (bmp.height * 3) / 4)
-                val color1 = Color(p1)
-                val color2 = Color(p2)
-                val pair = Pair(
-                    color1.copy(alpha = 0.55f),
-                    color2.copy(alpha = 0.40f)
-                )
-                coverGradientsCache.put(cacheKey, pair)
-                coverAccentCache.put(song.id, color1.copy(alpha = 1.0f))
-                return pair
-            }
-        } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel
-        } catch (_: Exception) {
-        }
-    }
-    val hash = Math.floorMod((song.title + song.artist).hashCode(),360)
-    val hue1 = (hash % 360).toFloat()
-    val hue2 = ((hash + 130) % 360).toFloat()
-    val c1 = Color.hsv(hue1, 0.70f, 0.50f)
-    val c2 = Color.hsv(hue2, 0.60f, 0.40f)
-    val pair = Pair(
-        c1.copy(alpha = 0.50f),
-        c2.copy(alpha = 0.40f)
-    )
-    coverGradientsCache.put(cacheKey, pair)
-    coverAccentCache.put(song.id, c1.copy(alpha = 1.0f))
-    return pair
+private suspend fun extractSongGradientColors(context: android.content.Context, song: Song): Pair<Color, Color> {
+    val key = com.lormusic.app.ui.components.artworkKey(song)
+    coverGradientsCache.get(key)?.let { coverAccentCache.put(song.id, it.first.copy(alpha = 1f)); return it }
+    val main = com.lormusic.app.ui.theme.CoverColors.of(context, song)
+    val deep = androidx.compose.ui.graphics.lerp(main, Color.Black, .45f)
+    return Pair(main.copy(alpha = .55f), deep.copy(alpha = .4f)).also { coverGradientsCache.put(key, it); coverAccentCache.put(song.id, main) }
 }
 
 private fun getDynamicPlaybackContextLabels(

@@ -1,5 +1,8 @@
 package com.lormusic.app.service
 
+import com.lormusic.app.data.Explicit
+import kotlinx.coroutines.*
+import androidx.media3.common.MediaItem
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -33,6 +36,9 @@ class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var autoMix: AutoMixEngine? = null
     private var radio: RadioHost? = null
+    private var learn: Player.Listener? = null
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -48,14 +54,25 @@ class PlaybackService : MediaSessionService() {
             activityIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val session = MediaSession.Builder(this, player)
+        val shown = ShownPlayer(player)
+        Explicit.open(this)
+        Explicit.told = { id -> main.post { if (player.currentMediaItem?.mediaId == id) shown.refresh() } }
+        // The page asks the shops when it shows a song; with the page closed nobody would.
+        learn = object : Player.Listener {
+            private var asking: Job? = null
+            override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                asking?.cancel(); if (item == null || Explicit.known(item.mediaId) != null) return
+                asking = scope.launch { delay(2500); Explicit.learn(this@PlaybackService, PlayerMemory.song(item).let { s -> if (s.durationMs > 0) s else s.copy(durationMs = player.duration.coerceAtLeast(0)) }) }
+            }
+        }.also { player.addListener(it) }
+        val session = MediaSession.Builder(this, shown)
             .setSessionActivity(pendingIntent)
             .build()
         mediaSession = session
         addSession(session)
 
         val notificationProvider = DefaultMediaNotificationProvider(this)
-        notificationProvider.setSmallIcon(R.drawable.ic_launcher_regular_mono)
+        notificationProvider.setSmallIcon(R.drawable.ic_note_hook)
         setMediaNotificationProvider(notificationProvider)
     }
 
@@ -79,6 +96,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         started = false
+        scope.cancel(); Explicit.told = null
+        learn?.let { SharedPlayerHolder.getOrCreate(this).removeListener(it) }; learn = null
         radio?.close()
         radio = null
         autoMix?.close()

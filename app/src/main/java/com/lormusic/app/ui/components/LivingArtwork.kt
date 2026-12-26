@@ -143,12 +143,8 @@ internal fun LivingArtwork(song: Song, playing: Boolean, modifier: Modifier = Mo
     }
 }
 
-/** For a song without a cover. */
-private fun plain(seed: Int): Bitmap {
-    val hue = Math.floorMod(seed * 47, 360).toFloat()
-    val colors = IntArray(16) { android.graphics.Color.HSVToColor(floatArrayOf((hue + (it % 4) * 22 + (it / 4) * 9) % 360, .62f, .34f + .12f * ((it * 7) % 4))) }
-    return Bitmap.createBitmap(colors, 4, 4, Bitmap.Config.ARGB_8888)
-}
+/** For a song without a cover: the one which is drawn for it, without the white note. */
+private fun plain(seed: Int): Bitmap = defaultCoverPicture(seed, SIDE, note = false).asAndroidBitmap()
 
 private fun DrawScope.field(art: SoftArtwork, t: Float, beat: Float, alpha: Float, dark: Boolean) {
     val far = max(size.width, size.height); val near = min(size.width, size.height); val middle = Offset(size.width / 2, size.height / 2)

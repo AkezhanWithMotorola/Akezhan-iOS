@@ -34,7 +34,9 @@ internal object PlayerMemory {
     fun know(queue: Collection<Song>) { if (songs.size > 6000) songs.clear(); queue.forEach { songs[it.id] = it } }
     fun know(context: PlaybackContext?, shuffle: Boolean) { this.context = context; this.shuffle = shuffle }
 
-    private fun song(item: MediaItem): Song = songs[item.mediaId] ?: Recommended.taken[item.mediaId] ?: item.mediaMetadata.let { m ->
+    fun known(id: String): Song? = songs[id] ?: Recommended.taken[id]
+
+    fun song(item: MediaItem): Song = songs[item.mediaId] ?: Recommended.taken[item.mediaId] ?: item.mediaMetadata.let { m ->
         val id = item.mediaId
         Song(id, m.title?.toString().orEmpty(), m.artist?.toString().orEmpty(), m.albumTitle?.toString().orEmpty(), 0L, item.localConfiguration?.uri?.toString().orEmpty(), id.hashCode(),
             m.artworkUri?.toString(), isLocal = !id.startsWith("yt_") && !id.startsWith("sc_"), isRemoteYt = id.startsWith("yt_"), isRemoteSc = id.startsWith("sc_"))

@@ -315,9 +315,6 @@ val StringsRandom: AppStrings =
         appIconSectionTitle =
             RandomRussian.text("appIconSectionTitle", StringsRu.appIconSectionTitle),
         appIconSectionDesc = RandomRussian.text("appIconSectionDesc", StringsRu.appIconSectionDesc),
-        iconStyleDefault = RandomRussian.text("iconStyleDefault", StringsRu.iconStyleDefault),
-        iconStyleMinimal = RandomRussian.text("iconStyleMinimal", StringsRu.iconStyleMinimal),
-        iconStyleClassic = RandomRussian.text("iconStyleClassic", StringsRu.iconStyleClassic),
         appearanceAndPlayerSection =
             RandomRussian.text("appearanceAndPlayerSection", StringsRu.appearanceAndPlayerSection),
         materialYouTitle = RandomRussian.text("materialYouTitle", StringsRu.materialYouTitle),

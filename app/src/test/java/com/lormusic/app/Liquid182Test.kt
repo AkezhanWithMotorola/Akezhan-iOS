@@ -109,11 +109,16 @@ class Liquid182Test {
     }
 
     @Test
-    fun pulseAndMinimalAreSeparatePersistableLauncherOptions() {
-        assertNotEquals(AppIconOption.PULSE.aliasClassName, AppIconOption.MINIMAL.aliasClassName)
-        assertEquals("AkeHook Pulse", AppIconOption.PULSE.getDisplayName(StringsRu))
+    fun everyIconHasItsAliasAndAnOldChoiceStillFindsOne() {
+        val all = AppIconOption.entries
+        assertEquals(all.size, all.map { it.aliasClassName }.toSet().size)
+        // The phone remembers which alias is on: these names may never go.
+        assertEquals(setOf("Regular", "Pulse", "Minimal", "Old", "Winter", "ViceCity", "Mint", "IosStyle"), all.map { it.aliasClassName.substringAfter("Alias") }.toSet())
+        val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
+        for (icon in all) assertTrue(icon.aliasClassName.removePrefix("com.lormusic.app") in manifest)
+        assertEquals(AppIconOption.VINYL, AppIconOption.of("OLD")); assertEquals(AppIconOption.SNOW, AppIconOption.of("SNOW")); assertEquals(AppIconOption.HOOK, AppIconOption.of(null))
         for (s in listOf(StringsRu, StringsEn, StringsUk, StringsPl, StringsDe)) {
-            assertTrue(AppIconOption.PULSE.getDisplaySubtitle(s).isNotBlank())
+            assertEquals(all.size, all.map { it.getDisplayName(s) }.toSet().size)
             assertTrue(s.betaText("strength").isNotBlank())
             assertTrue(s.betaText("glassAllLabels").isNotBlank())
         }

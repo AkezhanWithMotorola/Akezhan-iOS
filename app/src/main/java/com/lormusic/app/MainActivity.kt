@@ -74,6 +74,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AppNotices.readIntent(intent)
         enableEdgeToEdge()
+        // The picture of the start would be drawn under everything for as long as the app is open.
+        window.setBackgroundDrawableResource(R.color.splash_back)
         setContent {
             val themeMode by playerViewModel.themeMode
             val accentColor by playerViewModel.accentColor
@@ -84,13 +86,16 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
             }
 
+            val playing by playerViewModel.currentSong
+            remember { com.lormusic.app.ui.theme.CoverColors.open(this) }
+            LaunchedEffect(playing?.id, playing?.albumArtUri) { com.lormusic.app.ui.theme.CoverColors.follow(this@MainActivity, playing) }
             LorMusicTheme(
                 darkTheme = darkTheme,
                 dynamicColor = useDynamicColor,
                 accentColor = accentColor,
                 blueControls = playerViewModel.useLiquidGlass.value && !playerViewModel.pureMaterialYou.value && isLiquidGlassSupported()
             ) {
-                com.lormusic.app.ui.components.ParallaxHost { LorMusicMainContent(playerViewModel) }
+                com.lormusic.app.ui.components.SplashHost { com.lormusic.app.ui.components.ParallaxHost { LorMusicMainContent(playerViewModel) } }
             }
         }
     }

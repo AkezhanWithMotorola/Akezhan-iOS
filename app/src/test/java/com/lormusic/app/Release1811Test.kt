@@ -111,16 +111,12 @@ class Release1811Test {
     }
 
     @Test
-    fun monochromeIconContainsAllFiveInnerMarks() {
-        val file = File("src/main/res/drawable/ic_launcher_regular_mono.xml")
-        val factory = DocumentBuilderFactory.newInstance()
-        factory.isNamespaceAware = true
-        val doc = factory.newDocumentBuilder().parse(file)
-        val path = doc.getElementsByTagName("path").item(0)
-        val data =
-            path.attributes
-                .getNamedItemNS("http://schemas.android.com/apk/res/android", "pathData")
-                .nodeValue
-        assertEquals("Five bars of the letter A", 5, Regex("[Mm]").findAll(data).count())
+    fun everyIconHasALayerInOneColorAndEveryLayerIsThere() {
+        val icons = java.io.File("src/main/res/mipmap-anydpi-v26").listFiles()!!; assertEquals(com.lormusic.app.model.AppIconOption.entries.size, icons.size)
+        for (icon in icons) {
+            val layers = Regex("<(background|foreground|monochrome) android:drawable=\"@drawable/(\\w+)\"").findAll(icon.readText()).associate { it.groupValues[1] to it.groupValues[2] }
+            assertEquals(icon.name, setOf("background", "foreground", "monochrome"), layers.keys)
+            for (layer in layers.values) assertTrue(layer, java.io.File("src/main/res/drawable/$layer.xml").isFile)
+        }
     }
 }

@@ -102,6 +102,7 @@ enum class SettingsCategory {
     NAVIGATION,
     MATERIAL_YOU,
     ACHIEVEMENTS,
+    VERIFICATION,
     PLAYBACK,
     BETA,
     SYSTEM
@@ -253,22 +254,13 @@ internal fun ProfileScreen(
     // One icon per page, so that a closing page keeps its own while the next one appears.
     val melts = remember { mutableMapOf<SettingsCategory, com.lormusic.app.ui.components.MeltState>() }
     fun melt(category: SettingsCategory) = melts.getOrPut(category) { com.lormusic.app.ui.components.MeltState(scrollState, headerBottom) }
-    fun meltsIcon(category: SettingsCategory?) = category != null && category != SettingsCategory.ACHIEVEMENTS
+    fun meltsIcon(category: SettingsCategory?) = category != null && category != SettingsCategory.ACHIEVEMENTS && category != SettingsCategory.VERIFICATION
     activeCategory?.takeIf(::meltsIcon)?.let { com.lormusic.app.ui.components.SettleMelt(melt(it)) }
     var backPreview by remember { mutableFloatStateOf(0f) }
     BackHandler(enabled = activeCategory != null, previewOverride = { backPreview = it }) { activeCategory = null }
 
     val systemLabels = com.lormusic.app.ui.components.systemLabels(strings)
-    val glow = when (selectedAppIcon) {
-        AppIconOption.REGULAR -> Color(0xFF5489F2)
-        AppIconOption.PULSE -> Color(0xFF415DFF)
-        AppIconOption.MINIMAL -> Color(0xFF71B9F6)
-        AppIconOption.OLD -> Color(0xFF8B62DE)
-        AppIconOption.WINTER -> Color(0xFF729FED)
-        AppIconOption.VICE_CITY -> Color(0xFFCD478F)
-        AppIconOption.MINT -> Color(0xFF58C88C)
-        AppIconOption.IOS_STYLE -> Color(0xFF69A8FF)
-    }
+    val glow = Color(selectedAppIcon.tint)
     val screenWidthPx = with(headerDensity) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx() }
     val previewOffset = Modifier.graphicsLayer {
         translationX = com.lormusic.app.ui.components.backPreviewTranslation(
@@ -432,6 +424,15 @@ internal fun ProfileScreen(
                                 supportingContent = { Text(themeMode.getDisplayName(strings)) },
                                 leadingContent = { Icon(Icons.Filled.Palette, contentDescription = null) },
                                 modifier = Modifier.clickable { showThemeDialog = true }
+                            )
+                            SettingsDivider()
+                            remember { com.lormusic.app.ui.theme.CoverColors.open(context) }
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text(beta190Text("Цвета с обложки", "Colors from the cover", "Кольори з обкладинки", "Farben vom Cover", "Kolory z okładki")) },
+                                supportingContent = { Text(beta190Text("Всё приложение красится под песню, которая играет", "The whole app takes the color of the song that plays", "Увесь застосунок фарбується під пісню, що грає", "Die ganze App nimmt die Farbe des laufenden Songs an", "Cała aplikacja przybiera kolor granego utworu")) },
+                                leadingContent = { Icon(Icons.Filled.FormatPaint, contentDescription = null) },
+                                trailingContent = { Switch(checked = com.lormusic.app.ui.theme.CoverColors.on, onCheckedChange = { com.lormusic.app.ui.theme.CoverColors.turn(context, it) }) }
                             )
                             SettingsDivider()
                             ListItem(
@@ -1228,6 +1229,8 @@ internal fun ProfileScreen(
                 @Composable
                 fun SettingsCategories() {
                             Column {
+                                ProfileCard { activeCategory = SettingsCategory.VERIFICATION }
+                                Spacer(Modifier.height(16.dp))
                                 Surface(
                                     shape = RoundedCornerShape(24.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1441,6 +1444,7 @@ internal fun ProfileScreen(
                                     SettingsCategory.NAVIGATION -> NavigationContent()
                                     SettingsCategory.PLAYBACK -> PlaybackContent()
                                     SettingsCategory.ACHIEVEMENTS -> com.lormusic.app.AchievementSettings(awards, appLanguage.contentLanguageCode)
+                                    SettingsCategory.VERIFICATION -> VerificationContent()
                                     SettingsCategory.BETA -> BetaContent()
                                     SettingsCategory.SYSTEM -> CompositionLocalProvider(
                                         io.github.ntvien.liquidglass.LocalGlassBackdrops provides systemBackdrops
@@ -1473,6 +1477,7 @@ internal fun ProfileScreen(
                 SettingsCategory.NAVIGATION -> strings.settingsCategoryNavigation
                 SettingsCategory.PLAYBACK -> strings.settingsCategoryPlayback
                 SettingsCategory.ACHIEVEMENTS -> beta190Text("Достижения", "Achievements", "Досягнення", "Erfolge", "Osiągnięcia")
+                SettingsCategory.VERIFICATION -> beta190Text("Верификация", "Verification", "Верифікація", "Verifizierung", "Weryfikacja")
                 SettingsCategory.BETA -> strings.settingsCategoryBeta
                 SettingsCategory.SYSTEM -> strings.settingsCategorySystem
                 null -> strings.navSettings
@@ -1925,6 +1930,7 @@ private fun settingsCategoryIcon(category: SettingsCategory) = when (category) {
     SettingsCategory.NAVIGATION -> Icons.Filled.Navigation
     SettingsCategory.PLAYBACK -> Icons.Filled.MusicNote
     SettingsCategory.ACHIEVEMENTS -> Icons.Filled.EmojiEvents
+    SettingsCategory.VERIFICATION -> Icons.Filled.Verified
     SettingsCategory.BETA -> Icons.Filled.Science
     SettingsCategory.SYSTEM -> Icons.Filled.Sync
 }

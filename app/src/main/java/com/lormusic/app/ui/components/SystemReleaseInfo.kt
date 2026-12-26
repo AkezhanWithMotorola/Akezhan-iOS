@@ -71,16 +71,7 @@ internal fun SystemDocumentScreen(document: SystemDocument, icon: AppIconOption,
     }
     val changelog = document == SystemDocument.CHANGELOG
     val background = MaterialTheme.colorScheme.background
-    val glow = when (icon) {
-        AppIconOption.REGULAR -> Color(0xFF5489F2)
-        AppIconOption.PULSE -> Color(0xFF415DFF)
-        AppIconOption.MINIMAL -> Color(0xFF71B9F6)
-        AppIconOption.OLD -> Color(0xFF8B62DE)
-        AppIconOption.WINTER -> Color(0xFF729FED)
-        AppIconOption.VICE_CITY -> Color(0xFFCD478F)
-        AppIconOption.MINT -> Color(0xFF58C88C)
-        AppIconOption.IOS_STYLE -> Color(0xFF69A8FF)
-    }
+    val glow = Color(icon.tint)
     val progress = remember(document) { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(document) { progress.animateTo(1f, androidx.compose.animation.core.tween(240)) }
         Surface(Modifier.fillMaxSize().graphicsLayer {

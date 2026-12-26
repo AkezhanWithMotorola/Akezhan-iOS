@@ -596,7 +596,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setAppIconOption(option: AppIconOption) {
         if (option != selectedAppIcon.value) achievements.count("icons",5,25)
-        if (option == AppIconOption.OLD) achievements.award(26)
+        if (option == AppIconOption.VINYL) achievements.award(26)
         selectedAppIcon.value = option
         prefs.saveAppIconOption(option)
 
@@ -1019,6 +1019,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val lines = LyricsRepository.getLyricsForSong(getApplication(), song)
             currentLyrics.value = lines
             isLoadingLyrics.value = false
+            withContext(Dispatchers.Default) { com.lormusic.app.data.Explicit.hear(song.id, lines.asSequence().map { it.content }) }
         }
     }
 

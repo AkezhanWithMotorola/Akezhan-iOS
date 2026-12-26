@@ -238,7 +238,7 @@ private fun WelcomeStepContent(onNext: () -> Unit) {
                 modifier = Modifier.size(136.dp),
                 contentAlignment = Alignment.Center
             ) {
-                com.lormusic.app.ui.components.AppIconVectorPreview(com.lormusic.app.model.AppIconOption.REGULAR, size = 118.dp, cornerRadius = 28.dp)
+                com.lormusic.app.ui.components.AppIconVectorPreview(com.lormusic.app.model.AppIconOption.HOOK, size = 118.dp, cornerRadius = 28.dp)
             }
 
             Spacer(Modifier.height(24.dp))

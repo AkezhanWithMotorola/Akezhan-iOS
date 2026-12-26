@@ -22,8 +22,12 @@ android {
             it.scheme == "https" && it.host != null && it.userInfo == null && it.query == null && it.fragment == null
         }) { "lorraineEndpoint must be an HTTPS URL without credentials or query parameters" }
         buildConfigField("String", "LORRAINE_ENDPOINT", "\"$lorraineEndpoint\"")
-        versionCode = 136
-        versionName = "2.8.0"
+        // The site which gives the badges, server/verify; the author can also enter it in the app.
+        val verifySite = providers.gradleProperty("akehook.verify").orNull.orEmpty()
+        require(verifySite.isEmpty() || Regex("https://[a-z0-9.-]+").matches(verifySite)) { "akehook.verify must be an address like https://name.vercel.app" }
+        buildConfigField("String", "VERIFY_SITE", "\"$verifySite\"")
+        versionCode = 137
+        versionName = "2.9.0"
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")

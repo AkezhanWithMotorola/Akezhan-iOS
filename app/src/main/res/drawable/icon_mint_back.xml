@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by tools/icons/make.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M0,0H108V108H0Z" android:fillAlpha="1">
+        <aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="16" android:startY="4" android:endX="92" android:endY="106">
+            <item android:offset="0" android:color="#C9FBE6"/>
+            <item android:offset="1" android:color="#35CFA0"/>
+        </gradient></aapt:attr>
+    </path>
+    <path android:pathData="M0,78C22,66 34,92 58,82C78,74 88,60 108,66V108H0Z" android:fillAlpha="0.5" android:fillColor="#0FA67C"/>
+    <path android:pathData="M0,92C24,82 44,100 66,94C84,89 94,80 108,82V108H0Z" android:fillAlpha="0.5" android:fillColor="#067A5B"/>
+</vector>

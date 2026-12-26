@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by tools/icons/make.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="53" android:scaleX="0.86" android:scaleY="0.86" android:translateY="0.00">
+        <path android:pathData="M52,68V39.5C52,32.6 57.4,27.2 64.2,27.2C71,27.2 76.4,32.6 76.4,39.5V48.6C76.4,53.2 73.2,56.2 69.6,56.2" android:strokeAlpha="1" android:strokeWidth="7.60" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeColor="#FFFFFF"/>
+    </group>
+    <group android:pivotX="54" android:pivotY="53" android:scaleX="0.86" android:scaleY="0.86" android:translateY="0.00">
+        <path android:pathData="M61.6,44.2L70.9,52.4L70.6,60C64.8,59.8 60.6,55.8 61.6,44.2Z" android:fillAlpha="1" android:fillColor="#FFFFFF"/>
+    </group>
+    <group android:pivotX="54" android:pivotY="53" android:scaleX="0.86" android:scaleY="0.86" android:translateY="0.00">
+        <path android:pathData="M31.6,73.6C29.7,68.2 33.6,61.9 40.3,59.6C47,57.3 53.7,59.7 55.6,65.1C57.500,70.5 53.6,76.8 46.9,79.1C40.2,81.4 33.5,79 31.6,73.6Z" android:fillAlpha="1" android:fillColor="#FFFFFF"/>
+    </group>
+</vector>
