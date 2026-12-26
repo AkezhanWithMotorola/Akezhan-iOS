@@ -31,7 +31,8 @@ export default async function handler(req, res) {
   // Vercel has read the body already when it was JSON or a form.
   let body = req.body
   if (body === undefined) { for await (const c of req) { size += c.length; if (size > 8192) { res.statusCode = 413; return res.end() } chunks.push(c) } body = Buffer.concat(chunks).toString() }
-  const out = await answer({ method: req.method, url: req.url, headers: req.headers, body, ip: String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim() })
+  const ip = String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim(), behind = req.headers['x-akehook-for']
+  const out = await answer({ method: req.method, url: req.url, headers: req.headers, body, ...(behind ? { ip: String(behind).slice(0, 45), via: ip || 'nowhere' } : { ip }) })
   res.statusCode = out.status
   for (const [k, v] of Object.entries(out.headers)) res.setHeader(k, v)
   res.end(out.body)

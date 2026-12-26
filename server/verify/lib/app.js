@@ -21,6 +21,11 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, say, now =
     if (n === 1) await store('EXPIRE', key, seconds)
     if (n > most) throw new No(429, 'slow_down')
   }
+  /** One person's tries. Behind the other address of the site ([door]) everybody comes from one place, so its word is taken for who it is, and [all] of them are counted, too: anybody can claim to be the door. */
+  const near = async (what, req, most, all) => {
+    await limit(what, req.via ? `${req.via}|${req.ip}` : req.ip, most, DAY)
+    if (req.via) await limit(`${what}:door`, req.via, all, DAY)
+  }
   const sign = (id, until) => createHmac('sha256', secret).update(`review:${id}:${until}`).digest('base64url')
   const link = id => { const until = Math.floor(now() / 1000) + LINK_DAYS * DAY; return `${site}/review?u=${id}&e=${until}&s=${sign(id, until)}` }
   const signed = q => { const id = q.get('u'), until = Number(q.get('e')); return secret && id && until > now() / 1000 && same(q.get('s') ?? '', sign(id, until)) ? id : null }
@@ -54,7 +59,7 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, say, now =
   const doors = {
     async 'POST /api/register'(req) {
       const name = named(req.data.name); if (!name) throw new No(400, 'bad_name')
-      await limit('register', req.ip, 5, DAY)
+      await near('register', req, 5, 200)
       const id = [...randomBytes(12)].map(b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''), key = randomBytes(32).toString('base64url')
       if (!(await store('SET', `name:${twin(name)}`, id, 'NX'))) throw new No(409, 'name_taken')
       const u = { id, name, key: sha(key), made: now(), state: 'none' }; await write(u)
@@ -74,7 +79,7 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, say, now =
       if (u.badge) throw new No(409, 'has_badge')
       if (u.state === 'waiting') return shown(u)
       if (u.refused && now() - u.refused < DAY * 1000) throw new No(429, 'refused_today')
-      await limit('request', u.id, 4, DAY); await limit('requests', req.ip, 8, DAY)
+      await limit('request', u.id, 4, DAY); await near('requests', req, 8, 200)
       u.state = 'waiting'; u.asked = now(); await write(u); await store('ZADD', 'queue', u.asked, u.id)
       const out = await shown(u)
       // The request stands also when neither the mail nor the message goes out: it is in the app of the author.
@@ -87,7 +92,7 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, say, now =
       return shown(u)
     },
     async 'POST /api/author'(req) {
-      const u = await who(req); await limit('author', req.ip, 5, DAY)
+      const u = await who(req); await near('author', req, 5, 20)
       if (!ownerKey || ownerKey.length < 16 || !same(req.data.key ?? '', ownerKey)) throw new No(403, 'wrong_key')
       const before = await read(await store('GET', 'author'))
       if (before && before.id !== u.id) { before.badge = null; before.note = null; before.state = 'none'; await write(before) }
@@ -129,7 +134,7 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, say, now =
     },
   }
 
-  const answer = async ({ method, url, headers, body, ip }) => {
+  const answer = async ({ method, url, headers, body, ip, via }) => {
     const at = new URL(url, 'https://x'), door = `${method} ${at.pathname.replace(/(.)\/$/, '$1')}`
     const json = (status, value) => ({ status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, body: JSON.stringify(value) })
     try {
@@ -138,7 +143,7 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, say, now =
         if (typeof body === 'string') { try { data = String(headers['content-type']).startsWith('application/x-www-form-urlencoded') ? Object.fromEntries(new URLSearchParams(body)) : JSON.parse(body || '{}') } catch { throw new No(400, 'bad_request') } } else data = body ?? {}
         if (typeof data !== 'object' || Array.isArray(data) || data === null) throw new No(400, 'bad_request')
       }
-      const req = { headers, data, query: at.searchParams, ip: ip || 'nowhere' }
+      const req = { headers, data, query: at.searchParams, ip: ip || 'nowhere', via }
       if (Object.hasOwn(pages, door)) return await pages[door](req)
       if (Object.hasOwn(doors, door)) return json(200, await doors[door](req))
       return json(404, { error: 'not_found' })
