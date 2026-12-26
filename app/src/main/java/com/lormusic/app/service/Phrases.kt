@@ -67,50 +67,14 @@ private fun notesAt(sound: FloatArray, middle: Int, rate: Double): DoubleArray {
     return notes
 }
 
-internal const val COLOURS = 76
-
-/** The colour of a song in [COLOURS] numbers: the balance of high and low, how it moves, and its groove. */
-internal fun colourOf(bands: List<FloatArray>, sound: FloatArray, rate: Double, tempo: Tempo?): DoubleArray? {
-    if (bands[0].size < 1600 || sound.size < 4 * WINDOW) return null
-    val result = ArrayList<Double>(COLOURS)
-    val loud = bands.map { x -> DoubleArray(x.size / 4) { i -> ln((0..3).sumOf { x[i * 4 + it].toDouble() } / 4 + 1e-4) } }
-    val whole = loud[0].average()
-    for (x in loud) {
-        val sorted = x.sortedArray(); val mean = x.average()
-        result += mean - whole; result += sqrt(x.sumOf { (it - mean) * (it - mean) } / x.size); result += sorted[x.size / 10] - mean; result += sorted[x.size * 9 / 10] - mean
-    }
-    for (x in bands) { val hits = onsetsOf(x, 5.0); result += hits.average() * 5; result += hits.count { it > .5 } * 10.0 / hits.size }
-    // The spectrum up to 2.7 kHz in ten parts, each about half an octave.
-    val parts = 10; val power = DoubleArray(parts); val re = DoubleArray(WINDOW); val im = DoubleArray(WINDOW)
-    val edges = DoubleArray(parts + 1) { 40 * Math.pow(2600.0 / 40, it / parts.toDouble()) }
-    val steps = 60
-    val seen = Array(steps) { step ->
-        val from = ((sound.size - WINDOW).toLong() * step / (steps - 1)).toInt()
-        for (i in 0 until WINDOW) { re[i] = sound[from + i] * (.5 - .5 * cos(2 * PI * i / WINDOW)); im[i] = 0.0 }
-        transform(re, im)
-        DoubleArray(parts) { p ->
-            val a = (edges[p] * WINDOW / rate).toInt(); val b = max(a + 1, minOf(WINDOW / 2, (edges[p + 1] * WINDOW / rate).toInt()))
-            var sum = 0.0; for (i in a until b) sum += re[i] * re[i] + im[i] * im[i]; ln(sum / (b - a) + 1e-4) / 2
-        }
-    }
-    val level = seen.sumOf { it.average() } / steps
-    for (p in 0 until parts) { power[p] = seen.sumOf { it[p] } / steps; result += power[p] - level }
-    result += tempo?.let { MixModel.log2(it.bpm / 120) } ?: 0.0
-    result += (tempo?.strength ?: 1.0).coerceAtMost(8.0) / 4
-    // The spread of the parts tells whether everything plays all the time; the lower eight are enough for it.
-    for (p in 0 until 8 - 2) result += sqrt(seen.sumOf { (it[p] - power[p]) * (it[p] - power[p]) } / steps)
-    val groove = tempo?.groove
-    for (i in 0 until COLOURS - result.size) result += (groove?.get(i) ?: 0.0) * 2
-    return result.toDoubleArray()
-}
-
 /**
  * Bars and phrases of a track, or of a part of it.
  * @property first the time of the first bar, in milliseconds of the track.
  * @property sure how certain the first beat of the bars is, 0 to 1.
  * @property news how much every bar sounds like the beginning of a new part; about 0 for most of them, 1 and more for a clear one.
+ * @property onBeat how certain it is that the beats are not taken for what is between them.
  */
-internal class Phrases(val first: Double, val sure: Double, val news: DoubleArray)
+internal class Phrases(val first: Double, val sure: Double, val news: DoubleArray, val onBeat: Double = 1.0)
 
 /** Where bars and phrases begin. Learned from Beat This! and CUE-DETR; see tools/automix/phrases.py. */
 internal class PhraseModel(json: JSONObject) {
@@ -170,7 +134,20 @@ internal fun PhraseModel.hear(ear: Ear, tempo: Tempo, begins: Double): Pair<Temp
     val grid = if (best < 4) beats else between
     val first = grid.first + best % 4 * tempo.period
     val groove = grooveOf(ear.bands.map { it.copyOf(ear.count) }, (first - begins) / 5, tempo.period / 5, 5.0)
-    return Tempo(tempo.period, first, tempo.strength, groove) to Phrases(first, chances[best], news(grid.looks, best % 4))
+    return Tempo(tempo.period, first, tempo.strength, groove) to Phrases(first, chances[best], news(grid.looks, best % 4), chances.slice(if (best < 4) 0..3 else 4..7).sum())
+}
+
+/** The same when the beats are known already. @param sure how certain the first beat of the bars of [tempo] is; when it is not, [this] is asked about it. */
+internal fun PhraseModel.hear(ear: Ear, tempo: Tempo, begins: Double, sure: Double): Pair<Tempo, Phrases>? {
+    val beats = ear.beats(tempo, begins) ?: return null
+    val given = Math.floorMod(round((tempo.bar - beats.first) / tempo.period).toInt(), 4)
+    val best = if (sure >= .45) given else {
+        val chances = first(beats, ear.beats(Tempo(tempo.period, tempo.bar + tempo.period / 2), begins) ?: return null)
+        (0..3).maxByOrNull { chances[it] / (0..3).sumOf { k -> chances[k] } + if (it == given) sure else 0.0 }!!
+    }
+    val first = beats.first + best * tempo.period
+    val groove = grooveOf(ear.bands.map { it.copyOf(ear.count) }, (first - begins) / 5, tempo.period / 5, 5.0)
+    return Tempo(tempo.period, first, tempo.strength, groove) to Phrases(first, sure, news(beats.looks, best), .95)
 }
 
 /** What is different at the beginning of every bar: 1, 4 and 8 bars after it against those before it. The same as in phrases.py. */
@@ -189,21 +166,6 @@ internal fun changes(looks: Array<DoubleArray>, from: Int): Array<DoubleArray> {
         x[at++] = bars[i][6]; x[at++] = bars[i][7]
         for (k in 0..2) x[at++] = mean(k, i, i + 4)
         x
-    }
-}
-
-/** The style of a song as CLAP hears it, told by its colour: songs of one style point the same way. */
-internal class StyleModel(json: JSONObject) {
-    private val mean = json.getJSONArray("mean").floats(); private val spread = json.getJSONArray("spread").floats()
-    private val w1 = json.getJSONArray("w1").floats(); private val b1 = json.getJSONArray("b1").floats()
-    private val w2 = json.getJSONArray("w2").floats(); private val b2 = json.getJSONArray("b2").floats()
-
-    fun tell(colour: DoubleArray): FloatArray {
-        val x = DoubleArray(colour.size) { ((colour[it] - mean[it]) / spread[it]).coerceIn(-4.0, 4.0) }
-        val h = DoubleArray(b1.size) { i -> max(0.0, b1[i] + x.indices.sumOf { w1[i * x.size + it] * x[it] }) }
-        val y = DoubleArray(b2.size) { i -> b2[i] + h.indices.sumOf { w2[i * h.size + it] * h[it] } }
-        val size = sqrt(y.sumOf { it * it }) + 1e-9
-        return FloatArray(y.size) { (y[it] / size).toFloat() }
     }
 }
 

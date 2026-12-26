@@ -181,80 +181,18 @@ fun AppIconVectorPreview(
             .clip(RoundedCornerShape(cornerRadius)),
         contentAlignment = Alignment.Center
     ) {
-        when (option) {
-            AppIconOption.WINTER, AppIconOption.VICE_CITY, AppIconOption.MINT, AppIconOption.IOS_STYLE -> {
-                val resource = when (option) {
-                    AppIconOption.WINTER -> R.drawable.icon_preview_winter
-                    AppIconOption.VICE_CITY -> R.drawable.icon_preview_vice_city
-                    AppIconOption.IOS_STYLE -> R.drawable.icon_preview_ios_style
-                    else -> R.drawable.icon_preview_mint
-                }
-                Image(painterResource(resource), option.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            }
-            AppIconOption.PULSE -> {
-                Image(painter=painterResource(R.drawable.icon_preview_pulse),contentDescription=option.label,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
-            }
-            AppIconOption.REGULAR -> {
-                Image(
-                    painter = painterResource(id = R.drawable.icon_preview_regular),
-                    contentDescription = option.label,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-
-            AppIconOption.MINIMAL -> {
-                Image(
-                    painter = painterResource(id = R.drawable.icon_preview_minimal),
-                    contentDescription = option.label,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-
-            AppIconOption.OLD -> {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = this.size.width
-                    val h = this.size.height
-                    val cx = w / 2f
-                    val cy = h / 2f
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color(0xFF0E0B16),
-                                Color(0xFF2D1B69),
-                                Color(0xFF6750FF)
-                            )
-                        )
-                    )
-                    val teal = Color(0xFF00D5B8)
-                    val pink = Color(0xFFFF4D8D)
-                    drawCircle(
-                        color = teal,
-                        radius = w * 0.085f,
-                        center = Offset(cx - w * 0.06f, cy + h * 0.10f)
-                    )
-                    drawLine(
-                        color = teal,
-                        start = Offset(cx + w * 0.01f, cy + h * 0.10f),
-                        end = Offset(cx + w * 0.01f, cy - h * 0.16f),
-                        strokeWidth = w * 0.05f,
-                        cap = StrokeCap.Round
-                    )
-                    drawRoundRect(
-                        color = teal,
-                        topLeft = Offset(cx + w * 0.01f, cy - h * 0.18f),
-                        size = Size(w * 0.15f, h * 0.07f),
-                        cornerRadius = CornerRadius(w * 0.02f)
-                    )
-                    drawCircle(
-                        color = pink,
-                        radius = w * 0.055f,
-                        center = Offset(cx + w * 0.12f, cy + h * 0.05f)
-                    )
-                }
-            }
+        val (back, front) = when (option) {
+            AppIconOption.HOOK -> R.drawable.icon_hook_back to R.drawable.icon_hook_front
+            AppIconOption.NIGHT -> R.drawable.icon_night_back to R.drawable.icon_night_front
+            AppIconOption.FLAT -> R.drawable.icon_flat_back to R.drawable.icon_flat_front
+            AppIconOption.VINYL -> R.drawable.icon_vinyl_back to R.drawable.icon_vinyl_front
+            AppIconOption.SNOW -> R.drawable.icon_snow_back to R.drawable.icon_snow_front
+            AppIconOption.SUNSET -> R.drawable.icon_sunset_back to R.drawable.icon_sunset_front
+            AppIconOption.MINT -> R.drawable.icon_mint_back to R.drawable.icon_mint_front
+            AppIconOption.GLASS -> R.drawable.icon_glass_back to R.drawable.icon_glass_front
         }
+        // The home screen shows the inner 72 of the 108 units.
+        for (layer in listOf(back, front)) Image(painterResource(layer), option.label.takeIf { layer == front }, Modifier.requiredSize(size * 1.5f))
     }
 }
 

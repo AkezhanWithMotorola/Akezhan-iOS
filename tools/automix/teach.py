@@ -1,11 +1,10 @@
 """Asks three large models about a folder of music; phrases.py learns from their answers.
 
-python teach.py beat|cue|clap MUSIC MODELS OUT [--part I/N]
+python teach.py beat|cue MUSIC MODELS OUT [--part I/N]
 
 MUSIC holds NAME.RATE.raw: mono, 16 bit. MODELS holds what download.sh teachers brings:
   beat  Beat This! (CPJKU, MIT), as beat_this.onnx of ConceptualMachines/magda-beat-tracker: beats and first beats of bars
   cue   CUE-DETR (ETH DISCO, MIT), disco-eth/cue-detr: where DJs would put their cue points
-  clap  CLAP (LAION, Apache 2.0), laion/clap-htsat-unfused: what the music sounds like
 """
 import argparse, glob, os
 import librosa
@@ -63,19 +62,8 @@ def cue(models):
     return ask
 
 
-def clap(models):
-    from transformers import ClapFeatureExtractor, ClapModel
-    model = ClapModel.from_pretrained(models + "/clap").eval(); extract = ClapFeatureExtractor.from_pretrained(models + "/clap")
-
-    def ask(path):
-        x = load(path, 48000); at = np.linspace(0, max(0, len(x) - 480000), min(6, max(1, len(x) // 480000))).astype(int)
-        with torch.no_grad(): o = model.get_audio_features(**extract([x[a:a + 480000] for a in at], sampling_rate=48000, return_tensors="pt"))
-        return dict(e=(o if torch.is_tensor(o) else o.pooler_output).numpy().astype(np.float32))
-    return ask
-
-
 if __name__ == "__main__":
-    p = argparse.ArgumentParser(); p.add_argument("teacher", choices=["beat", "cue", "clap"]); p.add_argument("music"); p.add_argument("models"); p.add_argument("out"); p.add_argument("--part", default="0/1"); o = p.parse_args()
+    p = argparse.ArgumentParser(); p.add_argument("teacher", choices=["beat", "cue"]); p.add_argument("music"); p.add_argument("models"); p.add_argument("out"); p.add_argument("--part", default="0/1"); o = p.parse_args()
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "1"))); i, n = map(int, o.part.split("/")); os.makedirs(f"{o.out}/{o.teacher}", exist_ok=True)
     ask = globals()[o.teacher](o.models)
     for path in sorted(glob.glob(o.music + "/*.raw"))[i::n]:

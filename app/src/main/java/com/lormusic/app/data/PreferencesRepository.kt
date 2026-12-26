@@ -279,8 +279,7 @@ class PreferencesRepository(context: Context) {
     fun saveScNavTabOrder(order: List<com.lormusic.app.ui.components.ScTab>) { prefs.edit().putString("sc_nav_tab_order", com.lormusic.app.ui.components.normalizeScTabOrder(order).joinToString(",") { it.name }).apply() }
 
     fun getAppIconOption(): AppIconOption {
-        val raw = prefs.getString(KEY_APP_ICON, AppIconOption.REGULAR.name) ?: AppIconOption.REGULAR.name
-        return AppIconOption.entries.find { it.name == raw } ?: AppIconOption.REGULAR
+        return AppIconOption.of(prefs.getString(KEY_APP_ICON, null))
     }
 
     fun saveAppIconOption(option: AppIconOption) {
@@ -934,6 +933,12 @@ class PreferencesRepository(context: Context) {
         if (stored !is Long || stored != value) prefs.edit().putLong(KEY_TOTAL_LISTENING_MS, value).commit()
         return value
     }
+
+    /** How often every song was played. Reads the whole history: call it off the main thread. */
+    fun getSongPlayCounts(): Map<String, Int> = try {
+        val counts = JSONObject(prefs.getString(KEY_SONG_PLAY_COUNTS, "{}") ?: "{}")
+        buildMap { for (id in counts.keys()) put(id, counts.optInt(id, 0)) }
+    } catch (_: Exception) { emptyMap() }
 
     fun getTopPlayedSong(): Triple<String, String, Int>? {
         return try {

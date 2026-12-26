@@ -43,7 +43,7 @@ internal class TiltTracker {
         return lean()
     }
 
-    /** For phones without a gyroscope: gravity in units of g along the axes of the screen. */
+    /** For phones without a gyroscope: gravity (or the accelerometer, which feels it, too) in units of g along the axes of the screen. */
     fun gravity(alongX: Float, alongY: Float, seconds: Float): Offset {
         if (restX.isNaN()) { restX = alongX; restY = alongY }
         val follow = 1f - exp(-seconds.coerceIn(0f, .5f) / REST)
@@ -82,7 +82,7 @@ fun ParallaxHost(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalTilt provides if (on) tilt else null, content = content)
 }
 
-private fun sensor(manager: SensorManager) = manager.getDefaultSensor(Sensor.TYPE_GYROSCOPE) ?: manager.getDefaultSensor(Sensor.TYPE_GRAVITY)
+private fun sensor(manager: SensorManager) = manager.getDefaultSensor(Sensor.TYPE_GYROSCOPE) ?: manager.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
 internal fun hasTilt(context: Context) = context.getSystemService(SensorManager::class.java)?.let(::sensor) != null
 

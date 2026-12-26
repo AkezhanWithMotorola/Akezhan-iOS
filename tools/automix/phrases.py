@@ -1,11 +1,10 @@
-"""Teaches mixingbyakezhan where bars and phrases begin and what a song sounds like.
+"""Teaches mixingbyakezhan where bars and phrases begin. What a song sounds like is a part of ears.py.
 
 python phrases.py HEARD ANSWERS OUT.json
 
-HEARD is what the app itself heard of the music (the test TeachDump writes it), ANSWERS is what teach.py wrote. Three small networks learn:
+HEARD is what the app itself heard of the music (the test TeachDump writes it), ANSWERS is what teach.py wrote. Two small networks learn:
   bars   which of the eight half beats of a bar is its first one, from Beat This!
   news   where a new part begins, from CUE-DETR
-  style  sixteen numbers which are alike for songs which CLAP finds alike
 """
 import glob, json, os, sys
 import numpy as np
@@ -102,23 +101,6 @@ def fit_news(data, epochs=150):
 def folded(v): return np.array([np.nanmean(v[i::8]) for i in range(8)])
 
 
-class Style(nn.Module):
-    def __init__(self, n, h=32, out=16): super().__init__(); self.a, self.b = nn.Linear(n, h), nn.Linear(h, out)
-    def forward(self, x, drop=0.): return F.normalize(self.b(F.dropout(F.relu(self.a(((x - self.mean) / self.spread).clamp(-4, 4))), drop, self.training)), dim=1)
-
-
-def fit_style(x, e, epochs=120):
-    torch.manual_seed(0); m = Style(x.shape[1]); x, e = torch.tensor(x), torch.tensor(e); m.mean, m.spread = x.mean(0), x.std(0) + 1e-2
-    o = torch.optim.AdamW(m.parameters(), 3e-3, weight_decay=.1); s = torch.optim.lr_scheduler.CosineAnnealingLR(o, epochs)
-    for _ in range(epochs):
-        m.train()
-        for i in torch.randperm(len(x)).split(128):
-            if len(i) < 16: continue
-            v = m(x[i] + .1 * m.spread * torch.randn_like(x[i]), .2); l = F.mse_loss(v @ v.T, e[i] @ e[i].T); o.zero_grad(); l.backward(); o.step()
-        s.step()
-    return m.eval()
-
-
 def folds(names, n=5):
     u = sorted(set(names)); np.random.default_rng(0).shuffle(u); f = {v: i % n for i, v in enumerate(u)}; return np.array([f[v] for v in names])
 
@@ -143,32 +125,14 @@ def main(heard, answers, out):
     print(f"news, {len(cues)} windows: the phrase of eight bars found in {np.mean(right):.2f} (chance .125); the chosen place is better than {np.mean(beaten):.2f} of the others (chance .5)", flush=True)
     news = fit_news(cues)
 
-    x, e, names = [], [], []
-    for path in sorted(glob.glob(answers + "/clap/*.npz")):
-        name = os.path.basename(path)[:-4]; said = json.load(open(f"{heard}/{name}.json")) if os.path.exists(f"{heard}/{name}.json") else {}
-        if "colour" in said: v = np.load(path)["e"]; v = (v / np.linalg.norm(v, axis=1, keepdims=True)).mean(0); x.append(said["colour"]); e.append(v); names.append(name)
-    x, e = np.array(x, np.float32), np.array(e, np.float32); fold = folds(names)
-    # All music points about the same way in CLAP; what is different between songs is what counts.
-    def centred(v, by): v = v - by.mean(0); return v / np.linalg.norm(v, axis=1, keepdims=True)
-    from scipy.stats import spearmanr
-    rank, near = [], []
-    for k in range(5):
-        tr, te = fold != k, fold == k; m = fit_style(x[tr], centred(e[tr], e[tr])); c = centred(e[te], e[tr]); c = c @ c.T
-        with torch.no_grad(): v = m(torch.tensor(x[te])).numpy()
-        s = v @ v.T; u = np.triu_indices(len(c), 1); rank.append(spearmanr(s[u], c[u])[0]); np.fill_diagonal(s, -9); np.fill_diagonal(c, np.nan)
-        # The song which the small one finds nearest: how many of the others are farther for CLAP?
-        near.append(np.mean([np.nanmean(c[i] <= c[i, s[i].argmax()]) for i in range(len(c))]))
-    print(f"style, {len(x)} songs: rank correlation with CLAP {np.mean(rank):.2f}; the nearest song is nearer for CLAP than {np.mean(near):.2f} of the others (chance .5)", flush=True)
-    style = fit_style(x, centred(e, e))
-
     def numbers(t): return [round(float(v), 4) for v in t.detach().flatten()]
     t = data[0]; c = changes(t["grids"][0], 0)
     with torch.no_grad():
         check = dict(looks=[[round(float(v), 3) for v in r] for r in t["grids"][0]], between=[[round(float(v), 3) for v in r] for r in t["grids"][1]], first=bars([torch.tensor(g) for g in t["grids"]]).softmax(0).tolist(),
-                     news=news(torch.tensor(c)).tolist(), colour=[round(float(v), 3) for v in x[0]], style=style(torch.tensor(x[:1]))[0].tolist())
+                     news=news(torch.tensor(c)).tolist())
     json.dump(dict(phrases=dict(bars=dict(w1=numbers(bars.a.weight), b1=numbers(bars.a.bias), w2=numbers(bars.b.weight), b2=float(bars.b.bias), scale=float(bars.scale)),
                                 news=dict(w1=numbers(news.a.weight), b1=numbers(news.a.bias), w2=numbers(news.b.weight), b2=float(news.b.bias), mean=numbers(news.mean), spread=numbers(news.spread))),
-                   style=dict(w1=numbers(style.a.weight), b1=numbers(style.a.bias), w2=numbers(style.b.weight), b2=numbers(style.b.bias), mean=numbers(style.mean), spread=numbers(style.spread)), check=check), open(out, "w"), separators=(",", ":"))
+                   check=check), open(out, "w"), separators=(",", ":"))
 
 
 if __name__ == "__main__":

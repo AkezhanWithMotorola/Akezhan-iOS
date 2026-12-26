@@ -65,7 +65,11 @@ data class LyricLine(
     val content: String = "",
     val isTranslation: Boolean = false,
     val isInstrumental: Boolean = false,
-    val timedSpans: List<LyricSpan> = emptyList()
+    val timedSpans: List<LyricSpan> = emptyList(),
+    /** Sung by the other one of two voices: such lines stand on the right. */
+    val second: Boolean = false,
+    /** What the choir sings meanwhile, with its own times. */
+    val behind: LyricLine? = null
 )
 
 data class LyricSpan(val start: Int, val end: Int, val timeMs: Long, val endTimeMs: Long? = null)
@@ -149,75 +153,24 @@ enum class AppAccentColor(
     }
 }
 
-enum class AppIconOption(val label: String, val subtitle: String, val aliasClassName: String) {
-    PULSE("AkeHook Pulse", "Минималистичная иконка с буквой L и символом воспроизведения в голубых оттенках", "com.lormusic.app.MainActivityAliasPulse"),
-    MINIMAL("Минимализм", "Голубой цветок с двойной нотой", "com.lormusic.app.MainActivityAliasMinimal"),
-    REGULAR("Стандартная", "Объёмный цветок с эквалайзером", "com.lormusic.app.MainActivityAliasRegular"),
-    OLD("Классическая", "Классическая старая иконка", "com.lormusic.app.MainActivityAliasOld"),
-    WINTER("Зимняя", "Зимняя иконка AkeHook", "com.lormusic.app.MainActivityAliasWinter"),
-    VICE_CITY("Vice City", "Vice City", "com.lormusic.app.MainActivityAliasViceCity"),
-    MINT("Mint", "Mint", "com.lormusic.app.MainActivityAliasMint"),
-    IOS_STYLE("Стиль iOS", "Объёмная иконка в стиле iOS", "com.lormusic.app.MainActivityAliasIosStyle");
+/**
+ * The icons of the app; tools/icons/make.py draws them. An icon is an alias of the activity, and the phone remembers which alias was turned on: were a name to go, the app would vanish from the home screen
+ * of everybody who had chosen it. So the aliases keep the names of the icons which they had before, and [was] is what the settings call those.
+ */
+enum class AppIconOption(private val names: List<String>, val was: String, val aliasClassName: String, val tint: Long) {
+    HOOK(listOf("Крючок", "Hook", "Гачок", "Haken", "Haczyk", "Қармақ"), "REGULAR", "com.lormusic.app.MainActivityAliasRegular", 0xFF2E86FF),
+    NIGHT(listOf("Ночь", "Night", "Ніч", "Nacht", "Noc", "Түн"), "PULSE", "com.lormusic.app.MainActivityAliasPulse", 0xFF6C6BFF),
+    FLAT(listOf("Плоская", "Flat", "Пласка", "Flach", "Płaska", "Жазық"), "MINIMAL", "com.lormusic.app.MainActivityAliasMinimal", 0xFFFFC919),
+    VINYL(listOf("Винил", "Vinyl", "Вініл", "Vinyl", "Winyl", "Винил"), "OLD", "com.lormusic.app.MainActivityAliasOld", 0xFFF0544A),
+    SNOW(listOf("Снег", "Snow", "Сніг", "Schnee", "Śnieg", "Қар"), "WINTER", "com.lormusic.app.MainActivityAliasWinter", 0xFF6FB0F4),
+    SUNSET(listOf("Закат", "Sunset", "Захід сонця", "Sonnenuntergang", "Zachód", "Күн батуы"), "VICE_CITY", "com.lormusic.app.MainActivityAliasViceCity", 0xFFE0508C),
+    MINT(listOf("Мята", "Mint", "М'ята", "Minze", "Mięta", "Жалбыз"), "MINT", "com.lormusic.app.MainActivityAliasMint", 0xFF35CFA0),
+    GLASS(listOf("Стекло", "Glass", "Скло", "Glas", "Szkło", "Шыны"), "IOS_STYLE", "com.lormusic.app.MainActivityAliasIosStyle", 0xFF9C8CFF);
 
-    fun getDisplayName(strings: AppStrings): String {
-        return when (this) {
-            PULSE -> "AkeHook Pulse"
-            MINIMAL -> strings.iconStyleMinimal
-            REGULAR -> strings.iconStyleDefault
-            OLD -> strings.iconStyleClassic
-            WINTER -> when (strings) {
-                StringsEn -> "Winter"
-                StringsUk -> "Зимова"
-                StringsDe -> "Winter"
-                StringsPl -> "Zimowa"
-                StringsKk -> "Қысқы"
-                else -> label
-            }
-            IOS_STYLE -> when (strings) {
-                StringsEn -> "iOS Style"
-                StringsUk -> "Стиль iOS"
-                StringsDe -> "iOS-Stil"
-                StringsPl -> "Styl iOS"
-                StringsKk -> "iOS стилі"
-                else -> "Стиль iOS"
-            }
-            VICE_CITY, MINT -> label
-        }
-    }
+    val label get() = names[0]
+    fun getDisplayName(strings: AppStrings): String = names[when (strings) { StringsEn -> 1; StringsUk -> 2; StringsDe -> 3; StringsPl -> 4; StringsKk -> 5; else -> 0 }]
 
-    fun getDisplaySubtitle(strings: AppStrings): String {
-        return when (this) {
-            PULSE -> when(strings) {
-                StringsEn -> "Minimalist blue L with a play symbol"
-                StringsDe -> "Minimalistisches blaues L mit Wiedergabesymbol"
-                StringsUk -> "Мінімалістична блакитна L із символом відтворення"
-                StringsPl -> "Minimalistyczna niebieska litera L z symbolem odtwarzania"
-                else -> subtitle
-            }
-            MINIMAL -> when (strings) {
-                StringsEn -> "Light blue flower with a double note"
-                StringsUk -> "Блакитна квітка з подвійною нотою"
-                StringsDe -> "Hellblaue Blume mit Doppelnote"
-                StringsPl -> "Błękitny kwiat z podwójną nutą"
-                else -> subtitle
-            }
-            REGULAR -> when (strings) {
-                StringsEn -> "3D flower with equalizer"
-                StringsUk -> "Об'ємна квітка з еквалайзером"
-                StringsDe -> "3D-Blume mit Equalizer"
-                StringsPl -> "Kwiat 3D z korektorem"
-                else -> subtitle
-            }
-            WINTER, VICE_CITY, MINT, IOS_STYLE -> getDisplayName(strings)
-            OLD -> when (strings) {
-                StringsEn -> "Classic original icon"
-                StringsUk -> "Класична стара іконка"
-                StringsDe -> "Klassisches Originalsymbol"
-                StringsPl -> "Klasyczna oryginalna ikona"
-                else -> subtitle
-            }
-        }
-    }
+    companion object { fun of(saved: String?) = entries.find { it.name == saved } ?: entries.find { it.was == saved } ?: HOOK }
 }
 
 enum class LibraryFilter(val label: String) {

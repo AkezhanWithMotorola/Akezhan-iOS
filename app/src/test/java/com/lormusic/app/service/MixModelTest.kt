@@ -53,7 +53,7 @@ class MixModelTest {
         val plan = planMix(210_000, 200_000, out to next, model)
         assertTrue(plan.matched)
         assertEquals(124.0 / 128, plan.speed.toDouble(), 1e-4)
-        assertTrue(plan.start + plan.overlap <= 204_001)
+        assertTrue("the song still plays", plan.start + plan.overlap <= 204_001 - 15_000); assertTrue("not too early", plan.start > 210_000 * .5)
         fun onBar(at: Long, tempo: Tempo) = (at - tempo.bar) / (tempo.period * 4)
         assertEquals(0.0, onBar(plan.start, out.sound!!.tempo!!).let { it - Math.round(it) }, .001)
         assertEquals(0.0, onBar(plan.cue, next.sound!!.tempo!!).let { it - Math.round(it) }, .001)
@@ -63,13 +63,37 @@ class MixModelTest {
         assertEquals(50.0, mixDrift(plan.cue - 50, plan.start, plan.start, plan), .01)
     }
 
-    @Test fun `far tempos and unknown tracks only fade`() {
-        val out = edge(124.0, 180_000.0, 160_000, 204_000)
+    @Test fun `far tempos and unknown tracks meet at a drop`() {
+        val out = edge(124.0, 180_000.0, 160_000, 204_000); val bar = 60_000 / 124.0 * 4
         val far = planMix(210_000, 200_000, out to edge(95.0, 900.0, 640, 30_000), model)
-        assertFalse(far.matched); assertEquals(1f, far.speed); assertEquals(640L, far.cue)
+        assertFalse(far.matched); assertEquals("drop", far.style!!.name); assertEquals(1f, far.speed); assertEquals(900L, far.cue)
+        val at = (far.start + far.enter - 180_000) / bar; assertEquals("on the first beat", 0.0, at - Math.round(at), .01)
+        assertTrue(far.start + far.enter <= 204_000 - 15_000)
         val unknown = planMix(210_000, 200_000, null, model)
-        assertFalse(unknown.matched); assertEquals(0L, unknown.cue); assertEquals(210_000L - 180, unknown.start + unknown.overlap)
-        assertFalse(planMix(210_000, 200_000, out to out, null).matched)
+        assertEquals("drop", unknown.style!!.name); assertEquals(0L, unknown.cue); assertTrue(unknown.start + unknown.enter <= 210_000 - 15_000)
+        planMix(210_000, 200_000, out to out, null).let { assertNull(it.style); assertFalse(it.matched) }
+    }
+
+    @Test fun `the listener moved the slider past the place`() {
+        val out = edge(124.0, 150_000.0, 140_000, 209_000); val next = edge(128.0, 900.0, 200, 30_000)
+        val late = planMix(210_000, 200_000, out to next, model, after = 185_000)
+        assertNotNull(late.style); assertTrue("${late.start}", late.start >= 185_000 && late.start + late.overlap <= 210_000)
+        val last = planMix(210_000, 200_000, out to next, model, after = 206_000)
+        assertNull(last.style); assertTrue(last.start + last.overlap <= 209_001)
+    }
+
+    @Test fun `a song is left while it plays at full strength`() {
+        // It fades out during its last forty seconds.
+        val loud = FloatArray(440) { if (it < 280) .1f else .1f * (440 - it) / 160 }
+        val fading = TrackEdge(.1, .01, null, EdgeSound(Tempo(500.0, 150_000.0), 100_000, 209_000, strong = 170_000, loud = loud, begins = 100_000.0, level = .1))
+        val next = edge(121.0, 900.0, 200, 30_000)
+        for (n in listOf(next, edge(95.0, 900.0, 200, 30_000))) { val plan = planMix(210_000, 200_000, fading to n, model); assertTrue(plan.start + (if (plan.matched) plan.overlap else plan.enter) <= 170_050) }
+    }
+
+    @Test fun `beats which may be half a beat off are not laid over each other`() {
+        fun half(onBeat: Double) = TrackEdge(.1, .09, null, EdgeSound(Tempo(500.0, 150_000.0), 100_000, 209_000, Phrases(150_000.0, .4, DoubleArray(20), onBeat)))
+        assertTrue(planMix(210_000, 200_000, half(.95) to edge(120.0, 900.0, 200, 30_000), model).matched)
+        assertFalse(planMix(210_000, 200_000, half(.5) to edge(120.0, 900.0, 200, 30_000), model).matched)
     }
 
     @Test fun `half tempo goes with double`() {
@@ -77,36 +101,65 @@ class MixModelTest {
         assertTrue(plan.matched); assertEquals(70.0 / 71, plan.speed.toDouble(), 1e-4)
     }
 
-    @Test fun `keys which clash sound together only briefly`() {
+    @Test fun `keys which clash are not heard together`() {
         val out = edge(128.0, 180_000.0, 140_000, 209_000); val next = edge(128.0, 900.0, 200, 30_000)
-        val long = planMix(210_000, 200_000, out to next, model); val short = planMix(210_000, 200_000, out to next, model, clash = true)
-        assertTrue("${long.overlap}", long.overlap >= 15_000); assertEquals(7500.0, short.overlap.toDouble(), 2.0)
+        assertTrue(planMix(210_000, 200_000, out to next, model).matched)
+        assertEquals("drop", planMix(210_000, 200_000, out to next, model, clash = true).style!!.name)
     }
 
-    @Test fun `faders end where the next track plays alone`() {
-        assertEquals(setOf("blend", "takeover"), model.styles.map { it.name }.toSet())
+    @Test fun `ten seconds before the end there is still a mix`() {
+        // The slider was moved to 2:06 of 2:17.
+        val out = edge(154.0, 100_000.0, 30_000, 136_800)
+        val near = planMix(137_000, 240_000, out to edge(150.0, 900.0, 200, 30_000), model, after = 129_500)
+        assertEquals("takeover", near.style!!.name); assertTrue("${near.start}", near.start >= 129_500 && near.start + near.overlap <= 137_000)
+        val far = planMix(137_000, 240_000, out to edge(120.0, 900.0, 200, 30_000), model, after = 129_500)
+        assertEquals("drop", far.style!!.name); assertTrue("${far.start}", far.start >= 129_500 && far.start + far.overlap <= 137_000)
+        assertEquals("drop", planMix(137_000, 240_000, null, model, after = 129_500).style!!.name)
+    }
+
+    @Test fun `a quiet beginning is left out`() {
+        // Sixteen seconds of a soft introduction, then the drums and the bass.
+        val loud = FloatArray(240) { if (it < 64) .02f else .1f }
+        val next = TrackEdge(.1, .02, null, EdgeSound(Tempo(500.0, 0.0), 0, 60_000, loud = loud, level = .1))
+        val plan = planMix(210_000, 200_000, edge(120.0, 180_000.0, 140_000, 209_000) to next, model)
+        assertEquals("takeover", plan.style!!.name); assertTrue("${plan.cue}", plan.cue in 16_000..24_000)
+    }
+
+    @Test fun `knobs end where the next track plays alone`() {
+        assertEquals(setOf("blend", "takeover", "drop"), model.styles.map { it.name }.toSet())
         for (style in model.styles) {
-            style.at(0.0).let { assertEquals(1.0, it.out, 0.0); assertEquals(1.0, it.outBass, 0.0); assertEquals(0.0, it.into, 0.0) }
-            style.at(1.0).let { assertEquals(0.0, it.out, 0.0); assertEquals(1.0, it.into, 0.0); assertEquals(1.0, it.inBass, 0.0) }
+            style.at(0.0).let { (out, next) -> assertEquals(1.0, out.level, 1e-9); assertEquals(1.0, out.bass, 1e-9); assertEquals(0.0, out.sweep, 1e-9); assertEquals(0.0, out.echo, 1e-9); assertEquals(0.0, next.level, 1e-9) }
+            style.at(1.0).let { (out, next) -> assertEquals(0.0, out.level, 0.0); assertEquals(1.0, next.level, 0.0); assertEquals(1.0, next.bass, 0.0); assertEquals(0.0, next.sweep, 1e-9) }
             // Two basses together are mud.
-            for (i in 0..1000) style.at(i / 1000.0).let { assertTrue("${style.name} $i", it.out * it.outBass + it.into * it.inBass < 1.35) }
+            for (i in 0..1000) style.at(i / 1000.0).let { (out, next) -> assertTrue("${style.name} $i", out.level * out.bass + next.level * next.bass < 1.35) }
         }
+        // Whoever plays, there is never a hole: at least one of the tracks is loud.
+        for (style in model.styles) for (i in 0..1000) style.at(i / 1000.0).let { (out, next) -> assertTrue("${style.name} $i", maxOf(out.level, next.level) > .6) }
     }
 
     @Test fun `new parts of both tracks meet`() {
         val bar = 60_000 / 125.0 * 4
         fun part(first: Double, count: Int, vararg clear: Int) = Phrases(first, .9, DoubleArray(count) { if (it in clear) 1.5 else 0.0 })
-        fun sound(first: Double, from: Long, until: Long, phrases: Phrases?) = EdgeSound(Tempo(60_000 / 125.0, first), from, until, phrases)
-        val out = TrackEdge(.1, .09, null, sound(150_000.0, 150_000, 209_000, part(150_000.0, 30, 19)))
-        for (loud in listOf(.09, .01)) {
-            val quietly = TrackEdge(.1, loud, null, sound(300.0, 200, 60_000, part(300.0, 30, 12)))
-            val plan = planMix(210_000, 200_000, out to quietly, model); val plain = planMix(210_000, 200_000, edge(125.0, 150_000.0, 150_000, 209_000) to edge(125.0, 300.0, 200, 60_000), model)
-            assertTrue(plan.matched); assertEquals("a little earlier, where a part begins", 150_000 + 19 * bar, plan.start.toDouble(), 1.0)
-            assertTrue("${plain.start}", plain.start > plan.start && plain.start - plan.start <= 10_000)
-            // The bass of the next one comes with its new part, unless too much of the song would be lost.
-            val at = (plan.cue + plan.style!!.swap * plan.overlap - 300) / bar
-            if (plan.style!!.swap > 0) assertEquals(12.0, at, .5) else assertEquals(0.0, at, .5)
-        }
+        fun sound(first: Double, from: Long, until: Long, phrases: Phrases?, loud: FloatArray? = null) = EdgeSound(Tempo(60_000 / 125.0, first), from, until, phrases, loud = loud, level = .1)
+        val out = TrackEdge(.1, .09, null, sound(130_000.0, 130_000, 209_000, part(130_000.0, 40, 19)))
+        // The next one opens after a quiet beginning.
+        val quietly = TrackEdge(.1, .01, null, sound(300.0, 200, 60_000, part(300.0, 30, 12), FloatArray(240) { if (it * 250 < 300 + 12 * bar) .03f else .1f }))
+        val plan = planMix(210_000, 200_000, out to quietly, model)
+        assertEquals("takeover", plan.style!!.name); assertEquals("where a part begins", 130_000 + 19 * bar, plan.start.toDouble(), 1.0)
+        assertEquals("it takes over with its new part", 12.0, (plan.cue - 300) / bar, .05)
+        // One which stays quiet for long is brought in slowly.
+        val long = TrackEdge(.1, .01, null, sound(300.0, 200, 60_000, part(300.0, 30, 12), FloatArray(240) { if (it * 250 < 45_000) .03f else .1f }))
+        assertEquals("blend", planMix(210_000, 200_000, out to long, model).style!!.name)
+        // Another one is loud at once and takes over.
+        assertEquals("takeover", planMix(210_000, 200_000, out to TrackEdge(.1, .09, null, sound(300.0, 200, 60_000, part(300.0, 30))), model).style!!.name)
+    }
+
+    @Test fun `hears where a song dies away`() {
+        val rate = 8000; val ear = Ear(rate, 110, true); val beat = rate / 2
+        for (i in 0 until rate * 110) { val t = i.toDouble() / rate; val fade = if (t < 70) 1.0 else maxOf(0.0, 1 - (t - 70) / 35); val inside = (i % beat).toDouble() / rate
+            ear.hear(fade * (.4 * exp(-inside * 20) * kotlin.math.sin(2 * Math.PI * 60 * inside) + .05 * kotlin.math.sin(2 * Math.PI * 440 * t))) }
+        val sound = edgeOf(ear, 100_000.0, true, model)!!.sound!!
+        assertTrue("${sound.strong}", sound.strong in 170_000..184_000); assertTrue("${sound.until}", sound.until > 195_000); assertEquals(120.0, sound.tempo!!.bpm, .3)
     }
 
     @Test fun `silence has neither beats nor phrases`() {
@@ -130,19 +183,8 @@ class MixModelTest {
         val away = (sound.tempo!!.bar - 12_000) / 2000; assertEquals("sure ${sound.phrases!!.sure}", 0.0, away - Math.round(away), .02)
     }
 
-    @Test fun `grooves are turned to fall together`() {
-        // Kick on the first and the third beat, snare on the second and the fourth, hats between them.
-        val now = DoubleArray(48).apply { this[0] = .7; this[8] = .5; this[4] = .6; this[12] = .6; this[16] = .8; this[24] = .5; this[36] = .5; this[44] = .5; for (i in 34..46 step 4) this[i] = .3 }
-        assertEquals(48, findTempo(drums(100.0, 0.0, 40), 5.0, 0.0)!!.groove!!.size)
-        for (turn in listOf(0, 4, 6, 10)) {
-            val shifted = DoubleArray(48) { now[it / 16 * 16 + (it % 16 - turn + 16) % 16] }
-            assertEquals(turn, turnOf(now, shifted))
-        }
-        assertEquals(0, turnOf(null, now))
-    }
-
-    @Test fun `a loose beat only fades`() {
-        val loose = TrackEdge(.1, .09, null, EdgeSound(Tempo(480.0, 900.0, 2.0), 200, 30_000))
+    @Test fun `a loose beat is not matched`() {
+        val loose = TrackEdge(.1, .09, null, EdgeSound(Tempo(480.0, 900.0, 1.8), 200, 30_000))
         assertFalse(planMix(210_000, 200_000, edge(124.0, 180_000.0, 160_000, 204_000) to loose, model).matched)
     }
 }

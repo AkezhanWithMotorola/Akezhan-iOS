@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by tools/icons/make.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M0,0H108V108H0Z" android:fillAlpha="1">
+        <aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="54" android:startY="6" android:endX="54" android:endY="104">
+            <item android:offset="0" android:color="#3A1682"/>
+            <item android:offset="0.42" android:color="#C2338F"/>
+            <item android:offset="0.74" android:color="#FF6B57"/>
+            <item android:offset="1" android:color="#FFB24A"/>
+        </gradient></aapt:attr>
+    </path>
+    <path android:pathData="M24.00,62.00A30,30 0 1,0 84.00,62.00A30,30 0 1,0 24.00,62.00Z" android:fillAlpha="0.92">
+        <aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="54" android:startY="32" android:endX="54" android:endY="92">
+            <item android:offset="0" android:color="#FFE27A"/>
+            <item android:offset="1" android:color="#FF5C7A"/>
+        </gradient></aapt:attr>
+    </path>
+    <path android:pathData="M20,68H88V69.6H20Z" android:fillAlpha="0.75" android:fillColor="#E8506F"/>
+    <path android:pathData="M20,74H88V76.4H20Z" android:fillAlpha="0.75" android:fillColor="#E8506F"/>
+    <path android:pathData="M20,81H88V84.4H20Z" android:fillAlpha="0.75" android:fillColor="#E8506F"/>
+</vector>

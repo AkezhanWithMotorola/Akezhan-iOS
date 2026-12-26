@@ -74,6 +74,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AppNotices.readIntent(intent)
         enableEdgeToEdge()
+        // The picture of the start would be drawn under everything for as long as the app is open.
+        window.setBackgroundDrawableResource(R.color.splash_back)
         setContent {
             val themeMode by playerViewModel.themeMode
             val accentColor by playerViewModel.accentColor
@@ -84,13 +86,21 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
             }
 
+            val playing by playerViewModel.currentSong
+            remember { com.lormusic.app.ui.theme.CoverColors.open(this) }
+            // The names of the songs are offered while somebody types.
+            val library by playerViewModel.allSongs
+            LaunchedEffect(library) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lormusic.app.keyboard.Suggest.learn(library.asSequence().flatMap { sequenceOf(it.artist, it.title) }) } }
+            LaunchedEffect(playing?.id, playing?.albumArtUri) { com.lormusic.app.ui.theme.CoverColors.follow(this@MainActivity, playing) }
             LorMusicTheme(
                 darkTheme = darkTheme,
                 dynamicColor = useDynamicColor,
                 accentColor = accentColor,
                 blueControls = playerViewModel.useLiquidGlass.value && !playerViewModel.pureMaterialYou.value && isLiquidGlassSupported()
             ) {
-                com.lormusic.app.ui.components.ParallaxHost { LorMusicMainContent(playerViewModel) }
+                com.lormusic.app.keyboard.KeyboardHost(playerViewModel.effectiveAppLanguage.code) {
+                    com.lormusic.app.ui.components.SplashHost { com.lormusic.app.ui.components.ParallaxHost { LorMusicMainContent(playerViewModel) } }
+                }
             }
         }
     }
@@ -639,6 +649,25 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                             onBackToLibrary = { selectedTab = LorTab.LIBRARY }
                                         )
 
+                                        LorTab.RADIO -> {
+                                            val queue = playerViewModel.queue.value
+                                            com.lormusic.app.ui.screens.RadioScreen(
+                                                currentSong = currentSong,
+                                                nextSong = queue.getOrNull(queue.indexOfFirst { it.id == currentSong?.id } + 1).takeIf { it?.id != currentSong?.id },
+                                                isPlaying = isPlaying,
+                                                isStarting = playerViewModel.isRadioStarting.value,
+                                                onPrepare = playerViewModel::prepareRadio,
+                                                onStart = playerViewModel::startRadio,
+                                                onStop = playerViewModel::stopRadio,
+                                                onTogglePlay = playerViewModel::togglePlayPause,
+                                                onBack = { selectedTab = LorTab.LIBRARY },
+                                                expressiveHeader = playerViewModel.expressiveHeader.value,
+                                                hazeState = hazeState,
+                                                enableBlur = effectiveEnableBlur,
+                                                useLiquidGlass = effectiveUseLiquidGlass,
+                                            )
+                                        }
+
                                         LorTab.SETTINGS -> {
                                             val visibleTotalSongs = remember(allSongs, hideDemoTracks, hiddenSongIds) {
                                                 allSongs.count {
@@ -1151,6 +1180,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                 },
                                 onRemoveFromQueue = playerViewModel::removeQueueItemAt,
                                 onRefreshLyrics = { playerViewModel.loadLyricsFor(song) },
+                                onLyricsShown = { playerViewModel.timeWordsOf(song) },
                                 onTranslateLyrics = {
                                     val target = when (appLanguage) {
                                         AppLanguage.KK -> "kk"

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What stands on the screen before the first picture of the app; SplashScreen.kt goes on from here. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splash_back"/>
+    <item android:width="288dp" android:height="288dp" android:gravity="center" android:drawable="@drawable/splash_note"/>
+</layer-list>

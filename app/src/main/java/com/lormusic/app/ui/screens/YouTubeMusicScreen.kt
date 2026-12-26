@@ -568,7 +568,6 @@ private fun extractYoutubeMusicCookies(cookieManager: CookieManager): String = m
     cookieManager.getCookie("https://youtube.com")
 )
 
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun YtMusicRealWebLoginDialog(
     initialEmail: String? = null,
@@ -577,9 +576,7 @@ private fun YtMusicRealWebLoginDialog(
     onAuthSuccess: (String) -> Unit
 ) {
     val strings = LocalStrings.current
-    var isPageLoading by remember { mutableStateOf(true) }
     var statusSubtitle by remember { mutableStateOf(strings.googleSignInSubtitle) }
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var hasCompletedAuth by remember { mutableStateOf(false) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
@@ -628,186 +625,34 @@ private fun YtMusicRealWebLoginDialog(
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            mainHandler.removeCallbacksAndMessages(null)
-            webViewRef?.let { wv ->
+    DisposableEffect(Unit) { onDispose { mainHandler.removeCallbacksAndMessages(null) } }
+
+    val watch = remember {
+        object : com.lormusic.app.browser.PageWatch() {
+            private var cleared = !clearCookiesFirst
+            override fun prepare(view: WebView, load: () -> Unit) {
+                if (cleared) return load()
+                cleared = true
+                // Nothing is opened until the old account is gone.
                 runCatching {
-                    wv.stopLoading()
-                    wv.destroy()
-                }
+                    view.clearCache(true); view.clearHistory(); WebStorage.getInstance().deleteAllData()
+                    CookieManager.getInstance().let { all -> all.removeAllCookies { all.flush(); load() } }
+                }.onFailure { load() }
             }
-            webViewRef = null
-        }
-    }
-
-    FullWindowDialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .serviceStatusBarsPadding()
-                .padding(bottom = LocalDialogBottomInset.current),
-            color = MaterialTheme.colorScheme.background
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Surface(
-                    tonalElevation = 3.dp,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = onDismiss) {
-                                Icon(Icons.Filled.Close, contentDescription = strings.close)
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = strings.googleSignInTitle,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = statusSubtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    webViewRef?.loadUrl(YTM_WEB_LOGIN_URL)
-                                }
-                            ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = strings.refreshStream)
-                            }
-                            Spacer(Modifier.width(4.dp))
-                            FilledTonalButton(
-                                onClick = { probeYtcfgAndCapture(webViewRef, attempt = 4) },
-                                shape = RoundedCornerShape(14.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(strings.done, fontWeight = FontWeight.Bold)
-                            }
-                        }
-
-                        if (isPageLoading) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(2.dp)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
-                            )
-                        } else {
-                            HorizontalDivider()
-                        }
-                    }
-                }
-
-                Box(modifier = Modifier.weight(1f)) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            WebView(ctx).apply {
-                                webViewRef = this
-                                layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                                val cookieManager = CookieManager.getInstance()
-                                cookieManager.setAcceptCookie(true)
-                                cookieManager.setAcceptThirdPartyCookies(this, true)
-
-                                settings.apply {
-                                    javaScriptEnabled = true
-                                    domStorageEnabled = true
-                                    databaseEnabled = true
-                                    javaScriptCanOpenWindowsAutomatically = true
-                                    setSupportMultipleWindows(false)
-                                    loadWithOverviewMode = true
-                                    useWideViewPort = true
-                                    cacheMode = WebSettings.LOAD_DEFAULT
-                                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                                    userAgentString = userAgentString
-                                        .replace("; wv", "")
-                                        .replace(Regex("""Version/\d+\.\d+\s*"""), "")
-                                }
-
-                                webViewClient = object : WebViewClient() {
-                                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                        super.onPageStarted(view, url, favicon)
-                                        isPageLoading = true
-                                        val u = url.orEmpty()
-                                        statusSubtitle = when {
-                                            u.contains("music.youtube.com") -> strings.syncingWithGoogle
-                                            else -> strings.googleSignInSubtitle
-                                        }
-                                    }
-
-                                    override fun onPageFinished(view: WebView?, url: String?) {
-                                        super.onPageFinished(view, url)
-                                        isPageLoading = false
-                                        val u = url.orEmpty()
-                                        if (u.contains("deniedsignin") || u.contains("disallowed_useragent")) {
-                                            statusSubtitle = strings.betaText("authBlocked")
-                                        }
-                                        val cookies = extractYoutubeMusicCookies(cookieManager)
-                                        if (YouTubeMusicRepository.hasValidAuthCookie(cookies)) {
-                                            if (isYouTubeMusicPage(u)) {
-                                                probeYtcfgAndCapture(view)
-                                            } else if (android.net.Uri.parse(u).host in listOf("www.youtube.com", "youtube.com") && !u.contains("/signin")) {
-                                                view?.loadUrl("https://music.youtube.com/")
-                                            }
-                                        }
-                                    }
-
-                                    override fun shouldOverrideUrlLoading(
-                                        view: WebView?,
-                                        request: WebResourceRequest?
-                                    ): Boolean = false
-                                }
-
-                                val targetUrl = if (!initialEmail.isNullOrBlank()) {
-                                    "$YTM_WEB_LOGIN_URL&Email=${android.net.Uri.encode(initialEmail)}&login_hint=${android.net.Uri.encode(initialEmail)}"
-                                } else {
-                                    YTM_WEB_LOGIN_URL
-                                }
-
-                                if (clearCookiesFirst) {
-                                    runCatching {
-                                        clearCache(true)
-                                        clearHistory()
-                                        WebStorage.getInstance().deleteAllData()
-                                        cookieManager.removeAllCookies {
-                                            cookieManager.flush()
-                                            loadUrl(targetUrl)
-                                        }
-                                    }.onFailure {
-                                        loadUrl(targetUrl)
-                                    }
-                                } else {
-                                    loadUrl(targetUrl)
-                                }
-                            }
-                        }
-                    )
-                }
+            override fun started(view: WebView, url: String) {
+                statusSubtitle = if (url.contains("music.youtube.com")) strings.syncingWithGoogle else strings.googleSignInSubtitle
+            }
+            override fun finished(view: WebView, url: String) {
+                if (url.contains("deniedsignin") || url.contains("disallowed_useragent")) statusSubtitle = strings.betaText("authBlocked")
+                if (!YouTubeMusicRepository.hasValidAuthCookie(extractYoutubeMusicCookies(CookieManager.getInstance()))) return
+                if (isYouTubeMusicPage(url)) probeYtcfgAndCapture(view)
+                else if (android.net.Uri.parse(url).host in listOf("www.youtube.com", "youtube.com") && !url.contains("/signin")) view.loadUrl("https://music.youtube.com/")
             }
         }
     }
+    val start = if (initialEmail.isNullOrBlank()) YTM_WEB_LOGIN_URL
+    else "$YTM_WEB_LOGIN_URL&Email=${android.net.Uri.encode(initialEmail)}&login_hint=${android.net.Uri.encode(initialEmail)}"
+    com.lormusic.app.browser.SafariBrowser(start, watch, onDismiss, statusSubtitle, done = { probeYtcfgAndCapture(it, attempt = 4) })
 }
 
 @Composable

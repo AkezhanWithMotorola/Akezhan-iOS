@@ -31,8 +31,6 @@ class TeachDump {
                     .put("between", JSONArray().also { a -> ear.beats(Tempo(tempo.period, tempo.bar + tempo.period / 2), begins)?.looks?.forEach { a.put(numbers(it)) } })
                     .put("from", edge.sound.from).put("until", edge.sound.until).put("looks", JSONArray().also { a -> beats.looks.forEach { a.put(numbers(it)) } }))
             }
-            val middle = hear((length / 2 - 20 * rate).coerceAtLeast(0), 40)
-            middle.colour(middle.tempo(0.0))?.let { said.put("colour", numbers(it)) }
             target.writeText(said.toString())
         }
     }

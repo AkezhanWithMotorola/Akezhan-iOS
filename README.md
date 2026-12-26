@@ -1,6 +1,6 @@
 # 🎵 AkeHook
 
-<img src="app/src/main/res/drawable-nodpi/icon_preview_regular.png" width="96" alt="App icon">
+<img src="docs/icon.png" width="96" alt="App icon">
 
 > A modified version of [LorMusic](https://github.com/lorvance/LorMusic) 1.9.1 by Lorvance, changed in December 2026: liquid glass windows and dock, snow, new motion, haptics and sounds, a working Lorraine, and bars that follow the music. Licensed under GPL-3.0, like the original.
 
@@ -38,6 +38,23 @@
 - Automatic gapless transitions between local audio files and remote streams.
 - **Unified Favorites**: A single dedicated hub for favorite tracks across all platforms.
 
+### 🧭 Browser and keyboard
+- Sign-in pages, links and what Lorraine finds on the web open in a browser like Safari: three layouts, tabs, bookmarks, search on the page, share sheet.
+- A keyboard of iOS for the fields of the app and for pages: Russian, English, Kazakh, Ukrainian, German, Polish, suggestions, emoji, dictation. What is typed is kept nowhere.
+
+### ✅ Verified users
+- Badges, the queue and the page for the author run on a small site of one's own ([how](server/verify/README.md)).
+
+### 📻 Radio Akezhan
+- A station of your own songs, run by Lorraine: two AI hosts name every song, the station's name is sung in the key and on the beat of the song, and up to ten samplers with the names of the songs show what comes next. The host's voice is on the beat and in the key of both songs.
+- **Request desk**: ask for a song or a mood in your own words; it is found while the current song plays.
+- Voices, effects, jingles and samplers are made on the phone ([how](tools/radio/README.md)). What the hosts say is written by Lorraine for the moment: by the language model connected to her, or without one by her own small one on the phone.
+- Gemma 4 E2B can lead the show on the phone, without internet: the listener turns it on in the settings of the radio and it is loaded once ([how](tools/gemma/README.md)).
+
+### 🎤 Lyrics & Covers
+- Lyrics move line by line on springs, every word fills while it is sung, a second singer stands on the right and the choir below; the background is made of the cover and swells with the bass.
+- **Moving covers** of Apple Music where an album has one, and small covers made sharp by a neural network on the phone. Both can be switched off.
+
 ### 🎨 Material 3 Expressive & Liquid Glass Design
 - **Material You Dynamic Theming**: Monet color palette dynamically generated from the user's wallpaper.
 - **Apple Liquid Glass & Frosted Blur**: Hardware-accelerated real-time blur (`RenderEffect` / `Haze`) with customizable intensity.
@@ -45,8 +62,8 @@
 - **Customizable Search Placement**: Quick toggle between top bar or bottom navigation bar search.
 
 ### 🎭 Dynamic App Icon Switcher & Splash Animations
-- Choose between multiple launcher icons directly in settings (**Default**, **Minimalism**, **Classic**).
-- Matching launch animations tailored to each icon style (Equalizer pulse, Retro flying ball, Bouncing sphere).
+- Choose between multiple launcher icons directly in settings (**Hook**, **Night**, **Flat**, **Vinyl**, **Snow**, **Sunset**, **Mint**, **Glass**), all drawn by `tools/icons/make.py`.
+- A splash screen which grows out of the picture Android shows first.
 
 ### 🏷️ Built-in Tag Editor & TagFix
 - Edit song title, artist, album name, and custom cover art directly within the app.
@@ -104,6 +121,7 @@ cd Akezhan-iOS
   - **YouTube Music**: персональные подборки, «Моя волна», чарты, скачивание песен с тегами и обложками, вход через Google.
   - **SoundCloud**: поиск треков, жанровые чарты, Daily Drops, профиль пользователя, скачивание треков и экспорт ссылок.
 - **Общие плейлисты и избранное**: объединяйте локальные треки, YouTube Music и SoundCloud в единые плейлисты с бесшовным переключением.
+- **Радио Акежана**: эфир из твоей музыки, который ведёт Лоррейн. Ведущие называют каждую песню, название станции поётся в тональности и ритме трека, до десяти тизеров показывают, что будет дальше, а «Стол заказов» находит песню по твоим словам, пока играет текущая.
 - **Дизайн Material 3 Expressive и Liquid Glass**: адаптивные цвета Material You под обои рабочего стола, эффекты матового стекла и размытия (Blur), анимированный волнистый слайдер.
 - **Смена иконок приложения**: Стандартная, Минимализм и Классика (Old) с уникальными анимациями запуска.
 - **Встроенный TagFix**: интеллектуальное авто-исправление тегов и очистка названий файлов.

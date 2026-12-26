@@ -124,7 +124,7 @@ internal object AppNotices {
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(OPEN_UPDATE, update)
         val notification = NotificationCompat.Builder(context, channel)
-            .setSmallIcon(R.drawable.ic_launcher_regular_mono)
+            .setSmallIcon(R.drawable.ic_note_hook)
             .setContentTitle(title)
             .setContentText(text)
             .setAutoCancel(true)

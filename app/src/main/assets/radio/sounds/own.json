@@ -1,0 +1,20 @@
+[
+  {"file": "own-bed-dance.ogg", "kind": "bed", "ms": 7907, "hit": 6939, "bpm": 120.0, "first": 438, "tonic": 0, "minor": true},
+  {"file": "own-bed-disco.ogg", "kind": "bed", "ms": 7845, "hit": 2555, "bpm": 125.5, "first": 179, "tonic": 9, "minor": false},
+  {"file": "own-bed-future.ogg", "kind": "bed", "ms": 7985, "hit": 10, "bpm": 96.75, "first": 465, "tonic": 0, "minor": false},
+  {"file": "own-bed-house.ogg", "kind": "bed", "ms": 7985, "hit": 5, "bpm": 124.75, "first": 321, "tonic": 2, "minor": true},
+  {"file": "own-bed-pop.ogg", "kind": "bed", "ms": 9937, "hit": 6301, "bpm": 88.75, "first": 423, "tonic": 0, "minor": true},
+  {"file": "own-bed-synthwave.ogg", "kind": "bed", "ms": 7845, "hit": 4220, "bpm": 124.25, "first": 141, "tonic": 9, "minor": false},
+  {"file": "own-dtmf.ogg", "kind": "dtmf", "ms": 564, "hit": 5},
+  {"file": "own-glitch-1.ogg", "kind": "glitch", "ms": 544, "hit": 125},
+  {"file": "own-glitch-2.ogg", "kind": "glitch", "ms": 858, "hit": 838},
+  {"file": "own-impact-1.ogg", "kind": "hit", "ms": 2509, "hit": 5},
+  {"file": "own-impact-2.ogg", "kind": "hit", "ms": 2340, "hit": 5},
+  {"file": "own-noise-break-1.ogg", "kind": "noise", "ms": 619, "hit": 5},
+  {"file": "own-reverse-1.ogg", "kind": "reverse", "ms": 853, "hit": 848},
+  {"file": "own-reverse-2.ogg", "kind": "reverse", "ms": 1127, "hit": 1122},
+  {"file": "own-riser-1.ogg", "kind": "riser", "ms": 3507, "hit": 3502},
+  {"file": "own-riser-2.ogg", "kind": "riser", "ms": 2210, "hit": 2205},
+  {"file": "own-whoosh-1.ogg", "kind": "whoosh", "ms": 1038, "hit": 349},
+  {"file": "own-whoosh-2.ogg", "kind": "whoosh", "ms": 1357, "hit": 529}
+]

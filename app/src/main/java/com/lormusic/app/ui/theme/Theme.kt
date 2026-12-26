@@ -12,7 +12,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import com.lormusic.app.model.AppAccentColor
 
-/** True while the colors come from the wallpaper (Material You). */
+/** True while the colors come from the wallpaper (Material You) or from the cover. */
 val LocalAdaptiveColors = staticCompositionLocalOf { false }
 
 @Composable
@@ -25,8 +25,10 @@ fun LorMusicTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val adaptive = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val cover = CoverColors.seed.takeIf { CoverColors.on }
+    val adaptive = cover == null && dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val colorScheme = when {
+        cover != null -> remember(cover, darkTheme) { buildColorScheme(cover, darkTheme) }
         adaptive -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -39,7 +41,7 @@ fun LorMusicTheme(
     val typography = remember(emoji) {
         if (emoji != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) lorTypography(emoji) else LorTypography
     }
-    CompositionLocalProvider(LocalAdaptiveColors provides adaptive) {
+    CompositionLocalProvider(LocalAdaptiveColors provides (adaptive || cover != null)) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = typography,
