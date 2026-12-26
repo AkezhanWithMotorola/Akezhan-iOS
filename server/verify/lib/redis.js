@@ -7,9 +7,9 @@ export const redis = (url, token) => async (...command) => {
   return said.result
 }
 
-/** The same in memory, for the tests. */
-export const memory = (now = Date.now) => {
-  const all = new Map(), until = new Map()
+/** The same in memory, for the tests and for [kept]. @param saved what an earlier one gave with dump() */
+export const memory = (now = Date.now, saved = null) => {
+  const all = new Map((saved?.all ?? []).map(([k, v]) => [k, Array.isArray(v) ? new Map(v) : v])), until = new Map(saved?.until ?? [])
   const live = k => { if (until.has(k) && until.get(k) <= now()) { all.delete(k); until.delete(k) } return all.get(k) }
   const does = {
     GET: k => live(k) ?? null,
@@ -24,5 +24,7 @@ export const memory = (now = Date.now) => {
     ZRANGE: (k, a, b) => sorted(live(k)).slice(a, b < 0 ? undefined : b + 1),
   }
   const sorted = z => (z ? [...z].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1)).map(x => x[0]) : [])
-  return async (name, ...rest) => does[name](...rest)
+  const run = async (name, ...rest) => does[name](...rest)
+  run.dump = () => { for (const k of [...until.keys()]) live(k); return { all: [...all].map(([k, v]) => [k, v instanceof Map ? [...v] : v]), until: [...until] } }
+  return run
 }

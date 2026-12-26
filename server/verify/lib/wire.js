@@ -1,3 +1,4 @@
+import { kept } from './file.js'
 import net from 'node:net'
 import tls from 'node:tls'
 import { redis } from './redis.js'
@@ -101,6 +102,7 @@ export const wire = (address, { wait = 8000, sleep = 5000 } = {}) => {
 
 /** The store named by the settings: Upstash when it is there, otherwise any Redis. Vercel puts a prefix of one's choice before REDIS_URL. */
 export const stored = env => {
+  if (env.STORE_FILE) return kept(env.STORE_FILE)
   const url = env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL, token = env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN
   if (url && token) return redis(url, token)
   const other = Object.keys(env).sort().find(k => /(^|_)REDIS_URL$/.test(k) && /^rediss?:/.test(env[k]))
