@@ -1452,10 +1452,8 @@ private fun ScRealWebLoginDialog(
 ) {
     val context = LocalContext.current
     val strings = LocalStrings.current
-    var isPageLoading by remember { mutableStateOf(true) }
     var currentUrl by remember { mutableStateOf("https://soundcloud.com/signin") }
     var hasCompletedAuth by remember { mutableStateOf(false) }
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
     fun extractAndSubmit(webView: WebView?, urlStr: String?, isManual: Boolean = false) {
         if (hasCompletedAuth) return
@@ -1525,236 +1523,52 @@ private fun ScRealWebLoginDialog(
         }
     }
 
-    FullWindowDialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .serviceStatusBarsPadding()
-                .padding(bottom = LocalDialogBottomInset.current),
-            color = MaterialTheme.colorScheme.background
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = strings.close)
-                    }
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_soundcloud),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Column {
-                            Text(
-                                text = strings.signInSoundCloud,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = strings.scSignInSubtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    if (isPageLoading) {
-                        com.lormusic.app.ui.components.IosSpinner(size = 20.dp)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    FilledTonalButton(
-                        onClick = {
-                            extractAndSubmit(webViewRef, currentUrl, isManual = true)
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text(strings.done)
-                    }
-                }
-
-                HorizontalDivider()
-
-                Box(modifier = Modifier.weight(1f)) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            WebView(ctx).apply {
-                                webViewRef = this
-                                layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                                val cookieManager = CookieManager.getInstance()
-                                cookieManager.setAcceptCookie(true)
-                                cookieManager.setAcceptThirdPartyCookies(this, true)
-
-                                settings.apply {
-                                    javaScriptEnabled = true
-                                    domStorageEnabled = true
-                                    databaseEnabled = true
-                                    setSupportZoom(true)
-                                    setSupportMultipleWindows(false)
-                                    javaScriptCanOpenWindowsAutomatically = true
-                                    userAgentString =
-                                        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-                                }
-
-                                webViewClient = object : WebViewClient() {
-                                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                                        runCatching {
-                                            val headers = request.requestHeaders
-                                            val authHeader = headers?.get("Authorization") ?: headers?.get("authorization")
-                                            if (!authHeader.isNullOrBlank()) {
-                                                val token = SoundCloudRepository.cleanToken(authHeader)
-                                                if (token.length > 8 && token != "guest" && !hasCompletedAuth) {
-                                                    hasCompletedAuth = true
-                                                    view.post {
-                                                        runCatching { onAuthSuccess(token) }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        return super.shouldInterceptRequest(view, request)
-                                    }
-
-                                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                        super.onPageStarted(view, url, favicon)
-                                        isPageLoading = true
-                                        if (url != null) currentUrl = url
-                                        view?.evaluateJavascript(
-                                            """(function() {
-                                                if (window._scAuthHooked) return;
-                                                window._scAuthHooked = true;
-                                                var orig = XMLHttpRequest.prototype.setRequestHeader;
-                                                XMLHttpRequest.prototype.setRequestHeader = function(h, v) {
-                                                    if (h && h.toLowerCase() === 'authorization' && v) {
-                                                        window._lastScAuth = v;
-                                                    }
-                                                    return orig.apply(this, arguments);
-                                                };
-                                                var origFetch = window.fetch;
-                                                if (origFetch) {
-                                                    window.fetch = function(input, init) {
-                                                        try {
-                                                            if (init && init.headers) {
-                                                                var hdrs = init.headers;
-                                                                var a = (hdrs instanceof Headers) ? hdrs.get('authorization') : (hdrs['Authorization'] || hdrs['authorization']);
-                                                                if (a) window._lastScAuth = a;
-                                                            }
-                                                        } catch(e) {}
-                                                        return origFetch.apply(this, arguments);
-                                                    };
-                                                }
-                                            })();""".trimIndent(), null
-                                        )
-                                    }
-
-                                    override fun onPageFinished(view: WebView?, url: String?) {
-                                        super.onPageFinished(view, url)
-                                        isPageLoading = false
-                                        if (url != null) {
-                                            currentUrl = url
-                                            view?.evaluateJavascript(
-                                                """(function() {
-                                                    if (window._scAuthHooked) return;
-                                                    window._scAuthHooked = true;
-                                                    var orig = XMLHttpRequest.prototype.setRequestHeader;
-                                                    XMLHttpRequest.prototype.setRequestHeader = function(h, v) {
-                                                        if (h && h.toLowerCase() === 'authorization' && v) {
-                                                            window._lastScAuth = v;
-                                                        }
-                                                        return orig.apply(this, arguments);
-                                                    };
-                                                    var origFetch = window.fetch;
-                                                    if (origFetch) {
-                                                        window.fetch = function(input, init) {
-                                                            try {
-                                                                if (init && init.headers) {
-                                                                    var hdrs = init.headers;
-                                                                    var a = (hdrs instanceof Headers) ? hdrs.get('authorization') : (hdrs['Authorization'] || hdrs['authorization']);
-                                                                    if (a) window._lastScAuth = a;
-                                                                }
-                                                            } catch(e) {}
-                                                            return origFetch.apply(this, arguments);
-                                                        };
-                                                    }
-                                                })();""".trimIndent(), null
-                                            )
-                                            val isAuthed = url.contains("/discover") ||
-                                                    url.contains("/you") ||
-                                                    url.contains("/feed") ||
-                                                    url.contains("/stream") ||
-                                                    url.contains("/settings")
-                                            if (!hasCompletedAuth && isAuthed && !url.contains("/signin") && !url.contains("/login")) {
-                                                extractAndSubmit(view, url, isManual = false)
-                                            }
-                                        }
-                                    }
-
-                                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                                        val reqUrl = request?.url?.toString() ?: return false
-                                        val uri = request.url
-                                        val scheme = uri?.scheme?.lowercase() ?: ""
-                                        if (scheme != "http" && scheme != "https") {
-                                            try {
-                                                if (scheme == "intent") {
-                                                    val intent = Intent.parseUri(reqUrl, Intent.URI_INTENT_SCHEME)
-                                                    val fallbackUrl = intent?.getStringExtra("browser_fallback_url")
-                                                    if (!fallbackUrl.isNullOrBlank()) {
-                                                        view?.loadUrl(fallbackUrl)
-                                                    }
-                                                }
-                                            } catch (_: Exception) {}
-                                            return true
-                                        }
-                                        return false
-                                    }
-                                }
-
-                                webChromeClient = object : WebChromeClient() {
-                                    override fun onCreateWindow(
-                                        view: WebView?,
-                                        isDialog: Boolean,
-                                        isUserGesture: Boolean,
-                                        resultMsg: android.os.Message?
-                                    ): Boolean {
-                                        return try {
-                                            val href = view?.handler?.obtainMessage()
-                                            view?.requestFocusNodeHref(href)
-                                            val popupUrl = href?.data?.getString("url")
-                                            if (!popupUrl.isNullOrBlank()) {
-                                                view.loadUrl(popupUrl)
-                                            }
-                                            false
-                                        } catch (_: Exception) {
-                                            false
-                                        }
-                                    }
-                                }
-                                loadUrl(currentUrl)
-                            }
-                        }
-                    )
-                }
+    val watch = remember {
+        object : com.lormusic.app.browser.PageWatch() {
+            override fun request(view: WebView, request: WebResourceRequest) {
+                val header = request.requestHeaders?.let { it["Authorization"] ?: it["authorization"] } ?: return
+                val token = runCatching { SoundCloudRepository.cleanToken(header) }.getOrNull() ?: return
+                // Headers of other sites on the way, of Google for example, are no key for SoundCloud.
+                if (request.url.host?.endsWith("soundcloud.com") != true || token.length <= 8 || token == "guest") return
+                view.post { if (!hasCompletedAuth) { hasCompletedAuth = true; onAuthSuccess(token) } }
+            }
+            override fun started(view: WebView, url: String) { currentUrl = url; view.evaluateJavascript(SC_TOKEN_JS, null) }
+            override fun finished(view: WebView, url: String) {
+                currentUrl = url
+                view.evaluateJavascript(SC_TOKEN_JS, null)
+                val inside = listOf("/discover", "/you", "/feed", "/stream", "/settings").any { it in url }
+                if (inside && "/signin" !in url && "/login" !in url) extractAndSubmit(view, url)
             }
         }
     }
+    com.lormusic.app.browser.SafariBrowser("https://soundcloud.com/signin", watch, onDismiss, strings.scSignInSubtitle, done = { extractAndSubmit(it, currentUrl, isManual = true) })
 }
+
+/** Remembers the key with which the page asks its own server. */
+private val SC_TOKEN_JS = """(function() {
+    if (window._scAuthHooked) return;
+    window._scAuthHooked = true;
+    var orig = XMLHttpRequest.prototype.setRequestHeader;
+    XMLHttpRequest.prototype.setRequestHeader = function(h, v) {
+        if (h && h.toLowerCase() === 'authorization' && v) {
+            window._lastScAuth = v;
+        }
+        return orig.apply(this, arguments);
+    };
+    var origFetch = window.fetch;
+    if (origFetch) {
+        window.fetch = function(input, init) {
+            try {
+                if (init && init.headers) {
+                    var hdrs = init.headers;
+                    var a = (hdrs instanceof Headers) ? hdrs.get('authorization') : (hdrs['Authorization'] || hdrs['authorization']);
+                    if (a) window._lastScAuth = a;
+                }
+            } catch(e) {}
+            return origFetch.apply(this, arguments);
+        };
+    }
+})();"""
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -153,7 +153,7 @@ private fun NewName(busy: Boolean, done: (String) -> Unit) = Card {
     var name by remember { mutableStateOf("") }
     Text(beta190Text("Как тебя зовут?", "What is your name?", "Як тебе звати?", "Wie heißt du?", "Jak masz na imię?"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     Text(beta190Text("Имя увидит автор проекта. Почта и пароль не нужны.", "The author of the project will see it. No e-mail, no password.", "Ім'я побачить автор проєкту. Пошта й пароль не потрібні.", "Der Autor sieht den Namen. Keine E-Mail, kein Passwort.", "Autor projektu zobaczy nazwę. Bez e-maila i hasła."), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    OutlinedTextField(name, { name = it.take(32) }, Modifier.fillMaxWidth(), label = { Text(beta190Text("Имя", "Name", "Ім'я", "Name", "Nazwa")) }, singleLine = true, shape = RoundedCornerShape(18.dp))
+    SmoothOutlinedTextField(name, { name = it.take(32) }, Modifier.fillMaxWidth(), label = { Text(beta190Text("Имя", "Name", "Ім'я", "Name", "Nazwa")) }, singleLine = true, shape = RoundedCornerShape(18.dp))
     Button({ done(name) }, Modifier.fillMaxWidth().height(52.dp), enabled = !busy && name.trim().length >= 2) { if (busy) IosSpinner(size = 20.dp) else Text(beta190Text("Продолжить", "Continue", "Продовжити", "Weiter", "Dalej"), fontWeight = FontWeight.SemiBold) }
 }
 
@@ -162,7 +162,7 @@ private fun OwnerKey(busy: Boolean, done: (String) -> Unit) = Card {
     var key by remember { mutableStateOf("") }
     Text(beta190Text("Ключ автора", "Key of the author", "Ключ автора", "Schlüssel des Autors", "Klucz autora"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     Text(beta190Text("Тот же, что OWNER_KEY в настройках сервера. С ним появятся синяя корона и заявки.", "The same as OWNER_KEY in the settings of the server. It brings the blue crown and the requests.", "Той самий, що OWNER_KEY у налаштуваннях сервера. З ним з'являться синя корона й заявки.", "Derselbe wie OWNER_KEY auf dem Server. Er bringt die blaue Krone und die Anfragen.", "Ten sam co OWNER_KEY na serwerze. Daje niebieską koronę i prośby."), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), shape = RoundedCornerShape(18.dp))
+    SmoothOutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), shape = RoundedCornerShape(18.dp))
     Button({ done(key); key = "" }, Modifier.fillMaxWidth().height(48.dp), enabled = !busy && key.length >= 16) { Text(beta190Text("Войти как автор", "Sign in as the author", "Увійти як автор", "Als Autor anmelden", "Zaloguj jako autor")) }
 }
 
@@ -172,7 +172,7 @@ private fun Address(now: String?) = Card {
     Text(beta190Text("Адрес сервера", "Server address", "Адреса сервера", "Serveradresse", "Adres serwera"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     Text(if (now == null) beta190Text("Верификация ещё не подключена. Автор проекта разворачивает сайт на Vercel и вписывает сюда его адрес.", "Verification is not connected yet. The author puts the site on Vercel and enters its address here.", "Верифікацію ще не підключено. Автор розгортає сайт на Vercel і вписує сюди адресу.", "Noch nicht verbunden. Der Autor stellt die Seite auf Vercel und trägt hier die Adresse ein.", "Jeszcze niepodłączone. Autor umieszcza stronę na Vercel i wpisuje tu adres.")
         else beta190Text("С новым адресом имя и бейдж начнутся заново.", "With a new address name and badge begin anew.", "З новою адресою ім'я та бейдж почнуться заново.", "Mit neuer Adresse beginnen Name und Abzeichen neu.", "Z nowym adresem nazwa i odznaka zaczną się od nowa."), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    OutlinedTextField(text, { text = it; bad = false }, Modifier.fillMaxWidth(), singleLine = true, isError = bad, placeholder = { Text("akehook.vercel.app") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), shape = RoundedCornerShape(18.dp))
+    SmoothOutlinedTextField(text, { text = it; bad = false }, Modifier.fillMaxWidth(), singleLine = true, isError = bad, placeholder = { Text("akehook.vercel.app") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), shape = RoundedCornerShape(18.dp))
     FilledTonalButton({ bad = !Verification.move(context, text) }, Modifier.fillMaxWidth().height(48.dp), enabled = text.isNotBlank() && text != now) { Text(beta190Text("Сохранить", "Save", "Зберегти", "Sichern", "Zapisz")) }
 }
 
@@ -202,7 +202,7 @@ private fun People() = Card {
     fun go(what: suspend () -> VerifiedUser) { if (busy) return; busy = true; wrong = null; scope.launch { try { found = what() } catch (e: CancellationException) { throw e } catch (e: Exception) { wrong = (e as? Verification.Refused)?.code ?: "no_server"; if (wrong == "no_such_user") found = null } finally { busy = false } } }
     Text(beta190Text("Соавторы и бейджи", "Co-authors and badges", "Співавтори та бейджі", "Co-Autoren und Abzeichen", "Współautorzy i odznaki"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        OutlinedTextField(name, { name = it.take(32) }, Modifier.weight(1f), singleLine = true, placeholder = { Text(beta190Text("Имя пользователя", "Name of the user", "Ім'я користувача", "Name des Nutzers", "Nazwa użytkownika")) }, shape = RoundedCornerShape(18.dp))
+        SmoothOutlinedTextField(name, { name = it.take(32) }, Modifier.weight(1f), singleLine = true, placeholder = { Text(beta190Text("Имя пользователя", "Name of the user", "Ім'я користувача", "Name des Nutzers", "Nazwa użytkownika")) }, shape = RoundedCornerShape(18.dp))
         FilledTonalButton({ go { Verification.find(name) } }, Modifier.height(52.dp), enabled = !busy && name.trim().length >= 2) { Text(beta190Text("Найти", "Find", "Знайти", "Suchen", "Szukaj")) }
     }
     words(wrong)?.let { Text(it, color = MaterialTheme.colorScheme.error) }

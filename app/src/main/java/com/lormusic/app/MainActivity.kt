@@ -88,6 +88,9 @@ class MainActivity : ComponentActivity() {
 
             val playing by playerViewModel.currentSong
             remember { com.lormusic.app.ui.theme.CoverColors.open(this) }
+            // The names of the songs are offered while somebody types.
+            val library by playerViewModel.allSongs
+            LaunchedEffect(library) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lormusic.app.keyboard.Suggest.learn(library.asSequence().flatMap { sequenceOf(it.artist, it.title) }) } }
             LaunchedEffect(playing?.id, playing?.albumArtUri) { com.lormusic.app.ui.theme.CoverColors.follow(this@MainActivity, playing) }
             LorMusicTheme(
                 darkTheme = darkTheme,
@@ -95,7 +98,9 @@ class MainActivity : ComponentActivity() {
                 accentColor = accentColor,
                 blueControls = playerViewModel.useLiquidGlass.value && !playerViewModel.pureMaterialYou.value && isLiquidGlassSupported()
             ) {
-                com.lormusic.app.ui.components.SplashHost { com.lormusic.app.ui.components.ParallaxHost { LorMusicMainContent(playerViewModel) } }
+                com.lormusic.app.keyboard.KeyboardHost(playerViewModel.effectiveAppLanguage.code) {
+                    com.lormusic.app.ui.components.SplashHost { com.lormusic.app.ui.components.ParallaxHost { LorMusicMainContent(playerViewModel) } }
+                }
             }
         }
     }

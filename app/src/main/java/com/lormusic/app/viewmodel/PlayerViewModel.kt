@@ -118,7 +118,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val useSquigglySlider = mutableStateOf(prefs.getUseSquigglySlider())
     val enableBlur = mutableStateOf(prefs.getEnableBlur())
     val useLiquidGlass = mutableStateOf(prefs.getUseLiquidGlass())
-    private val effectiveAppLanguage: AppLanguage
+    internal val effectiveAppLanguage: AppLanguage
         get() = if (appLanguage.value == AppLanguage.SYSTEM)
             AppLanguage.fromCode(java.util.Locale.getDefault().language).takeUnless { it == AppLanguage.SYSTEM } ?: AppLanguage.RU
         else if(appLanguage.value==AppLanguage.RANDOM)AppLanguage.RU else appLanguage.value

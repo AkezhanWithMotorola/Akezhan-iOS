@@ -40,10 +40,11 @@ private tailrec fun Context.dialogActivity(): Activity? = when (this) {
     else -> null
 }
 
-/** One physical window viewport: floating dialog decor cannot shift its bottom off-screen. */
+/** One physical window viewport: floating dialog decor cannot shift its bottom off-screen. @param whole the content reaches under the bars of the system too, and learns their height from [LocalDialogTopInset] and [LocalDialogBottomInset]. */
 @Composable
 fun FullWindowDialog(onDismissRequest: () -> Unit,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    whole: Boolean = false,
     content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
@@ -86,7 +87,8 @@ fun FullWindowDialog(onDismissRequest: () -> Unit,
         // Consume physical system bars once. Inner screens and pinned footers
         // now share the same safe rectangle, even if dialog insets report zero.
         val safePadding = PaddingValues(top = safeTop, bottom = safeBottom)
-        CompositionLocalProvider(LocalDialogBottomInset provides 0.dp,
+        if (whole) CompositionLocalProvider(LocalDialogBottomInset provides safeBottom, LocalDialogTopInset provides safeTop) { Box(Modifier.requiredSize(width, height)) { content() } }
+        else CompositionLocalProvider(LocalDialogBottomInset provides 0.dp,
             LocalDialogTopInset provides 0.dp) {
             Box(Modifier.requiredSize(width, height).padding(safePadding)
                 .consumeWindowInsets(safePadding).imePadding()) { content() }

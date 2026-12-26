@@ -426,6 +426,14 @@ internal fun ProfileScreen(
                                 modifier = Modifier.clickable { showThemeDialog = true }
                             )
                             SettingsDivider()
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text(beta190Text("Клавиатура iOS", "iOS keyboard", "Клавіатура iOS", "iOS-Tastatur", "Klawiatura iOS")) },
+                                supportingContent = { Text(beta190Text("Своя клавиатура внутри приложения. Удержи глобус, чтобы открыть системную", "The app has its own keyboard. Hold the globe for the system one", "Власна клавіатура в застосунку. Утримуй глобус, щоб відкрити системну", "Eigene Tastatur in der App. Halte den Globus für die des Systems", "Własna klawiatura w aplikacji. Przytrzymaj globus, by otworzyć systemową")) },
+                                leadingContent = { Icon(Icons.Filled.Keyboard, contentDescription = null) },
+                                trailingContent = { Switch(checked = com.lormusic.app.keyboard.Keyboard.on, onCheckedChange = { com.lormusic.app.keyboard.Keyboard.turn(context, it) }) }
+                            )
+                            SettingsDivider()
                             remember { com.lormusic.app.ui.theme.CoverColors.open(context) }
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),

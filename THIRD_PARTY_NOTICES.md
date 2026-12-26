@@ -81,3 +81,9 @@ SOFTWARE.
 - yamnet.onnx: YAMNet by Google (Apache License 2.0, Copyright The TensorFlow Authors), https://github.com/tensorflow/models/tree/master/research/audioset/yamnet, as ONNX by jafet21, https://huggingface.co/jafet21/yamnetonnx. Changed: the weights are 8-bit whole numbers
 - The jingles were made with ACE-Step v1 3.5B (Apache License 2.0), https://github.com/ace-step/ACE-Step; neither its code nor its weights are in the app. The voice which sings the name in them was made with RVC (MIT License, Copyright 2023 liujing04 and others), https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI, taught on speech of the voice above; it is not in the app, either
 - The licences: app/src/main/assets/licenses/radio-APACHE-2.0.txt and radio-NOTICES.txt
+
+## Word lists of the keyboard
+
+`app/src/main/assets/keyboard/*.txt` hold the 9000 most frequent words of Russian, English, Ukrainian, German and Polish.
+They were made by `tools/keyboard/words.py` from the data of [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer, whose data is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Changed: cut to the most frequent words, numbers and rude words left out. The lists stay under CC BY-SA 4.0.
