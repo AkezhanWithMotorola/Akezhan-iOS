@@ -63,3 +63,10 @@ test('the settings name the store', async t => {
   t.after(() => ask.close())
   assert.equal(await ask('SET', 'a', '1'), 'OK')
 })
+
+test('a mail that is refused says why, without the key', async t => {
+  const { resend } = await import('../lib/mail.js')
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ name: 'validation_error', message: 'only to me@example.com' }), { status: 401 }))
+  await assert.rejects(resend('my-own-key', 'a')({}), e => /mail: 401 validation_error \(RESEND/.test(e.message) && !/my-own-key|example/.test(e.message))
+  await assert.rejects(resend(`re_${'a'.repeat(30)}`, 'a')({}), e => e.message === 'mail: 401 validation_error')
+})

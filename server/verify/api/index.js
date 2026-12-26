@@ -2,7 +2,8 @@ import { app } from '../lib/app.js'
 import { stored } from '../lib/wire.js'
 import { resend } from '../lib/mail.js'
 
-const env = process.env
+// Copied values often bring a space, a line end or quotation marks along.
+const env = Object.fromEntries(Object.entries(process.env).map(([k, v]) => [k, v.trim().replace(/^(['"])(.*)\1$/, '$2')]))
 const answer = app({
   store: stored(env),
   mail: resend(env.RESEND_API_KEY, env.MAIL_FROM),
