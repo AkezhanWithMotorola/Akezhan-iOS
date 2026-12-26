@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { BADGES, NOTE, name as named, twin } from './words.js'
 import { requestMail } from './mail.js'
 import { page, message } from './page.js'
+import { bot as robot } from './bot.js'
 
 const DAY = 86400, LINK_DAYS = 7
 const sha = s => createHash('sha256').update(String(s)).digest('hex')
@@ -12,7 +13,7 @@ class No extends Error { constructor(status, code) { super(code); this.status = 
  * Verification for AkeHook. A user is a name and a secret which the app has made up on the phone; there are no passwords and no addresses of users.
  * In the store: user:<id>, name:<name> (whose it is), queue (who waits, by time).
  */
-export const app = ({ store, mail, secret, ownerKey, ownerMail, site, now = Date.now }) => {
+export const app = ({ store, mail, secret, ownerKey, ownerMail, site, say, now = Date.now }) => {
   const read = async id => (/^[a-z0-9]{12}$/.test(id ?? '') ? JSON.parse((await store('GET', `user:${id}`)) ?? 'null') : null)
   const write = u => store('SET', `user:${u.id}`, JSON.stringify(u))
   const limit = async (what, who, most, seconds) => {
@@ -48,6 +49,8 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, now = Date
     return u
   }
 
+  const bot = say && robot({ say, store, read, decide, limit, link, ownerKey, same, secret, site })
+
   const doors = {
     async 'POST /api/register'(req) {
       const name = named(req.data.name); if (!name) throw new No(400, 'bad_name')
@@ -74,8 +77,9 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, now = Date
       await limit('request', u.id, 4, DAY); await limit('requests', req.ip, 8, DAY)
       u.state = 'waiting'; u.asked = now(); await write(u); await store('ZADD', 'queue', u.asked, u.id)
       const out = await shown(u)
-      // The request stands also when the mail does not go out: it is in the app of the author.
-      try { await mail({ to: ownerMail, ...requestMail({ user: u, place: out.place, link: link(u.id) }) }); out.mailed = true } catch (e) { console.error(String(e.message)); out.mailed = false }
+      // The request stands also when neither the mail nor the message goes out: it is in the app of the author.
+      const sure = async f => { try { return (await f()) !== false } catch (e) { console.error(String(e.message)); return false } }
+      ;[out.mailed, out.told] = await Promise.all([sure(() => mail({ to: ownerMail, ...requestMail({ user: u, place: out.place, link: link(u.id) }) })), sure(async () => (bot ? bot.tell(u, out.place) : false))])
       return out
     },
     async 'POST /api/withdraw'(req) {
@@ -109,6 +113,8 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, now = Date
     },
   }
 
+  if (bot) doors['POST /api/telegram'] = async req => { if (!(await bot.hear(req.data, req.headers['x-telegram-bot-api-secret-token']))) throw new No(403, 'not_yours'); return {} }
+
   const pages = {
     async 'GET /'() { return message('AkeHook', 'Здесь выдают бейджи. Заявку можно подать в приложении: Настройки → Верификация.') },
     // Mail programs open links to look at them: opening it changes nothing.
@@ -123,7 +129,7 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, now = Date
     },
   }
 
-  return async ({ method, url, headers, body, ip }) => {
+  const answer = async ({ method, url, headers, body, ip }) => {
     const at = new URL(url, 'https://x'), door = `${method} ${at.pathname.replace(/(.)\/$/, '$1')}`
     const json = (status, value) => ({ status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, body: JSON.stringify(value) })
     try {
@@ -141,4 +147,5 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, now = Date
       console.error(String(e?.message)); return json(503, { error: 'not_ready' })
     }
   }
+  return Object.assign(answer, { wake: async () => bot?.wake() })
 }
