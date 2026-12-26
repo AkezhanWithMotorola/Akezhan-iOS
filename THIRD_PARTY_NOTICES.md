@@ -67,9 +67,17 @@ SOFTWARE.
 - Trained from scratch by tools/sound/highs.py; the music it learned from (Free Music Archive) is not a part of this repository
 - The idea is that of FlashSR by jakeoneijk, https://github.com/jakeoneijk/FlashSR_Inference; neither its code nor its weights are used
 
+## Sharper covers (app/src/main/assets/cover/upscale.onnx)
+- Real-ESRGAN, realesr-general-x4v3, by Xintao Wang and others (BSD 3-Clause License, Copyright (c) 2021, Xintao Wang), https://github.com/xinntao/Real-ESRGAN. Changed: as ONNX, the weights are 16-bit numbers (tools/cover/upscale.py)
+- The licence: app/src/main/assets/licenses/Real-ESRGAN-BSD-3-Clause.txt
+
+## Animated covers
+- They are streamed from Apple Music and are neither in the app nor in this repository; they belong to Apple and the labels. How to find them is known from https://github.com/m8tec/apple-music-animated-artworks, whose public server is asked when the page of an album says nothing; none of its code is used
+
 ## Радио Акежана (app/src/main/assets/radio)
 - voice.onnx: Kokoro in Russian by zaakirio (weights under the OpenRAIL licence, code under the Apache License 2.0), https://huggingface.co/zaakirio/kokoro-ru, the voices sveta and dima of studio actors who agreed to it; after Kokoro-82M by hexgrad (Apache License 2.0), https://huggingface.co/hexgrad/Kokoro-82M. Changed: exported with both voices inside, the weights are 8-bit whole numbers. Whoever uses it has to keep to the limits of the licence: app/src/main/assets/licenses/radio-NOTICES.txt
 - speech.onnx and words.txt: trained here (tools/radio) on the stress dictionary of ruaccent/accentuator (MIT License), https://huggingface.co/ruaccent/accentuator, on what eSpeak NG (https://github.com/espeak-ng/espeak-ng) says with the rules of kokoro-ru, and on the CMU Pronouncing Dictionary (Copyright 1993-2015 Carnegie Mellon University, BSD 2-Clause), http://www.speech.cs.cmu.edu/cgi-bin/cmudict
+- host.onnx and host.bin: ruGPT-3 small by ai-forever (Apache License 2.0), https://huggingface.co/ai-forever/rugpt3small_based_on_gpt2. Changed: taught with the lines of tools/radio/hosts.txt, only the words which are used are left, the weights are 4-bit whole numbers (tools/radio/hosts.py)
 - yamnet.onnx: YAMNet by Google (Apache License 2.0, Copyright The TensorFlow Authors), https://github.com/tensorflow/models/tree/master/research/audioset/yamnet, as ONNX by jafet21, https://huggingface.co/jafet21/yamnetonnx. Changed: the weights are 8-bit whole numbers
 - The jingles were made with ACE-Step v1 3.5B (Apache License 2.0), https://github.com/ace-step/ACE-Step; neither its code nor its weights are in the app. The voice which sings the name in them was made with RVC (MIT License, Copyright 2023 liujing04 and others), https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI, taught on speech of the voice above; it is not in the app, either
 - The licences: app/src/main/assets/licenses/radio-APACHE-2.0.txt and radio-NOTICES.txt

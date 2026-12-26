@@ -55,6 +55,22 @@ internal class RadioDirector(private val context: Context, private val random: R
     private val who = "Ты Лоррейн, ИИ-режиссёр эфира «$RADIO_NAME» в музыкальном плеере. Слушатель один, на «ты», его пол неизвестен: не пиши «ты слушал» или «слушала». Ведущие: Алия (она) и Тимур (он). " +
         "Говорят по-русски, живо и коротко, как на хорошем музыкальном радио. Не выдумывай фактов о песнях, артистах, погоде и новостях: говори только о том, что есть в данных. Реплики безопасны для подростков. "
 
+    /**
+     * What the hosts say, a line for each of [scenes]: every word of it is written for the moment, by the model when there is a connection, else by [RadioAuthor] on the phone. Null where neither could do it.
+     * @param songs what the scenes are about, for the model.
+     */
+    suspend fun write(scenes: List<Scene>, songs: List<OnAir> = emptyList(), wait: Long = 14_000): List<String?> {
+        val told = if (link == null) null else ask(who + "Напиши реплики ведущих, по одной на каждую строку задания. Вместо имён ставь метки: {b} это название песни, {a} артист, {o} это «от» и артист в нужном падеже, {n} сколько раз играла («двенадцать раз»). Метки не склоняй и вставляй не больше одного раза, {a} и {o} вместе не бывают. " +
+            "Виды: next: свежая мысль и объявление песни, 6-20 слов, с {b} и {o} или {a}. request: слушатель просил эту песню, с {b} и {o}. duo: двое говорят, реплики через знак |, первый начинает, второй объявляет {b}, {o}. link: 1-6 слов перед отрывком песни, с двоеточием в конце, без меток. last: то же перед последним отрывком. " +
+            "hello: начало эфира, 2-3 короткие части через |: приветствие с «Радио Акежана», про пробники, и «Первым в списке:» по-своему. again: то же посреди эфира. Ни одна реплика не повторяет другую. Числа словами. Ответь одним JSON-объектом: {\"lines\":[\"…\"]}.",
+            scenes.mapIndexed { i, s -> "${i + 1}. ${s.kind.mark}, говорит ${s.host.title}, ${s.marks[2]}, темп ${s.marks[3]}" + (songs.getOrNull(i)?.let { ": ${RadioWords.clean(it.artist)} — ${RadioWords.clean(it.title)}, играла ${it.plays} раз" } ?: "") }.joinToString("\n"), wait)?.optJSONArray("lines")
+        val lines = scenes.mapIndexed { i, s -> told?.optString(i)?.trim()?.takeIf { RadioWords.fits(s, it) } }.toMutableList()
+        val left = scenes.indices.filter { lines[it] == null }; val cloud = left.size < scenes.size
+        if (left.isNotEmpty()) RadioAuthor.write(context, left.map { scenes[it] }, random, RadioWords::fits).forEachIndexed { i, text -> lines[left[i]] = text }
+        if (lines.any { it != null }) RadioStation.ownWords = !cloud
+        return lines
+    }
+
     /** What to do at the next change. */
     suspend fun act(air: OnTheAir): Act {
         val rules = rules(air)

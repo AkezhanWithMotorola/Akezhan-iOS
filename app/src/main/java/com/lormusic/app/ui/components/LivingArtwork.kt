@@ -1,0 +1,172 @@
+package com.lormusic.app.ui.components
+
+import android.graphics.Bitmap
+import androidx.annotation.OptIn
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.media3.common.util.UnstableApi
+import com.lormusic.app.model.Song
+import com.lormusic.app.service.AudioLevels
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * Feels the beat in the bass of what is playing right now: [beat] jumps to 1 with a kick and sinks until the next one. A steady hum is no beat, so only what rises above the last
+ * second counts; and what is loud for a quiet song counts as much as a kick in a loud one.
+ */
+internal class Pulse {
+    var beat = 0f; private set
+    /** How loud it is at all, slowly. */
+    var energy = 0f; private set
+    private var usual = 0f
+    private var before = 0f
+    private var strongest = .12f
+    private var waiting = 0f
+
+    fun feel(bands: FloatArray, seconds: Float) {
+        if (seconds <= 0f) return
+        var bass = 0f; for (i in 0 until LOW) bass += bands[i]; bass /= LOW
+        var all = 0f; for (b in bands) all += b; all /= bands.size
+        fun toward(speed: Float) = 1f - exp(-speed * seconds)
+        // Louder than usual, and still rising.
+        val hit = max(0f, bass - usual) * if (bass > before) 1f else .4f
+        usual += (bass - usual) * toward(2.2f); before = bass
+        strongest = max(max(hit, strongest * exp(-.25f * seconds)), .12f)
+        waiting -= seconds
+        val wanted = (hit / strongest).let { if (it > .45f && waiting <= 0f) it else 0f }
+        if (wanted > beat) { beat += (wanted - beat) * toward(45f); if (beat > .8f * wanted) waiting = .16f } else beat *= exp(-4.2f * seconds)
+        energy += (all - energy) * toward(1.6f)
+    }
+
+    companion object { /** The bands up to about 170 Hz. */ private const val LOW = 6 }
+}
+
+/** A cover as a background: small, soft and strong in colour, and once more with edges that fade away. @property dim how much black it needs so that white letters can be read on it. */
+internal class SoftArtwork(val whole: ImageBitmap, val spot: ImageBitmap, val dim: Float)
+
+private val soft = android.util.LruCache<String, SoftArtwork>(6)
+
+internal fun soften(source: Bitmap): SoftArtwork {
+    val n = SIDE
+    val small = Bitmap.createScaledBitmap(source.let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }, n, n, true)
+    val pixels = IntArray(n * n); small.getPixels(pixels, 0, n, 0, 0, n, n)
+    val rgb = Array(3) { c -> FloatArray(n * n) { (pixels[it] shr (16 - 8 * c) and 255) / 255f } }
+    // Three boxes one after the other are nearly a bell.
+    val room = FloatArray(n * n)
+    for (plane in rgb) for (radius in intArrayOf(9, 8, 8)) { box(plane, room, n, radius, 1, n); box(room, plane, n, radius, n, 1) }
+    var light = 0f
+    for (i in 0 until n * n) {
+        val grey = .3f * rgb[0][i] + .59f * rgb[1][i] + .11f * rgb[2][i]
+        for (plane in rgb) plane[i] = (grey + (plane[i] - grey) * 1.7f).coerceIn(0f, 1f)
+        light += .3f * rgb[0][i] + .59f * rgb[1][i] + .11f * rgb[2][i]
+    }
+    light /= n * n
+    fun picture(alpha: (Int) -> Float): ImageBitmap {
+        for (i in 0 until n * n) {
+            fun c(p: Int) = (rgb[p][i] * 255f + .5f).toInt()
+            pixels[i] = ((alpha(i) * 255f).toInt() shl 24) or (c(0) shl 16) or (c(1) shl 8) or c(2)
+        }
+        return Bitmap.createBitmap(pixels, n, n, Bitmap.Config.ARGB_8888).asImageBitmap()
+    }
+    return SoftArtwork(picture { 1f }, picture { i ->
+        val x = (i % n + .5f) / n * 2 - 1; val y = (i / n + .5f) / n * 2 - 1
+        val r = (1f - kotlin.math.sqrt(x * x + y * y)).coerceIn(0f, 1f); r * r * (3 - 2 * r)
+    }, if (light <= .3f) .1f else (1f - .3f / light + .1f).coerceIn(.1f, .72f))
+}
+
+/** Means of 2[radius]+1 values along one direction; what lies over the edge is like the edge. */
+private fun box(from: FloatArray, to: FloatArray, n: Int, radius: Int, step: Int, across: Int) {
+    for (line in 0 until n) {
+        val start = line * across; var sum = 0f
+        for (k in -radius..radius) sum += from[start + k.coerceIn(0, n - 1) * step]
+        for (k in 0 until n) {
+            to[start + k * step] = sum / (2 * radius + 1)
+            sum += from[start + min(k + radius + 1, n - 1) * step] - from[start + max(k - radius, 0) * step]
+        }
+    }
+}
+
+private const val SIDE = 96
+
+/**
+ * The background of the lyrics: the colours of the cover drift through each other, and with every beat of the music they swell and light up. A paused song keeps them still.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+internal fun LivingArtwork(song: Song, playing: Boolean, modifier: Modifier = Modifier, dark: Boolean = true) {
+    val context = LocalContext.current
+    val key = artworkKey(song)
+    var under by remember { mutableStateOf<SoftArtwork?>(null) }
+    var over by remember { mutableStateOf(soft.get(key)) }
+    val seen = remember { Animatable(1f) }
+    LaunchedEffect(key) {
+        val next = soft.get(key) ?: withContext(Dispatchers.Default) {
+            val picture = loadSongBitmap(context, key, song.albumArtUri, song.uri)?.asAndroidBitmap() ?: plain(song.coverColorSeed)
+            runCatching { soften(picture) }.getOrNull()
+        }?.also { soft.put(key, it) } ?: return@LaunchedEffect
+        if (next !== over) { under = over; seen.snapTo(if (over == null) .999f else 0f); over = next; seen.animateTo(1f, tween(900)); under = null }
+    }
+    val pulse = remember { Pulse() }
+    var time by remember { mutableFloatStateOf((song.id.hashCode() and 1023) / 10f) }
+    LaunchedEffect(playing) {
+        var last = withFrameNanos { it }
+        // After a pause the last beat still fades away.
+        var rest = if (playing) Float.MAX_VALUE else 1.2f
+        while (rest > 0f) withFrameNanos { now ->
+            val seconds = ((now - last) / 1e9f).coerceIn(0f, .1f); last = now
+            pulse.feel(AudioLevels.now(), seconds)
+            time += seconds * (.55f + 1.1f * pulse.energy + .9f * pulse.beat) * min(1f, rest / 1.2f)
+            if (!playing) rest -= seconds
+        }
+    }
+    Canvas(modifier) {
+        drawRect(Color.Black)
+        val t = time; val beat = pulse.beat
+        under?.let { field(it, t, beat, 1f, dark) }
+        over?.let { field(it, t, beat, seen.value, dark) }
+    }
+}
+
+/** For a song without a cover. */
+private fun plain(seed: Int): Bitmap {
+    val hue = Math.floorMod(seed * 47, 360).toFloat()
+    val colors = IntArray(16) { android.graphics.Color.HSVToColor(floatArrayOf((hue + (it % 4) * 22 + (it / 4) * 9) % 360, .62f, .34f + .12f * ((it * 7) % 4))) }
+    return Bitmap.createBitmap(colors, 4, 4, Bitmap.Config.ARGB_8888)
+}
+
+private fun DrawScope.field(art: SoftArtwork, t: Float, beat: Float, alpha: Float, dark: Boolean) {
+    val far = max(size.width, size.height); val near = min(size.width, size.height); val middle = Offset(size.width / 2, size.height / 2)
+    fun lay(picture: ImageBitmap, at: Offset, side: Float, turn: Float, strength: Float) = withTransform({ rotate(turn, at) }) {
+        val s = side.toInt()
+        drawImage(picture, dstOffset = IntOffset((at.x - side / 2).toInt(), (at.y - side / 2).toInt()), dstSize = IntSize(s, s), alpha = strength * alpha, filterQuality = FilterQuality.Medium)
+    }
+    val a = (t * 2 * PI / 60).toFloat()
+    lay(art.whole, middle, far * (1.75f + .05f * beat), t * 2.4f, 1f)
+    for ((i, spot) in SPOTS.withIndex()) {
+        val at = middle + Offset(cos(a * spot.speed + spot.phase) * size.width * spot.x, sin(a * spot.speed * 1.3f + spot.phase) * size.height * spot.y)
+        // They do not all swell alike, or it would be a zoom.
+        lay(art.spot, at, (near * .55f + far * .45f) * (spot.size + (.12f + .06f * i) * beat), t * spot.turn, .92f)
+    }
+    if (dark) drawRect(Color.Black, alpha = (art.dim * (1f - .28f * beat)).coerceIn(0f, 1f) * alpha)
+    // The light of the beat itself comes from the colours of the cover.
+    if (beat > .01f) lay(art.spot, middle + Offset(cos(a) * size.width * .2f, sin(a * 1.7f) * size.height * .22f), far * (1.1f + .25f * beat), -t * 3f, .3f * beat)
+}
+
+private class Spot(val x: Float, val y: Float, val size: Float, val speed: Float, val phase: Float, val turn: Float)
+private val SPOTS = listOf(Spot(.36f, .3f, 1.15f, 2.1f, .4f, -5f), Spot(.4f, .36f, 1f, -1.6f, 2.6f, 7f), Spot(.3f, .4f, .85f, 2.7f, 4.4f, -9f))

@@ -86,6 +86,8 @@ internal val KazakhNotes = mapOf(
     "The model did not load. Tap to try again" to "Модель жүктелмеді. Қайталау үшін бас",
     "AI on the phone listens to the song and finds the time of every word when no site has it" to "Ешбір сайтта болмаса, телефондағы ЖИ әнді тыңдап, әр сөздің уақытын табады",
     "Choose the next track" to "Келесі тректі таңдау", "From the queue: the same key or a close one and the nearest BPM. Tracks from the network only on Wi-Fi" to "Кезектен: сол немесе жақын тональдік және ең жақын BPM. Желідегі тректер тек Wi-Fi арқылы",
+    "Animated artwork" to "Жанды мұқабалар", "The cover moves when the album has a video in Apple Music. Uses the internet" to "Apple Music-те альбомның видеосы болса, мұқаба қозғалады. Интернет жұмсайды",
+    "Sharp artwork" to "Анық мұқабалар", "A network on the phone enlarges small covers in the player" to "Телефондағы нейрожелі плеердегі шағын мұқабаларды үлкейтеді", "Play or pause" to "Ойнату немесе кідірту",
     "Mixes tracks beat to beat, like a DJ. Runs on the phone itself" to "Тректерді диджей сияқты ырғағымен қосады. Телефонның өзінде жұмыс істейді", "Search inside the dock" to "Іздеу доктың ішінде",
     "Show it again" to "Қайта көрсету", "Earned" to "Алынды",
     "Use LorMusic before version 1.8.0" to "LorMusic-ті 1.8.0 нұсқасына дейін қолдану",
@@ -139,4 +141,6 @@ internal val KazakhNotes = mapOf(
     "Questions and photos go to the chosen service. The key stays encrypted on this phone only." to "Сұрақтар мен фотолар таңдалған сервиске жіберіледі. Кілт тек осы телефонда шифрланып сақталады.",
     "Remove my key" to "Кілтімді өшіру",
     "Set up" to "Баптау",
+    "I write the hosts' lines right on the phone" to "жүргізушілердің сөзін тікелей телефонда жазып отырмын",
+    "I write the hosts' lines with your model" to "жүргізушілердің сөзін сенің моделіңмен жазып отырмын",
 )

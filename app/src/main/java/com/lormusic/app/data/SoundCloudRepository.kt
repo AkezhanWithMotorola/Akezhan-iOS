@@ -148,6 +148,7 @@ object SoundCloudRepository {
             trackPermalinkMap[trackId.toString()] = permalink
         }
 
+        obj.optJSONObject("publisher_metadata")?.takeIf { it.has("explicit") }?.let { Explicit.mark("sc_$trackId", it.optBoolean("explicit")) }
         return Song(
             id = "sc_$trackId",
             title = title,

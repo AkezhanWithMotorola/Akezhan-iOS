@@ -157,12 +157,15 @@ object LyricWords {
 
     private fun nameOf(song: Song, lines: List<LyricLine>, large: Boolean) = MessageDigest.getInstance("SHA-256").digest("${if (large) "2" else "s1"}|${song.id}|${lines.joinToString("\n") { "${it.timeStampMs}|${it.content}" }}".toByteArray()).take(16).joinToString("") { "%02x".format(it) }
 
-    internal fun textOf(lines: List<LyricLine>) = JSONArray().also { all -> lines.forEach { line ->
-        all.put(JSONObject().put("t", line.timeStampMs).put("c", line.content).put("x", line.isTranslation).put("i", line.isInstrumental)
-            .put("w", JSONArray().also { w -> line.timedSpans.forEach { s -> w.put(JSONArray().put(s.start).put(s.end).put(s.timeMs).put(s.endTimeMs ?: -1L)) } }))
-    } }.toString()
+    internal fun textOf(lines: List<LyricLine>) = JSONArray().also { all -> lines.forEach { all.put(written(it)) } }.toString()
 
-    internal fun linesOf(text: String): List<LyricLine> = JSONArray(text).let { all -> List(all.length()) { i -> all.getJSONObject(i).let { line ->
-        LyricLine(line.getLong("t"), line.getString("c"), line.getBoolean("x"), line.getBoolean("i"), line.getJSONArray("w").let { w -> List(w.length()) { k -> w.getJSONArray(k).let { s -> LyricSpan(s.getInt(0), s.getInt(1), s.getLong(2), s.getLong(3).takeIf { it >= 0 }) } } })
-    } } }
+    private fun written(line: LyricLine): JSONObject = JSONObject().put("t", line.timeStampMs).put("c", line.content).put("x", line.isTranslation).put("i", line.isInstrumental)
+        .put("w", JSONArray().also { w -> line.timedSpans.forEach { s -> w.put(JSONArray().put(s.start).put(s.end).put(s.timeMs).put(s.endTimeMs ?: -1L)) } })
+        .also { o -> if (line.second) o.put("s", true); line.behind?.let { o.put("b", written(it)) } }
+
+    internal fun linesOf(text: String): List<LyricLine> = JSONArray(text).let { all -> List(all.length()) { read(all.getJSONObject(it)) } }
+
+    private fun read(line: JSONObject): LyricLine = LyricLine(line.getLong("t"), line.getString("c"), line.getBoolean("x"), line.getBoolean("i"),
+        line.getJSONArray("w").let { w -> List(w.length()) { k -> w.getJSONArray(k).let { s -> LyricSpan(s.getInt(0), s.getInt(1), s.getLong(2), s.getLong(3).takeIf { it >= 0 }) } } },
+        line.optBoolean("s"), line.optJSONObject("b")?.let(::read))
 }

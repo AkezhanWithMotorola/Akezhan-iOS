@@ -368,14 +368,7 @@ object LyricsRepository {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 val json = JSONObject(body)
                 val lyricsArr = json.optJSONArray("lyrics") ?: return@runCatching emptyList<LyricLine>()
-                val out = mutableListOf<LyricLine>()
-                for (i in 0 until lyricsArr.length()) {
-                    val obj = lyricsArr.optJSONObject(i) ?: continue
-                    val timeMs = obj.optLong("time", -1L)
-                    val text = obj.optString("text", "").trim()
-                    if (timeMs >= 0L && text.isNotBlank()) out.add(LyricLine(timeStampMs = timeMs, content = text, timedSpans = LyricSites.syllables(text, obj.optJSONArray("syllabus"))))
-                }
-                out.sortedBy { it.timeStampMs }
+                LyricSites.lyricsPlus(lyricsArr)
             }.getOrDefault(emptyList())
             if (res.isNotEmpty()) return res
         }
@@ -683,21 +676,19 @@ object LyricsRepository {
 
     fun parseTtmlToLines(ttml: String): List<LyricLine> {
         val pRegex = Regex("""<p\b([^>]*)>(.*?)</p>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-        val beginRegex = Regex("""begin\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-        val endRegex = Regex("""end\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        val beginRegex = Regex("""\bbegin\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        val endRegex = Regex("""\bend\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        val agentRegex = Regex("""\bttm:agent\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        // A group sings from the middle of the stage, not from the other side.
+        val groups = Regex("""<ttm:agent\b[^>]*>""").findAll(ttml).map { it.value }.filter { "group" in it }.mapNotNull { Regex("""xml:id\s*=\s*["']([^"']+)["']""").find(it)?.groupValues?.get(1) }.toSet()
+        var leader: String? = null
         val out = mutableListOf<LyricLine>()
-        for (match in pRegex.findAll(ttml)) {
-            val attrs = match.groupValues[1]
-            val inner = match.groupValues[2]
-            val beginStr = beginRegex.find(attrs)?.groupValues?.get(1) ?: continue
-            val timeMs = parseTtmlTimeMs(beginStr) ?: continue
-            val cleaned = inner.replace(
-                Regex("""<span[^>]*ttm:role\s*=\s*["']x-(?:translation|bg)["'][^>]*>.*?</span>""", RegexOption.DOT_MATCHES_ALL), ""
-            )
+
+        fun line(at: Long, written: String): LyricLine? {
             val tags = Regex("""<span\b([^>]*)>([^<]*)</span>|<[^>]+>|([^<]+)""", RegexOption.DOT_MATCHES_ALL)
             val text = StringBuilder()
             val spans = mutableListOf<com.lormusic.app.model.LyricSpan>()
-            tags.findAll(cleaned).forEach { part ->
+            tags.findAll(written).forEach { part ->
                 val timed = part.groups[1] != null
                 val fragment = decodeHtmlEntities(part.groupValues[if (timed) 2 else 3])
                 val start = text.length
@@ -708,10 +699,42 @@ object LyricsRepository {
                     spans.add(com.lormusic.app.model.LyricSpan(start, text.length, cue, endTime))
                 }
             }
-            if (text.isNotBlank()) out.add(LyricLine(timeStampMs = timeMs, content = text.toString(), timedSpans = spans))
+            return if (text.isBlank()) null else LyricLine(timeStampMs = at, content = text.toString(), timedSpans = spans)
+        }
 
+        for (match in pRegex.findAll(ttml)) {
+            val attrs = match.groupValues[1]
+            val beginStr = beginRegex.find(attrs)?.groupValues?.get(1) ?: continue
+            val timeMs = parseTtmlTimeMs(beginStr) ?: continue
+            val who = agentRegex.find(attrs)?.groupValues?.get(1)?.takeIf { it !in groups }
+            if (leader == null) leader = who
+            val (main, choir) = withoutChoir(match.groupValues[2])
+            val behind = choir?.let { line(timeMs, it) }?.let { l ->
+                val bare = l.content.trim(); val cut = l.content.indexOf(bare)
+                l.copy(timeStampMs = l.timedSpans.firstOrNull()?.timeMs ?: timeMs, content = bare,
+                    timedSpans = l.timedSpans.map { it.copy(start = (it.start - cut).coerceIn(0, bare.length), end = (it.end - cut).coerceIn(0, bare.length)) }.filter { it.start < it.end })
+            }
+            val sung = line(timeMs, main)
+            // Sometimes only the choir sings.
+            (sung?.copy(behind = behind) ?: behind)?.let { out.add(it.copy(second = who != null && who != leader)) }
         }
         return out.sortedBy { it.timeStampMs }
+    }
+
+    /** Takes a translation out of a line of TTML, and what is sung in the background: it is a span with others inside. */
+    private fun withoutChoir(inner: String): Pair<String, String?> {
+        val role = Regex("""<span\b[^>]*ttm:role\s*=\s*["']x-(translation|roman|bg)["'][^>]*>""", RegexOption.IGNORE_CASE)
+        val edge = Regex("""<(/?)span\b[^>]*>""", RegexOption.IGNORE_CASE)
+        var rest = inner; var choir: String? = null
+        while (true) {
+            val open = role.find(rest) ?: break
+            var depth = 1; var close: MatchResult? = null
+            for (m in edge.findAll(rest, open.range.last + 1)) { if (m.value.endsWith("/>")) continue; depth += if (m.groupValues[1].isEmpty()) 1 else -1; if (depth == 0) { close = m; break } }
+            val end = close?.range ?: (rest.length until rest.length)
+            if (open.groupValues[1].equals("bg", true)) choir = (choir?.plus(" ") ?: "") + withoutChoir(rest.substring(open.range.last + 1, end.first)).first
+            rest = rest.substring(0, open.range.first) + rest.substring(minOf(end.last + 1, rest.length))
+        }
+        return rest to choir
     }
 
     fun parseRawToLines(raw: String): List<LyricLine> = LyricFormats.lines(raw)

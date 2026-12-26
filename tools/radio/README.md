@@ -14,7 +14,8 @@ without any music in all twelve keys; calls and greetings of the hosts; risers, 
 | beds to speak over, when the song itself has no bars without a voice | [ACE-Step v1 3.5B](https://github.com/ace-step/ACE-Step), taught here what jingles are like (`lora.py`, `jingles.py`, `jingles.json`) | recordings |
 | risers, hits, whooshes, the dialled number | `own.py`: made of noise and tones; the number is dialled four times as fast as a phone does it | recordings |
 | which effect a voice gets: room, hall, echo, delay on the beat, telephone, doubling, stutter ... | a small network taught here (`effects.py`); the effects are made on the phone (`RadioSound.kt`) | `effects.json` |
-| what comes next, what is said, which song a request means | Lorraine (`RadioDirector.kt`): the language model the listener has connected; without one, rules on the phone | - |
+| what the hosts say: every greeting, link, request and name of a song | Lorraine: the language model the listener has connected (`RadioDirector.write`); without one her own on the phone (`hosts.py`, `RadioAuthor.kt`) | `host.onnx`, `host.bin` |
+| what comes next, which song a request means | Lorraine (`RadioDirector.kt`): the connected model; without one, rules on the phone | - |
 | the best moments of songs | `RadioTeasers.kt`: the ears of AutoMix and how often a part comes back | - |
 | keeping recordings of talk out of the music | [YAMNet](https://huggingface.co/jafet21/yamnetonnx) | `yamnet.onnx`, 4 MB |
 | speaking where nobody sings | the voice head of [mixingbyakezhan](../automix), a pupil of HT-Demucs and Silero VAD | is there already |
@@ -34,6 +35,16 @@ Russian writing does not show which vowel is stressed, and a wrong one is what m
    two possible stresses, chosen by hand for what a radio says). So what is in the dictionaries is always right, and the network is on its own only with new words.
 
 `say.py` does on a computer exactly what the app does: `python say.py <assets/radio> out.wav 0 "Доброе утро! В эфире Радио Акежана."` A "+" before a vowel stresses it.
+
+## What the hosts say
+
+`hosts.py` teaches [ruGPT-3 small](https://huggingface.co/ai-forever/rugpt3small_based_on_gpt2) with `hosts.txt`, about 400 lines written for this station. It is told who speaks, the time of day, the tempo of the next song beside this one and
+how often it was played, and writes a line with marks for the names; `RadioAuthor.kt` puts them in. 14,511 words are left of its 50,000 and the weights have 4 bits: 68 MB.
+
+* **Not by heart.** After the first lesson one of 293 sentences was new: the network had learned the lines by heart. So its weights are taken 60 % of the way from what it was to what it learned.
+* **What cannot be there is not offered.** While it draws a line, only words which are possible at this place may come: a song is named once, two speak only in a dialogue, a link ends with a colon.
+* **The best of six.** The app takes the line of which the network is surest, new ones first; `RadioWords.fits` refuses what is not Russian, "I thought" of a he as if he were a she, "good morning" in the evening, or "again" about a song which was never played.
+* **Measured** with 56 moments: 55 got a line, 29 to 33 of them with a sentence which is not in `hosts.txt` (short links are mostly known ones). 0.8 s for a line on two threads of a server. It is a small model: now and then a line is odd.
 
 ## Between two songs
 

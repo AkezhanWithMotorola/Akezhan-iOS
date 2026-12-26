@@ -38,6 +38,8 @@ internal object RadioStation {
         internal set
     /** What Lorraine thinks about the evening, in a few words, when she is connected. */
     var note by mutableStateOf<String?>(null)
+    /** Whether the hosts say what the model on the phone writes; null as long as nobody has written anything. */
+    var ownWords by mutableStateOf<Boolean?>(null)
         internal set
     /** How far the samplers for the next start are, 0 to 1; null when nobody makes them. */
     var samplers by mutableStateOf<Float?>(null)
@@ -117,7 +119,7 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
     private val maker = RadioMaker(context, random)
     private val voices = Voices(context)
     private val finder = Teasers(context)
-    private val samplers = SamplerDesk(context, maker, finder, voices, random, { _, item -> spots(item) }, { mixer.tone(it, true) })
+    private val samplers = SamplerDesk(context, maker, finder, voices, random, { _, item -> spots(item) }, { mixer.tone(it, true) }, { director.write(it) })
     private var filling: Job? = null
     private var filled = 0
     /** How long the song still plays, for those who may not ask the player itself. */
@@ -310,20 +312,27 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
     /** What is laid over the change of two songs. @param act null for the name of the station alone. */
     private suspend fun write(current: MediaItem, next: MediaItem, act: Act?): Talk? {
         val here = mixer.tone(current); val begins = about(next, mixer.tone(next)); val host = act?.host ?: host()
-        var line: Line? = null; var call: String? = null
+        var line: Line? = null; var call: String? = null; var talked = emptyList<Line>()
         if (act != null) {
-            val own = act.say?.let { if (act.next == null || act.next == next.mediaId) RadioWords.written(host, it) else null }
-            line = own ?: (if (act.kind == Act.Kind.STORY) RadioWords.story(host, begins, random) ?: clock().let { (h, m) -> RadioWords.between(host, about(current, here), begins, h, m, random, pattern).also { pattern = it.first }.second } else null)
+            line = act.say?.let { if (act.next == null || act.next == next.mediaId) RadioWords.written(host, it) else null }
+            if (line == null) {
+                // Two of them talk now and then, when nobody has asked for one of them alone.
+                val kind = if (wishes.host == null && random.nextInt(4) == 0) Scene.Kind.DUO else Scene.Kind.NEXT; val known = act.kind == Act.Kind.STORY || kind == Scene.Kind.DUO || random.nextBoolean()
+                val scene = Scene(kind, host, clock().first, Scene.tempo(here?.bpm, begins.bpm), if (known) begins.plays else 1)
+                talked = director.write(listOf(scene), listOf(begins)).firstOrNull()?.let { RadioWords.composed(scene, it, begins) }.orEmpty(); line = talked.firstOrNull()
+            }
+            line = line ?: (if (act.kind == Act.Kind.STORY) RadioWords.story(host, begins, random) ?: clock().let { (h, m) -> RadioWords.between(host, about(current, here), begins, h, m, random, pattern).also { pattern = it.first }.second } else null)
                 ?: RadioWords.name(host, begins, random, pattern)?.also { pattern = it.first }?.second
             call = if (!wishes.jingles || act.kind == Act.Kind.LOGO) null else if (act.kind == Act.Kind.STORY) (if (begins.plays >= 5) "hit" else if (begins.plays == 0) "new" else null) else "next".takeIf { random.nextInt(3) > 0 }
         }
         val sung = wishes.jingles && (act == null || act.kind == Act.Kind.LOGO)
-        val voice = line?.let { voice(it) }
+        val both = if (talked.size > 1) voices.talk(talked) else null
+        val voice = both?.first ?: if (talked.size > 1) null else line?.let { voice(it) }
         // Without memory for a voice something recorded is heard.
         val spare = if (line != null && voice == null) maker.pick("words") { it.host == host } else null
         val sound = voice ?: spare?.let { maker.open(it) }; val words = if (voice != null) line else spare?.let { Line(host, it.text, "") }
         val thin = mixer.quietAt(9000)
-        val made = maker.talk(sound, words, Tune(here), call, sung, thin) ?: return null
+        val made = maker.talk(sound, words, Tune(here), call, sung, thin, both?.second.orEmpty().drop(1)) ?: return null
         words?.let { said += it.shown; while (said.size > 8) said.removeFirst() }
         val target = File(context.cacheDir, "radio/say-${file++ % 3}.wav")
         withContext(Dispatchers.IO) { made.sound.write(target) }
@@ -376,7 +385,8 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
 
     private suspend fun desk(next: MediaItem): Made? {
         val tone = mixer.tone(next, true); val host = host()
-        val line = if (wishes.every == 0) null else RadioWords.order(host, about(next, tone), random)
+        val song = about(next, tone); val scene = Scene(Scene.Kind.REQUEST, host, clock().first)
+        val line = if (wishes.every == 0) null else director.write(listOf(scene), listOf(song)).firstOrNull()?.let { RadioWords.composed(scene, it, song) }?.singleOrNull() ?: RadioWords.order(host, song, random)
         return coroutineScope {
             val voice = async { line?.let { voice(it) } }; val spots = spots(next); val own = spots?.calm?.let { calm(next, it) }; val said = voice.await()
             maker.desk(said, line.takeIf { said != null }, tune(tone, spots), own)
@@ -518,12 +528,19 @@ internal class RadioHost(private val context: Context, private val primary: ExoP
         private const val MOST = 10
 
         /** The first thing which is heard when the station is turned on, made for the [first] song. Null when it could not be made: then the song just begins. */
-        suspend fun opening(context: Context, first: Song): Song? = withTimeoutOrNull(10_000) { runCatching {
+        suspend fun opening(context: Context, first: Song): Song? = withTimeoutOrNull(20_000) { runCatching {
             val wishes = RadioWishes(context); val item = first.toMediaItem()
             val host = if (wishes.every == 0) null else wishes.host ?: Host.entries.random()
             // Four seconds are as long as anybody waits for a radio.
             val tone = TrackAnalyzer(context).use { ears -> MixModel.of(context)?.let { model -> if (ears.remote(item) && !ears.knows(item)) null else withTimeoutOrNull(4000) { ears.tone(item, model) } } }
-            RadioMaker(context).opening(Tune(tone), host, Calendar.getInstance().get(Calendar.HOUR_OF_DAY), wishes.jingles)?.let { Breaks.keep(context, it, RADIO_NAME).song }
+            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            // The host greets in words of the moment and names the first song; when that takes too long, one of the greetings which lie ready is heard.
+            val said = if (host == null) null else withTimeoutOrNull(9000) {
+                val song = OnAir(first.title, first.artist, tone?.bpm); val scenes = listOf(Scene(Scene.Kind.HELLO, host, hour), Scene(Scene.Kind.NEXT, host, hour))
+                val (hello, name) = RadioDirector(context).write(scenes, listOf(song, song), 3500)
+                if (hello == null || name == null) null else RadioWords.composed(scenes[1], hello.substringBefore('|').trim() + " " + name, song)?.singleOrNull()?.let { line -> Voices(context).say(line)?.let { it to line } }
+            }
+            RadioMaker(context).opening(Tune(tone), host, hour, wishes.jingles, said)?.let { Breaks.keep(context, it, RADIO_NAME).song }
         }.onFailure { if (it is CancellationException) throw it; android.util.Log.w("Radio", "No opening", it) }.getOrNull() }
     }
 }

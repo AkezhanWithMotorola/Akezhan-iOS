@@ -123,17 +123,55 @@ internal object RadioWords {
 
     /**
      * What is said before every one of [songs], which are heard as short pieces: each a few parts which begin on beats, the last of them the name of the song.
-     * @param start whether the station has just been turned on. Null when one of the names cannot be said.
+     * @param start whether the station has just been turned on. @param written what Lorraine wants to say before each; where she says nothing, words of the station are taken. Null when one of the names cannot be said.
      */
-    fun samplers(host: Host, songs: List<OnAir>, start: Boolean, random: Random): List<List<Line>>? {
+    fun samplers(host: Host, songs: List<OnAir>, start: Boolean, random: Random, written: List<String?> = emptyList()): List<List<Line>>? {
         if (songs.any { !speakable(it.title) }) return null
         // The first three are what a listener should hear first; then chance decides, and nothing comes twice before all had their turn.
         val deck = ArrayDeque(samplers.take(3).shuffled(random) + samplers.drop(3).shuffled(random))
         return songs.mapIndexed { i, song ->
-            val way = when { i == 0 -> (if (start) welcome else again).random(random); i == songs.lastIndex && i > 2 -> LAST; else -> deck.removeFirst().also(deck::addLast) }
+            val way = written.getOrNull(i)?.let { "${voiced(it)}|{b}, {от}." } ?: when { i == 0 -> (if (start) welcome else again).random(random); i == songs.lastIndex && i > 2 -> LAST; else -> deck.removeFirst().also(deck::addLast) }
             way.split('|').map { line(if (speakable(song.artist)) it else it.replace(", {от}", ""), host, null, song, 0, 0) }
         }
     }
+
+    private val SLOT = Regex("\\{(\\w)\\}")
+    /** "ты слушал": nobody knows whether the listener is a he or a she. */
+    private val GENDER = Regex("(?:^|[^а-яё])ты [^.!?|]*?[а-яё]{2,}(?:л|ла|лся|лась)(?=$|[^а-яё])")
+
+    private val HE = Regex("(?:^|[^а-яё])я (?:[а-яё]+ ){0,3}?[а-яё]+[аеёиоуыюя](?:л|лся)(?=$|[^а-яё])|(?:^|[^а-яё])(?:наш[её]л|рад|готов|сам)(?=$|[^а-яё])")
+    private val SHE = Regex("(?:^|[^а-яё])я (?:[а-яё]+ ){0,3}?[а-яё]+[аеёиоуыюя](?:ла|лась)(?=$|[^а-яё])|(?:^|[^а-яё])(?:нашла|рада|сама)(?=$|[^а-яё])")
+    private val GREETING = Regex("добр[а-яё]+ (?:утр|дн|день|вечер|ноч)|(?:утро|день|вечер|ночь) добр")
+
+    /** Whether what [RadioAuthor] or the model has written for [scene] may be said: a song has its name in it once, and it is Russian which looks like a line of a host. */
+    fun fits(scene: Scene, text: String): Boolean {
+        val slots = SLOT.findAll(text).map { it.groupValues[1] }.toList(); val parts = text.split('|').map { it.trim() }; val kind = scene.kind
+        val named = kind == Scene.Kind.NEXT || kind == Scene.Kind.REQUEST || kind == Scene.Kind.DUO
+        if (named != ("b" in slots) || slots.size != slots.distinct().size || "a" in slots && "o" in slots || slots.any { it !in setOf("a", "b", "o", "n") } || !named && slots.isNotEmpty()) return false
+        if ("n" in slots && scene.plays < 2 || parts.size !in when (kind) { Scene.Kind.DUO -> 2..2; Scene.Kind.HELLO, Scene.Kind.AGAIN -> 2..3; else -> 1..1 }) return false
+        val bare = text.replace(SLOT, " ")
+        if (parts.any { p -> p.length < 4 || !(p[0].isUpperCase() || p[0] == '{') } || bare.length !in 4..230 || !Regex("[а-яёА-ЯЁ ,.!?:;«»—|-]*").matches(bare)) return false
+        if ((kind == Scene.Kind.LINK || kind == Scene.Kind.LAST) && bare.trim().count { it == ' ' } > 6) return false
+        // Nobody knows a song again which was never played, and a word which is missing leaves a gap.
+        if (scene.plays == 0 && named && Regex("снова|опять|любим|(^|[^а-яё])(ты любишь|уже (был|звуч))|возвращ", RegexOption.IGNORE_CASE).containsMatchIn(text) || Regex("[^.!?|]  |[}],? +(?:песня|трек|от|артист)[,.]").containsMatchIn(text)) return false
+        // He is not a she, and in the evening nobody says good morning.
+        for ((i, part) in parts.withIndex()) if ((if ((scene.host == Host.ALIYA) == (i % 2 == 0 || kind != Scene.Kind.DUO)) HE else SHE).containsMatchIn(part.lowercase())) return false
+        if (GREETING.findAll(text.lowercase()).any { g -> g.value.let { if ("утр" in it) "утро" else if ("вечер" in it) "вечер" else if ("ноч" in it) "ночь" else "день" } != scene.marks[2] }) return false
+        // Signs and letters which stand where no writer puts them.
+        if (Regex("[.!?] +[а-яё]|[.!?] *[,:.!?]|[а-яё][А-ЯЁ]|[,.!?:][а-яёА-ЯЁ{]|[а-яё][{]|[}][а-яё{]").containsMatchIn(text)) return false
+        if (if (named) parts.last().last() !in ".!?" else parts.last().last() != ':') return false
+        if (kind == Scene.Kind.HELLO && "Радио Акежана" !in text) return false
+        val words = bare.lowercase().split(Regex("[^а-яё]+")).filter { it.isNotEmpty() }
+        return words.zipWithNext().none { (a, b) -> a == b && a !in setOf("привет", "очень") } && words.groupingBy { it }.eachCount().all { (w, n) -> w.length < 6 || n < 2 } && !GENDER.containsMatchIn(bare.lowercase())
+    }
+
+    /** What was written for [scene] with the names in it, a line for each who speaks; null when one of the names cannot be said. */
+    fun composed(scene: Scene, text: String, song: OnAir): List<Line>? {
+        if (!speakable(song.title) || !speakable(song.artist)) return null
+        val other = if (scene.host == Host.ALIYA) Host.TIMUR else Host.ALIYA
+        return voiced(text).split('|').mapIndexed { i, p -> line(p.trim(), if (scene.kind == Scene.Kind.DUO && i % 2 == 1) other else scene.host, null, song, 0, 0) }
+    }
+    private fun voiced(text: String) = text.replace("{a}", "{y}").replace("{o}", "{от}").replace("{n}", "{plays}").replace("Радио Акежана", "Р+адио Акеж+ана")
 
     /** What Lorraine has written, or null when a host cannot say it. */
     fun written(host: Host, text: String): Line? {

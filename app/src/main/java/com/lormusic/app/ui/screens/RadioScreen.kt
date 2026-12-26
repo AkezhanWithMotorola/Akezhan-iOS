@@ -202,7 +202,9 @@ private fun Speaker(on: Boolean) {
             if (samplers < 1f) { val far by animateFloatAsState(samplers, tween(400), label = "samplers"); LinearProgressIndicator({ far }, Modifier.fillMaxWidth()) }
         }
         // What Lorraine has in mind for the next songs.
-        val note = RadioStation.note.takeIf { on }
+        val note = if (!on) null else RadioStation.note ?: RadioStation.ownWords?.let { own ->
+            if (own) beta190Text("пишу реплики ведущим прямо на телефоне", "I write the hosts' lines right on the phone", "пишу репліки ведучим просто на телефоні", "ich schreibe den Moderatoren direkt auf dem Handy", "piszę kwestie prowadzących prosto na telefonie")
+            else beta190Text("пишу реплики ведущим через твою модель", "I write the hosts' lines with your model", "пишу репліки ведучим через твою модель", "ich schreibe den Moderatoren mit deinem Modell", "piszę kwestie prowadzących twoim modelem") }
         if (note != null) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp), tint = colors.primary)
             Spacer(Modifier.width(8.dp))

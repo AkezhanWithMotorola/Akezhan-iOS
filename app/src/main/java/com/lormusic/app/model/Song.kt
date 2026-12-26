@@ -65,7 +65,11 @@ data class LyricLine(
     val content: String = "",
     val isTranslation: Boolean = false,
     val isInstrumental: Boolean = false,
-    val timedSpans: List<LyricSpan> = emptyList()
+    val timedSpans: List<LyricSpan> = emptyList(),
+    /** Sung by the other one of two voices: such lines stand on the right. */
+    val second: Boolean = false,
+    /** What the choir sings meanwhile, with its own times. */
+    val behind: LyricLine? = null
 )
 
 data class LyricSpan(val start: Int, val end: Int, val timeMs: Long, val endTimeMs: Long? = null)

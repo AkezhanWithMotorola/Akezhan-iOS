@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -258,6 +259,22 @@ suspend fun loadSongBitmap(
     imgBmp
 }
 
+/** The picture for a cover which takes the width of the screen: the largest there is, and when that is still small, redrawn by [com.lormusic.app.data.CoverUpscaler]. */
+private suspend fun loadLarge(context: Context, cacheKey: String, albumArtUri: String?, songUri: String?): ImageBitmap? {
+    val remote = listOfNotNull(albumArtUri, songUri).any { it.startsWith("http") || it.startsWith("//") || it.startsWith("yt://") || it.startsWith("sc://") }
+    if (sharpCovers) com.lormusic.app.data.CoverUpscaler.kept(context, cacheKey)?.asImageBitmap()?.let { largeArtwork.put(cacheKey, it); return it }
+    if (remote && !sharpCovers) return null
+    // A song which is only passed by is not worth the work.
+    if (remote) kotlinx.coroutines.delay(700)
+    // Google keeps its covers larger than it shows them.
+    val better = albumArtUri?.takeIf { "googleusercontent" in it || "ggpht" in it }?.replace("w544-h544", "w1200-h1200")?.takeIf { it != albumArtUri }
+    val plain = better?.let { loadSongBitmap(context, cacheKey, it, null, LARGE_ARTWORK) } ?: loadSongBitmap(context, cacheKey, albumArtUri, songUri, LARGE_ARTWORK) ?: return null
+    if (!sharpCovers || !com.lormusic.app.data.CoverUpscaler.wants(plain.width, plain.height)) return plain.also { largeArtwork.put(cacheKey, it) }
+    kotlinx.coroutines.delay(600)
+    val drawn = try { com.lormusic.app.data.CoverUpscaler.sharpen(context, cacheKey, plain.asAndroidBitmap())?.asImageBitmap() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { null }
+    return (drawn ?: plain).also { largeArtwork.put(cacheKey, it) }
+}
+
 @Composable
 fun SongArtwork(
     seed: Int,
@@ -285,9 +302,8 @@ fun SongArtwork(
         if (loadedBitmap == null && !ArtworkCache.hasNoCover(cacheKey)) {
             loadedBitmap = loadSongBitmap(context, cacheKey, albumArtUri, songUri)
         }
-        // Remote covers stay as they are: a second download would only cost traffic.
-        if (large && loadedBitmap != null && !listOfNotNull(albumArtUri, songUri).any { it.startsWith("http") || it.startsWith("//") || it.startsWith("yt://") || it.startsWith("sc://") }) {
-            val sharp = largeArtwork.get(cacheKey) ?: loadSongBitmap(context, cacheKey, albumArtUri, songUri, LARGE_ARTWORK)?.also { largeArtwork.put(cacheKey, it) }
+        if (large && loadedBitmap != null) {
+            val sharp = largeArtwork.get(cacheKey) ?: loadLarge(context, cacheKey, albumArtUri, songUri)
             if (sharp != null) loadedBitmap = sharp
         }
     }
@@ -314,12 +330,14 @@ fun SongArtwork(
     ) {
         val bmp = loadedBitmap
         if (bmp != null) {
-            Image(
+            // The sharper one comes softly over the first.
+            if (large) androidx.compose.animation.Crossfade(bmp, Modifier.fillMaxSize(), androidx.compose.animation.core.tween(420), label = "sharpCover") { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            else Image(
                 bitmap = bmp,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 // A small cover is a window: the picture lies a little behind its frame.
-                modifier = if (large) Modifier.fillMaxSize() else Modifier.fillMaxSize().parallax((-2.5).dp, spare = 1.1f)
+                modifier = Modifier.fillMaxSize().parallax((-2.5).dp, spare = 1.1f)
             )
         } else {
             DefaultSongCover(seed, Modifier.fillMaxSize(), showNote = showCenterIcon && !showEqualizerOverlay)

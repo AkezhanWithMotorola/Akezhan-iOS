@@ -102,7 +102,7 @@ object SharedPlayerHolder {
     @OptIn(UnstableApi::class)
     fun getOrCreate(context: Context): ExoPlayer {
         return exoPlayer ?: synchronized(this) {
-            exoPlayer ?: newPlayer(context, true, sound).also { exoPlayer = it; it.addListener(AudioLevels) }
+            exoPlayer ?: newPlayer(context, true, sound).also { exoPlayer = it; it.addListener(AudioLevels); PlayerMemory.watch(context.applicationContext, it) }
         }
     }
 

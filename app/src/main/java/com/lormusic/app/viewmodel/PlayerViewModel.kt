@@ -350,6 +350,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     init {
         prefs.getYtWebClientVersion()?.takeIf { it.isNotBlank() }?.let { YouTubeMusicRepository.currentClientVersion = it }
         YouTubeMusicRepository.currentLanguage = appLanguage.value.contentLanguageCode
+        remember()
         exoPlayer.addListener(playerListener)
         com.lormusic.app.service.Recommended.songs = { allSongs.value.filter { it.isLocal && it.id !in hiddenSongIds.value } }
         com.lormusic.app.service.Recommended.plays = prefs::getSongPlayCounts
@@ -376,6 +377,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (combined.isEmpty() && savedYtSongs.value.isEmpty() && savedScSongs.value.isEmpty() && androidx.core.content.ContextCompat.checkSelfPermission(context, if (android.os.Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO else android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED) achievements.award(33)
             allSongs.value = combined
             rebuildPlaylists(combined)
+            com.lormusic.app.service.PlayerMemory.know(combined)
 
             val lastId = prefs.getLastPlayedSongId()
             val initialSong = combined.find { it.id == lastId } ?: combined.firstOrNull()
@@ -449,6 +451,32 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 } else if (unsavedListeningMs > 0L) saveListeningTime()
             }
         }
+    }
+
+    /**
+     * The music may be playing already when this page is made: it was swiped away, and the player went on. Then the page shows what is played.
+     * After the whole app was closed it shows where the listener stopped; nothing is loaded before they ask for it.
+     */
+    private fun remember() {
+        val memory = com.lormusic.app.service.PlayerMemory
+        val now = memory.playing(exoPlayer)
+        val state = now ?: memory.last(getApplication()) ?: return
+        val songs = state.queue.map { it.withOverride(tagOverrides.value[it.id]) }
+        memory.know(songs); memory.know(state.context, state.shuffle)
+        if (now == null && !com.lormusic.app.service.ExternalPlaybackSession.active) {
+            exoPlayer.setMediaItems(songs.map { it.toMediaItem() }, state.index, state.position)
+            exoPlayer.repeatMode = state.repeat
+        }
+        queue.value = songs
+        currentPlaybackContext.value = state.context
+        shuffleOn.value = state.shuffle
+        repeatMode.value = when (state.repeat) { Player.REPEAT_MODE_ONE -> RepeatMode.ONE; Player.REPEAT_MODE_ALL -> RepeatMode.ALL; else -> RepeatMode.OFF }
+        val song = songs[state.index]
+        currentSong.value = song
+        isPlaying.value = now != null && exoPlayer.isPlaying
+        durationMs.value = exoPlayer.duration.takeIf { it > 0 } ?: song.durationMs
+        positionMs.value = state.position
+        loadLyricsFor(song)
     }
 
     fun getRecentlyPlayedSongs(): List<Song> {
@@ -1651,6 +1679,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val targetIdx = if (shuffle) 0 else startIndex.coerceIn(0, effectiveQueue.lastIndex)
 
         queue.value = effectiveQueue
+        com.lormusic.app.service.PlayerMemory.know(effectiveQueue)
+        com.lormusic.app.service.PlayerMemory.know(context, shuffle)
         com.lormusic.app.service.SharedPlayerHolder.chosen.clear()
         val targetSong = effectiveQueue[targetIdx]
         currentSong.value = targetSong
@@ -1764,6 +1794,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val insertIdx = (curIdx + 1).coerceAtMost(q.size)
         q.add(insertIdx, song)
         queue.value = q
+        com.lormusic.app.service.PlayerMemory.know(listOf(song))
         com.lormusic.app.service.SharedPlayerHolder.chosen += song.id
         exoPlayer.addMediaItem(insertIdx, song.toMediaItem())
         statusMessage.value = when (effectiveAppLanguage) {
@@ -1792,6 +1823,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (exoPlayer.playbackState == Player.STATE_ENDED) {
                 exoPlayer.seekTo(0L)
             }
+            // After a start of the app, or an error, nothing is loaded yet.
+            if (exoPlayer.playbackState == Player.STATE_IDLE) exoPlayer.prepare()
             exoPlayer.play()
             isPlaying.value = true
         }
@@ -1821,6 +1854,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (nextIdx != idx) countSkip()
             if (nextIdx in 0 until exoPlayer.mediaItemCount) {
                 exoPlayer.seekToDefaultPosition(nextIdx)
+                if (exoPlayer.playbackState == Player.STATE_IDLE) exoPlayer.prepare()
                 exoPlayer.play()
             } else {
                 setQueueAndPlay(q, nextIdx, shuffle = shuffleOn.value, context = currentPlaybackContext.value)
@@ -1844,6 +1878,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (prevIdx != idx) countSkip()
         if (prevIdx in 0 until exoPlayer.mediaItemCount) {
             exoPlayer.seekToDefaultPosition(prevIdx)
+            if (exoPlayer.playbackState == Player.STATE_IDLE) exoPlayer.prepare()
             exoPlayer.play()
         } else {
             setQueueAndPlay(q, prevIdx, shuffle = shuffleOn.value, context = currentPlaybackContext.value)
@@ -1854,6 +1889,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         com.lormusic.app.service.ExternalPlaybackSession.end(exoPlayer)
         val newValue = !shuffleOn.value
         shuffleOn.value = newValue
+        com.lormusic.app.service.PlayerMemory.know(currentPlaybackContext.value, newValue)
         exoPlayer.shuffleModeEnabled = false
         val current = currentSong.value
         val curQueue = queue.value

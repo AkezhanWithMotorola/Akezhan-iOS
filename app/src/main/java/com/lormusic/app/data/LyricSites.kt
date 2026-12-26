@@ -82,6 +82,24 @@ internal object LyricSites {
 
     // ---- LyricsPlus gives every syllable its time.
 
+    /** The lines of LyricsPlus: they tell who sings, and which syllables are the choir's. */
+    fun lyricsPlus(lines: JSONArray): List<LyricLine> {
+        var leader: String? = null
+        return lines.objects().mapNotNull { line ->
+            val time = line.optLong("time", -1L); val text = line.optString("text", "").trim()
+            if (time < 0L || text.isBlank()) return@mapNotNull null
+            val who = line.optJSONObject("element")?.optString("singer")?.takeIf { it.isNotBlank() && it != "v1000" }
+            if (leader == null) leader = who
+            val (behind, front) = line.optJSONArray("syllabus").objects().partition { it.optBoolean("isBackground") }
+            fun sung(pieces: List<JSONObject>): LyricLine? = pieces.joinToString("") { it.optString("text") }.trim().takeIf { it.isNotEmpty() }?.let { said ->
+                LyricLine(pieces.first().optLong("time", time), said, timedSpans = syllables(said, JSONArray(pieces)))
+            }
+            val choir = if (behind.isEmpty()) null else sung(behind)
+            val main = if (choir == null || front.isEmpty()) LyricLine(time, text, timedSpans = syllables(text, line.optJSONArray("syllabus"))) else sung(front)?.copy(timeStampMs = time)
+            main?.copy(second = who != null && who != leader, behind = choir.takeIf { front.isNotEmpty() })
+        }.sortedBy { it.timeStampMs }
+    }
+
     fun syllables(text: String, all: JSONArray?): List<LyricSpan> {
         val spans = ArrayList<LyricSpan>(); var from = 0
         for (piece in all.objects()) {

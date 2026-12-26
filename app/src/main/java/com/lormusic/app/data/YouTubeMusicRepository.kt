@@ -554,6 +554,7 @@ object YouTubeMusicRepository {
             ?.replace("w60-h60", "w544-h544")
             ?.takeIf { it.isNotBlank() }
             ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+        Explicit.read("yt_v_$videoId", item)
 
         return Song(
             id = "yt_v_$videoId",
@@ -612,6 +613,7 @@ object YouTubeMusicRepository {
             ?.replace("w60-h60", "w544-h544")
             ?.takeIf { it.isNotBlank() }
             ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+        Explicit.read("yt_v_$videoId", item)
 
         return Song(
             id = "yt_v_$videoId",
@@ -1052,6 +1054,7 @@ object YouTubeMusicRepository {
         val title = extractRunsText(item.optJSONObject("title")).ifBlank { return null }
         val about = extractRunsText(item.optJSONObject("longBylineText")).split("•").map { it.trim() }
         val covers = item.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+        Explicit.read("yt_v_$videoId", item)
         return Song(
             id = "yt_v_$videoId", title = title, artist = about.firstOrNull().orEmpty().ifBlank { "YouTube Music" }, album = about.getOrNull(1) ?: "YouTube Music",
             durationMs = parseDurationTextMs(extractRunsText(item.optJSONObject("lengthText"))) ?: 195_000L, uri = "yt://$videoId", coverColorSeed = videoId.hashCode(),

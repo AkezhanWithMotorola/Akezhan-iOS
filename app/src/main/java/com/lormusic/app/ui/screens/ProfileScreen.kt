@@ -477,6 +477,22 @@ internal fun ProfileScreen(
                             SettingsDivider()
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text(beta190Text("Живые обложки", "Animated artwork", "Живі обкладинки", "Animierte Cover", "Animowane okładki"), fontWeight = FontWeight.SemiBold) },
+                                supportingContent = { Text(beta190Text("Обложка движется, если у альбома в Apple Music есть видео. Расходует интернет", "The cover moves when the album has a video in Apple Music. Uses the internet", "Обкладинка рухається, якщо альбом має відео в Apple Music. Витрачає інтернет", "Das Cover bewegt sich, wenn das Album in Apple Music ein Video hat. Verbraucht Internetdaten", "Okładka się porusza, jeśli album ma wideo w Apple Music. Zużywa internet")) },
+                                leadingContent = { Icon(Icons.Filled.Movie, null) },
+                                trailingContent = { Switch(com.lormusic.app.ui.components.animatedCovers, { savePlayerBetaOption(context, "animated_covers", it) }) }
+                            )
+                            SettingsDivider()
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text(beta190Text("Чёткие обложки", "Sharp artwork", "Чіткі обкладинки", "Scharfe Cover", "Ostre okładki"), fontWeight = FontWeight.SemiBold) },
+                                supportingContent = { Text(beta190Text("Нейросеть на телефоне увеличивает маленькие обложки в плеере", "A network on the phone enlarges small covers in the player", "Нейромережа на телефоні збільшує малі обкладинки в плеєрі", "Ein neuronales Netz auf dem Handy vergrößert kleine Cover im Player", "Sieć neuronowa w telefonie powiększa małe okładki w odtwarzaczu")) },
+                                leadingContent = { Icon(Icons.Filled.HighQuality, null) },
+                                trailingContent = { Switch(com.lormusic.app.ui.components.sharpCovers, { savePlayerBetaOption(context, "sharp_covers", it) }) }
+                            )
+                            SettingsDivider()
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                 headlineContent = { Text(text = waveGradTitle) },
                                 supportingContent = { Text(waveGradDesc) },
                                 leadingContent = { Icon(Icons.Filled.AutoAwesome, contentDescription = null) },

@@ -22,8 +22,8 @@ android {
             it.scheme == "https" && it.host != null && it.userInfo == null && it.query == null && it.fragment == null
         }) { "lorraineEndpoint must be an HTTPS URL without credentials or query parameters" }
         buildConfigField("String", "LORRAINE_ENDPOINT", "\"$lorraineEndpoint\"")
-        versionCode = 135
-        versionName = "2.7.0"
+        versionCode = 136
+        versionName = "2.8.0"
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")
@@ -59,7 +59,7 @@ android {
     }
 
     // The voice of the radio is read where it lies in the app: 80 MB on the heap are too much.
-    androidResources.noCompress += "radio/voice.onnx"
+    androidResources.noCompress += listOf("radio/voice.onnx", "radio/host.onnx")
 
     packaging {
         // Packed, or the app would be twice as large. Only for phones and tablets: an emulator goes without the ears, and AutoMix hears the beat the simpler way there.

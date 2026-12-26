@@ -24,13 +24,17 @@ import kotlin.random.Random
 /** The hosts at their microphone. */
 internal class Voices(private val context: Context) {
     private fun read(file: String) = context.assets.open(file).use { it.readBytes() }
-    private fun roomy(): Boolean {
-        val memory = ActivityManager.MemoryInfo().also { (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it) }
-        return !memory.lowMemory && memory.availMem - memory.threshold > 500L * 1024 * 1024
-    }
+    private fun roomy() = Companion.roomy(context)
 
     /** What a host says, spoken, as it comes from a studio. Null when it did not work, or when the phone has no memory to spare for a voice. */
     suspend fun say(line: Line): Sound? = all(listOf(listOf(line))).firstOrNull()?.let { part -> withContext(Dispatchers.Default) { wide(part[0], RadioVoice.RATE) } }
+
+    /** Several lines one after the other, as people talk. Returns also when each begins. */
+    suspend fun talk(lines: List<Line>): Pair<Sound, List<Pair<Double, Line>>>? = all(listOf(lines)).firstOrNull()?.takeIf { it.size == lines.size }?.let { parts -> withContext(Dispatchers.Default) {
+        val gap = RadioVoice.RATE * 190 / 1000; val whole = FloatArray(parts.sumOf { it.size } + gap * (parts.size - 1)); var at = 0
+        val begins = parts.mapIndexed { i, p -> p.copyInto(whole, at); (at * 1000.0 / RadioVoice.RATE to lines[i]).also { at += p.size + gap } }
+        wide(whole, RadioVoice.RATE) to begins
+    } }
 
     /**
      * Many things to say, each in parts, with the voice opened only once. One channel at [RadioVoice.RATE].
@@ -60,6 +64,11 @@ internal class Voices(private val context: Context) {
 
     companion object {
         /** Voices and other large networks one after the other: together they would take too much memory. */
+        /** Whether the phone has memory to spare for a network of this size. */
+        fun roomy(context: Context): Boolean {
+            val memory = ActivityManager.MemoryInfo().also { (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it) }
+            return !memory.lowMemory && memory.availMem - memory.threshold > 500L * 1024 * 1024
+        }
         val loading = Mutex()
     }
 }
@@ -70,7 +79,7 @@ internal class Voices(private val context: Context) {
  */
 @OptIn(UnstableApi::class)
 internal class SamplerDesk(private val context: Context, private val maker: RadioMaker, private val finder: Teasers, private val voices: Voices, private val random: Random,
-    private val spots: suspend (Song, MediaItem) -> Spots?, private val tone: suspend (MediaItem) -> TrackTone?) {
+    private val spots: suspend (Song, MediaItem) -> Spots?, private val tone: suspend (MediaItem) -> TrackTone?, private val author: suspend (List<Scene>) -> List<String?> = { emptyList() }) {
 
     /**
      * @param songs of them those which can be used are taken; when [fixed] the first one stays the first. @param quiet waits until a voice may be opened. @param left milliseconds until it must be ready.
@@ -91,8 +100,11 @@ internal class SamplerDesk(private val context: Context, private val maker: Radi
         if (found.size < LEAST) return null
         val row = arrayListOf(found.removeAt(0))
         while (found.isNotEmpty()) { val now = row.last(); row += found.removeAt(found.indices.minByOrNull { far(now.spot.beat, now.key, found[it].spot.beat, found[it].key) }!!) }
-        val texts = RadioWords.samplers(host, row.map { OnAir(it.song.title, it.song.artist) }, start, random) ?: return null
         quiet()
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        // Every word before the songs is written for this row of them.
+        val written = if (left() < 20_000 + 5_000L * row.size) emptyList() else author(row.indices.map { Scene(if (it == 0) (if (start) Scene.Kind.HELLO else Scene.Kind.AGAIN) else if (it == row.lastIndex) Scene.Kind.LAST else Scene.Kind.LINK, host, hour) })
+        val texts = RadioWords.samplers(host, row.map { OnAir(it.song.title, it.song.artist) }, start, random, written) ?: return null
         val said = voices.all(texts, { left() > 9_000 }) { done(MOST + it) }
         if (said.size < LEAST) return null
         val ready = said.indices.map { i ->
@@ -160,7 +172,7 @@ internal class SamplerShelf(context: Context) {
                     TrackAnalyzer(context).use { ears ->
                         // Only what lies on the phone: nobody has asked for anything yet.
                         val own = songs.filter { !ears.remote(it.toMediaItem()) }.take(SamplerDesk.MOST * 2)
-                        val (made, row) = SamplerDesk(context, RadioMaker(context, random), finder, Voices(context), random, { song, item -> finder.find(item, song.durationMs, ears::ears, true) }, { ears.tone(it, model) })
+                        val (made, row) = SamplerDesk(context, RadioMaker(context, random), finder, Voices(context), random, { song, item -> finder.find(item, song.durationMs, ears::ears, true) }, { ears.tone(it, model) }, { RadioDirector(context, random).write(it) })
                             .make(own, true, wishes.host ?: Host.entries.random(random), wishes.jingles, false, quiet = quiet) { done(it / (2f * SamplerDesk.MOST)) } ?: return@withContext false
                         withContext(Dispatchers.IO) { shelf.keep(made, row) }
                     }

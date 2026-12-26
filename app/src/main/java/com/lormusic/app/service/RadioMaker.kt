@@ -157,8 +157,8 @@ internal class RadioMaker(private val context: Context, private val random: Rand
         reel.put(part, maxOf(0.0, from), gain); return maxOf(0.0, from)
     }
 
-    /** What is laid over the change of two songs: [said] by [line]'s host, before it a call or the name of the station. @param call what to call first. @param thin whether the music is too quiet to stand alone under a voice. */
-    suspend fun talk(said: Sound?, line: Line?, tune: Tune, call: String? = null, name: Boolean = false, thin: Boolean = false): Made? {
+    /** What is laid over the change of two songs: [said] by [line]'s host, before it a call or the name of the station. @param call what to call first. @param thin whether the music is too quiet to stand alone under a voice. @param later what the other host says in [said], and when. */
+    suspend fun talk(said: Sound?, line: Line?, tune: Tune, call: String? = null, name: Boolean = false, thin: Boolean = false, later: List<Pair<Double, Line>> = emptyList()): Made? {
         val reel = Reel(500.0); val lines = ArrayList<Pair<Double, Line>>(); var at = 0.0; var anchor: Double? = null; val beat = tune.beat ?: 500.0
         if (name) name(tune)?.let { (sound, first, last) ->
             // The swell ends where she begins to sing, and the hit falls on the note which she holds.
@@ -176,7 +176,7 @@ internal class RadioMaker(private val context: Context, private val random: Rand
         if (said != null && line != null) {
             if (at == 0.0) { at = 380.0; effect(listOf("whoosh", "reverse", "imaging").random(random), reel, at, .6, 700.0) }
             val (wet, late) = withContext(Dispatchers.Default) { dress(said, EffectModel.Kind.LINE, tune) }
-            reel.put(wet, (at - late).coerceAtLeast(0.0)); lines += at to line; at += said.ms
+            reel.put(wet, (at - late).coerceAtLeast(0.0)); lines += at to line; for ((after, more) in later) lines += at + after to more; at += said.ms
         }
         if (at == 0.0) return null
         if (!thin) return Made(reel.mixed().faded(1.0, 200.0), anchor, lines)
@@ -188,7 +188,7 @@ internal class RadioMaker(private val context: Context, private val random: Rand
     private fun even(voice: Sound): Sound { val gain = (.16 / voice.loudness().coerceAtLeast(1e-4)).toFloat().coerceAtMost(4f); return Sound(FloatArray(voice.size) { voice.left[it] * gain }, FloatArray(voice.size) { voice.right[it] * gain }) }
 
     /** How the station goes on: it is dialled, she sings its name, a host greets over music made for the first song, and that begins on the beat. */
-    suspend fun opening(tune: Tune, host: Host?, hour: Int, jingles: Boolean): Made? {
+    suspend fun opening(tune: Tune, host: Host?, hour: Int, jingles: Boolean, said: Pair<Sound, Line>? = null): Made? {
         val beat = VoiceEffects.within(tune.beat ?: 500.0); val bar = beat * 4; val reel = Reel(1000.0); val lines = ArrayList<Pair<Double, Line>>(); var at = 0.0
         if (jingles) {
             pick("dtmf")?.let { open(it) }?.let { reel.put(it, 0.0, .9); at = it.ms }
@@ -201,14 +201,14 @@ internal class RadioMaker(private val context: Context, private val random: Rand
         }
         val music = at; at += if (jingles) beat * 2 else beat
         val part = when (hour) { in 5..10 -> "morning"; in 11..16 -> "day"; in 17..22 -> "evening"; else -> "night" }
-        val greeting = if (host == null) null else pick("greeting") { it.host == host && it.say == part }
-        val voice = greeting?.let { open(it) }?.let(::even)
+        val greeting = if (host == null || said != null) null else pick("greeting") { it.host == host && it.say == part }
+        val voice = (said?.first ?: greeting?.let { open(it) })?.let(::even)
         if (voice == null && !jingles) return null
         val end = if (voice == null) music + bar else music + ceil((at - music + voice.ms + beat * .5) / bar) * bar
         val whole = Reel(end + 500); bed(tune, end - music)?.let { whole.put(it.faded(3.0, 60.0), music, .85) }
         if (voice != null) {
             val (wet, late) = withContext(Dispatchers.Default) { dress(voice, EffectModel.Kind.GREETING, tune) }
-            whole.duck(voice, at, .42); reel.put(wet, at - late); lines += at to Line(greeting!!.host!!, greeting.text, "")
+            whole.duck(voice, at, .42); reel.put(wet, at - late); lines += at to (said?.second ?: Line(greeting!!.host!!, greeting.text, ""))
         }
         // The rise ends exactly where the song begins.
         effect("riser", reel, end, .55, end - music); effect("hit", reel, end, .6, 300.0)

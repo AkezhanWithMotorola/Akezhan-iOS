@@ -112,7 +112,7 @@ internal object LyricFormats {
 /** Whether what a site has found is the song which was looked for: many of them give anything rather than nothing. */
 internal object SameSong {
     private val aside = Regex("""\s*[(\[（【][^)\]）】]*[)\]）】]|\s+-\s+.*$|\s+(?:feat|ft)\.?\s.*$""", RegexOption.IGNORE_CASE)
-    private fun plain(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFKD).filter { it.isLetterOrDigit() }
+    fun plain(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFKD).filter { it.isLetterOrDigit() }
     private fun core(s: String) = plain(s.replace(aside, "")).ifEmpty { plain(s) }
 
     fun title(found: String, wanted: String): Boolean { val a = core(found); val b = core(wanted); return a.isNotEmpty() && b.isNotEmpty() && (a == b || minOf(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a))) }
