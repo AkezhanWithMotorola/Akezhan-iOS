@@ -78,6 +78,7 @@ test('a request stands when Telegram is down, and who blocked the bot is forgott
 test('the hook is set once, a bot of somebody else is left alone, a new key sends everybody out', async () => {
   const store = memory(), w = world({ store }); await Promise.all([w.wake(), w.wake()]); assert.equal(w.calls.filter(c => c.method === 'setWebhook').length, 1); await w.write(1, KEY); w.calls = []; await w.wake(); assert.deepEqual(w.calls, [])
   const other = world({ hook: 'https://else.example/x' }); await assert.rejects(other.wake(), /somebody else/); assert.equal(other.hook, 'https://else.example/x')
+  const short = world({ key: 'short' }); await short.wake(); assert.match((await short.write(1, 'short'))[0].text, /короче 16/)
   const next = world({ store, key: 'another-long-owner-key-5678' }); next.word = w.word; assert.match((await next.write(1, '/requests'))[0].text, /Пришли ключ/)
 })
 

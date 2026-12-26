@@ -49,8 +49,8 @@ export const bot = ({ say, store, read, decide, limit, link, ownerKey, same, sec
     if (!all.includes(chat)) {
       if (!text || text.startsWith('/')) return send('Это бот автора AkeHook. Пришли ключ автора одним сообщением, и заявки на верификацию будут приходить сюда. Сообщение с ключом я сразу удалю.')
       try { await limit('bot', chat, 5, DAY); await limit('bots', 'all', 100, DAY) } catch { return send('Слишком много попыток. Попробуй завтра.') }
-      const right = ownerKey?.length >= 16 && same(text, ownerKey)
-      if (!right) return send('Ключ не подходит.')
+      if (!(ownerKey?.length >= 16)) return send('В настройках сайта нет ключа автора или он короче 16 знаков. Задай OWNER_KEY в Vercel и перезапусти сайт.')
+      if (!same(text, ownerKey)) return send('Ключ не подходит.')
       await say('deleteMessage', { chat_id: chat, message_id: m.message_id }).catch(() => {})
       await keep([...all, chat])
       return send(`Готово, ты автор.\n\n${HELP}`)

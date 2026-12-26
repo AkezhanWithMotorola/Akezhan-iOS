@@ -14,6 +14,9 @@ const answer = app({
   site: env.SITE_URL || (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : ''),
 })
 
+if (!(env.OWNER_KEY?.length >= 16)) console.error('OWNER_KEY is missing or shorter than 16 characters: nobody can become the author')
+else if (/^re_/.test(env.OWNER_KEY)) console.error('OWNER_KEY looks like a key of Resend')
+
 // The bot is told once where to send its messages; when that fails, the next request in a minute or later tries again.
 let awake = null, tried = 0
 const wake = () => {
