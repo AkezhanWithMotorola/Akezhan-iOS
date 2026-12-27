@@ -1237,6 +1237,10 @@ internal fun ProfileScreen(
                             Column {
                                 ProfileCard { activeCategory = SettingsCategory.VERIFICATION }
                                 Spacer(Modifier.height(16.dp))
+                                var playing by rememberSaveable { mutableStateOf(false) }
+                                com.lormusic.app.checkers.CheckersCard { playing = true }
+                                if (playing) com.lormusic.app.checkers.CheckersDialog { playing = false }
+                                Spacer(Modifier.height(16.dp))
                                 Surface(
                                     shape = RoundedCornerShape(24.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
