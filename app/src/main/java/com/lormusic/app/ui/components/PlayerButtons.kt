@@ -21,7 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.size
 
 /** Whether "next" and "previous" are the two arrows of iOS or the arrow with a bar of Material. */
 internal object PlayerButtons {
@@ -36,7 +36,7 @@ internal fun SkipIcon(next: Boolean, label: String?, modifier: Modifier = Modifi
     if (!ios) { Icon(if (next) Icons.Filled.SkipNext else Icons.Filled.SkipPrevious, label, modifier, tint); return }
     val shape = remember { Path() }
     // One path for both arrows: where they touch a tint which is not solid must not double.
-    Canvas(modifier.defaultMinSize(24.dp, 24.dp).semantics { if (label != null) { contentDescription = label; role = Role.Image } }) {
+    Canvas(modifier.size(24.dp).semantics { if (label != null) { contentDescription = label; role = Role.Image } }) {
         val s = minOf(size.width, size.height); val x = (size.width - s) / 2; val y = size.height / 2; val h = s * .25f; val round = s * .10f
         shape.rewind(); for (from in floatArrayOf(.12f, .49f)) { shape.moveTo(x + s * from, y - h); shape.lineTo(x + s * (from + .37f), y); shape.lineTo(x + s * from, y + h); shape.close() }
         val both = tint.copy(alpha = 1f)
