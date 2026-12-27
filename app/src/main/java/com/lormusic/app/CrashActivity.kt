@@ -10,7 +10,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 
 class CrashActivity : Activity() {
 
@@ -39,7 +38,7 @@ class CrashActivity : Activity() {
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val clip = ClipData.newPlainText("Crash StackTrace", stackTrace)
                 clipboard.setPrimaryClip(clip)
-                Toast.makeText(this@CrashActivity, "Текст ошибки скопирован!", Toast.LENGTH_SHORT).show()
+                Toasts.done(this@CrashActivity, "Текст ошибки скопирован!")
             }
         }
         layout.addView(copyButton)

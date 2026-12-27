@@ -344,7 +344,7 @@ private fun ShareSheet(tab: Tab, c: Card, bottom: Dp, close: () -> Unit, find: (
             Box(Modifier.size(34.dp).clip(CircleShape).background(c.fill).clickable(onClick = close), Alignment.Center) { SignView(Sign.CROSS, beta190Text("Закрыть", "Close", "Закрити", "Schließen", "Zamknij"), size = 14.dp, color = c.soft) } }
         Group(c) {
             Line(beta190Text("Отправить…", "Share…", "Надіслати…", "Teilen …", "Udostępnij…"), Sign.SHARE, c) { close(); runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, tab.url), null)) } }; Split(c)
-            Line(beta190Text("Скопировать ссылку", "Copy link", "Скопіювати посилання", "Link kopieren", "Kopiuj link"), Sign.COPY, c) { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("link", tab.url)); if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, copied, android.widget.Toast.LENGTH_SHORT).show(); close() }
+            Line(beta190Text("Скопировать ссылку", "Copy link", "Скопіювати посилання", "Link kopieren", "Kopiuj link"), Sign.COPY, c) { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("link", tab.url)); com.lormusic.app.Toasts.done(context, copied); close() }
         }
         Group(c) {
             val all = remember { BrowserMemory.marks(context) }; val had = all.any { it.first == tab.url }

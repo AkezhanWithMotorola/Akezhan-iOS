@@ -1081,25 +1081,14 @@ object YouTubeMusicRepository {
                 return@coroutineScope recs to radio
             }
 
-            val topArtists = seedSongs
-                .map { it.artist.trim() }
-                .filter {
-                    it.isNotBlank() &&
-                        !it.equals("Неизвестный исполнитель", true) &&
-                        !it.equals("<unknown>", true) &&
-                        !it.equals("LorMusic Synth", true)
-                }
-                .distinct()
-                .take(3)
-
-            val recQuery = if (topArtists.isNotEmpty()) {
-                topArtists.joinToString(" ")
-            } else {
-                "Дайте танк Где Фантом Перемотка Молчат Дома"
-            }
-
-            val recommendations = searchYtMusic(recQuery, limit = 14, cookie = cookie)
-            val radioTracks = searchYtMusic("Пост панк инди рок хиты", limit = 12, cookie = cookie)
+            // Nobody's account knows anything: then the songs which were heard here tell what to play.
+            val seeds = seedSongs.filter { it.artist.isNotBlank() && !it.artist.startsWith("<") }.distinctBy { it.artist.lowercase() }.take(3)
+            val rows = seeds.map { seed -> async {
+                val video = seed.id.takeIf { it.startsWith("yt_v_") }?.removePrefix("yt_v_") ?: searchYtMusic("${seed.artist} ${seed.title}", 2, cookie).firstOrNull()?.id?.removePrefix("yt_v_")
+                video?.let { songsLike(it) }.orEmpty()
+            } }.map { it.await() }
+            val mixed = rows.flatMap { it.withIndex() }.sortedBy { it.index }.map { it.value }.distinctBy { it.id }
+            val recommendations = mixed.take(14); val radioTracks = mixed.drop(14).take(20)
             recommendations to radioTracks
         }
     }

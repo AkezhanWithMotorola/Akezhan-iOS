@@ -1,6 +1,5 @@
 package com.lormusic.app.ui.components
 
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -78,7 +77,7 @@ private fun EmojiRow() {
         if (uri != null) scope.launch {
             busy = true
             val done = try { EmojiFont.import(context, uri) } finally { busy = false }
-            if (!done) Toast.makeText(context, wrong, Toast.LENGTH_LONG).show()
+            if (!done) com.lormusic.app.Toasts.error(context, wrong)
         }
     }
     val custom = EmojiFont.file != null

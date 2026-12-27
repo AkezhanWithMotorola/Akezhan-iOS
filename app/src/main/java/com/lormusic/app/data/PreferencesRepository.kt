@@ -940,6 +940,12 @@ class PreferencesRepository(context: Context) {
         buildMap { for (id in counts.keys()) put(id, counts.optInt(id, 0)) }
     } catch (_: Exception) { emptyMap() }
 
+    /** Every song that was ever played, as title and artist, with how often. Off the main thread. */
+    fun getPlayedSongs(): Map<String, Triple<String, String, Int>> = try {
+        val names = JSONObject(prefs.getString(KEY_SONG_META_MAP, "{}") ?: "{}")
+        getSongPlayCounts().mapNotNull { (id, count) -> names.optString(id).split("///").takeIf { it.size > 1 }?.let { id to Triple(it[0], it[1], count) } }.toMap()
+    } catch (_: Exception) { emptyMap() }
+
     fun getTopPlayedSong(): Triple<String, String, Int>? {
         return try {
             val countsJson = prefs.getString(KEY_SONG_PLAY_COUNTS, "{}") ?: "{}"

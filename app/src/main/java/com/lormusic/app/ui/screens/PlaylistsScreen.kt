@@ -11,7 +11,6 @@ import com.lormusic.app.ui.components.FullWindowDialog
 
 import com.lormusic.app.Haptic
 import com.lormusic.app.haptic
-import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.basicMarquee

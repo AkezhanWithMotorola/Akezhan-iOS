@@ -31,3 +31,14 @@ enum class AppLanguage(val code: String, val displayName: String) {
         }
     }
 }
+
+/** The words in this language, where no composable can be asked. */
+internal fun AppLanguage.say(ru: String, en: String, uk: String, de: String, pl: String): String = when (this) {
+    AppLanguage.RU, AppLanguage.RANDOM -> ru
+    AppLanguage.UK -> uk
+    AppLanguage.DE -> de
+    AppLanguage.PL -> pl
+    AppLanguage.KK -> KazakhNotes[en] ?: en
+    AppLanguage.SYSTEM -> when (contentLanguageCode) { "ru" -> AppLanguage.RU; "uk" -> AppLanguage.UK; "de" -> AppLanguage.DE; "pl" -> AppLanguage.PL; "kk" -> AppLanguage.KK; else -> AppLanguage.EN }.say(ru, en, uk, de, pl)
+    AppLanguage.EN -> en
+}

@@ -8,7 +8,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import com.lormusic.app.Haptic
 import com.lormusic.app.haptic
-import android.widget.Toast
 import androidx.collection.LruCache
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -283,7 +282,7 @@ internal fun LyricsScreen(
                                             if (plainText.isNotBlank()) {
                                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                                 clipboard?.setPrimaryClip(ClipData.newPlainText("${song.artist} - ${song.title}", plainText))
-                                                Toast.makeText(context, strings.lyricsCopied, Toast.LENGTH_SHORT).show()
+                                                com.lormusic.app.Toasts.done(context, strings.lyricsCopied)
                                             }
                                         } else {
                                             onRefresh()

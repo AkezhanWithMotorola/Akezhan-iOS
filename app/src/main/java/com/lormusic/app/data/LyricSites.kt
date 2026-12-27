@@ -30,15 +30,35 @@ internal object LyricSites {
     // ---- NetEase: many of its songs have the time of every word.
 
     fun netEase(title: String, artist: String, seconds: Int): List<LyricLine> {
-        if (title.isBlank()) return emptyList()
-        val site = "Referer" to "https://music.163.com"
-        val songs = load("https://music.163.com/api/search/get", "s=${coded("$title $artist".trim())}&type=1&offset=0&limit=10", "application/x-www-form-urlencoded", site)?.optJSONObject("result")?.optJSONArray("songs").objects()
-        val song = songs.filter { s -> SameSong.same(s.optString("name"), s.optJSONArray("artists").objects().joinToString(" ") { it.optString("name") }, (s.optLong("duration") / 1000).toInt(), title, artist, seconds) }
-            .minByOrNull { if (seconds > 0) kotlin.math.abs(it.optLong("duration") / 1000 - seconds) else 0 } ?: return emptyList()
-        val all = load("https://music.163.com/api/song/lyric/v1?id=${song.optLong("id")}&cp=false&lv=0&kv=0&tv=0&rv=0&yv=0&ytv=0&yrv=0", null, "", site) ?: return emptyList()
+        val id = netEaseSongs(title, artist, seconds).firstOrNull() ?: return emptyList()
+        val all = load("https://music.163.com/api/song/lyric/v1?id=$id&cp=false&lv=0&kv=0&tv=0&rv=0&yv=0&ytv=0&yrv=0", null, "", NET_EASE) ?: return emptyList()
         fun text(name: String) = all.optJSONObject(name)?.optString("lyric").orEmpty()
         return LyricFormats.lines(text("yrc")).takeIf { LyricsRepository.quality(it) == 3 } ?: LyricFormats.lines(text("lrc"))
     }
+
+    private val NET_EASE = "Referer" to "https://music.163.com"
+
+    /** The numbers of the same song, the best first. */
+    private fun netEaseSongs(title: String, artist: String, seconds: Int): List<Long> {
+        if (title.isBlank()) return emptyList()
+        val songs = load("https://music.163.com/api/search/get", "s=${coded("$title $artist".trim())}&type=1&offset=0&limit=10", "application/x-www-form-urlencoded", NET_EASE)?.optJSONObject("result")?.optJSONArray("songs").objects()
+        return songs.filter { s -> SameSong.same(s.optString("name"), s.optJSONArray("artists").objects().joinToString(" ") { it.optString("name") }, (s.optLong("duration") / 1000).toInt(), title, artist, seconds) }
+            .sortedBy { if (seconds > 0) kotlin.math.abs(it.optLong("duration") / 1000 - seconds) else 0 }.map { it.optLong("id") }
+    }
+
+    // ---- The database of AMLL: made by people word for word, with both voices and the choir. It knows the numbers which Apple and NetEase give to a song.
+
+    suspend fun amll(song: com.lormusic.app.model.Song, names: List<Pair<String, String>>, seconds: Int): List<LyricLine> {
+        val apple = AppleMusic.songs(song).orEmpty().map { "am-lyrics/${it.track}" }.filterNot { it.endsWith("/0") }.distinct().take(4)
+        for (place in apple) amllFile(place).let { if (it.isNotEmpty()) return it }
+        for (place in names.flatMap { (t, a) -> netEaseSongs(t, a, seconds) }.distinct().take(3)) amllFile("ncm-lyrics/$place").let { if (it.isNotEmpty()) return it }
+        return emptyList()
+    }
+
+    private fun amllFile(place: String): List<LyricLine> = runCatching {
+        val connection = (URL("https://raw.githubusercontent.com/amll-dev/amll-ttml-db/refs/heads/main/$place.ttml").openConnection() as HttpURLConnection).apply { connectTimeout = 4000; readTimeout = 6000 }
+        try { if (connection.responseCode != 200) emptyList() else LyricsRepository.parseTtmlToLines(connection.inputStream.bufferedReader().use { it.readText() }) } finally { connection.disconnect() }
+    }.getOrDefault(emptyList())
 
     // ---- QQ Music
 
@@ -50,10 +70,8 @@ internal object LyricSites {
         val song = songs.firstOrNull { SameSong.title(it.optString("name"), title) && (artist.isBlank() || SameSong.artist(it.optString("singer"), artist)) } ?: return emptyList()
         val raw = load("https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=${coded(song.optString("mid"))}&format=json&nobase64=1&g_tk=5381", null, "", site)?.optString("lyric").orEmpty()
         // Another recording of it would be longer.
-        return LyricFormats.lines(entities(raw)).takeIf { seconds == 0 || it.isEmpty() || it.last().timeStampMs / 1000 <= seconds + 2 }.orEmpty()
+        return LyricFormats.lines(raw).takeIf { seconds == 0 || it.isEmpty() || it.last().timeStampMs / 1000 <= seconds + 2 }.orEmpty()
     }
-
-    private fun entities(s: String) = Regex("&#(\\d+);").replace(s) { it.groupValues[1].toInt().toChar().toString() }.replace("&apos;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ").replace("&amp;", "&")
 
     // ---- YouTube Music: the lyrics which its own app shows.
 
@@ -70,7 +88,7 @@ internal object LyricSites {
 
     internal fun timed(answer: JSONObject?): List<LyricLine> = (find(answer, "timedLyricsData") as? JSONArray).objects().mapNotNull { line ->
         val at = line.optJSONObject("cueRange")?.optString("startTimeMilliseconds")?.toLongOrNull() ?: return@mapNotNull null
-        val text = line.optString("lyricLine").trim(); if (text.isEmpty()) null else LyricLine(at, text, isInstrumental = text == "♪")
+        val text = Entities.read(line.optString("lyricLine")).trim(); if (text.isEmpty()) null else LyricLine(at, text, isInstrumental = text == "♪")
     }
 
     /** What is called [name], wherever in [all] it stands. */
@@ -85,6 +103,7 @@ internal object LyricSites {
     /** The lines of LyricsPlus: they tell who sings, and which syllables are the choir's. */
     fun lyricsPlus(lines: JSONArray): List<LyricLine> {
         var leader: String? = null
+        if ('&' in lines.toString()) for (line in lines.objects()) { line.put("text", Entities.read(line.optString("text"))); for (piece in line.optJSONArray("syllabus").objects()) piece.put("text", Entities.read(piece.optString("text"))) }
         return lines.objects().mapNotNull { line ->
             val time = line.optLong("time", -1L); val text = line.optString("text", "").trim()
             if (time < 0L || text.isBlank()) return@mapNotNull null

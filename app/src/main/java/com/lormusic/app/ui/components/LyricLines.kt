@@ -53,6 +53,9 @@ internal fun wordsOf(line: LyricLine, next: Long): List<LyricSpan> {
     return Regex("\\S+").findAll(line.content).map { w -> LyricSpan(w.range.first, w.range.last + 1, line.timeStampMs + sung * w.range.first / length, line.timeStampMs + sung * (w.range.last + 1) / length) }.toList()
 }
 
+/** When the last word of [line] is over, the choir's too; 0 when nobody has written it down. */
+internal fun over(line: LyricLine) = max(line.timedSpans.lastOrNull()?.endTimeMs ?: 0L, line.behind?.timedSpans?.lastOrNull()?.endTimeMs ?: 0L)
+
 /** Whether a word is held so long that it shines. */
 internal fun held(word: LyricSpan) = (word.endTimeMs ?: word.timeMs) - word.timeMs >= 900 && word.end - word.start in 1..9
 
@@ -120,8 +123,11 @@ internal fun RunningLyrics(lines: List<LyricLine>, active: Int, clock: () -> Lon
         // Lines which leave are still seen while they do, so the list is longer than the window.
         val spare = with(density) { 220.dp.roundToPx() }
         var placed by remember(lines) { mutableStateOf(false) }
-        val goal = active.coerceAtLeast(0)
-        LaunchedEffect(lines, active, reading, high) {
+        // Two may sing at once: the line which began earlier stays bright until it is over, and the list waits for it.
+        val overs = remember(lines) { lines.mapIndexed { i, l -> over(l).takeIf { e -> !l.isInstrumental && lines.drop(i + 1).firstOrNull { !it.isTranslation }?.let { e - it.timeStampMs > 350 } == true } ?: 0L } }
+        val still by remember(lines, active) { derivedStateOf { val at = clock(); (active - 3 until active).filter { it >= 0 && overs[it] > at } } }
+        val goal = (still.firstOrNull() ?: active).coerceAtLeast(0)
+        LaunchedEffect(lines, goal, reading, high) {
             if (lines.isEmpty() || reading) return@LaunchedEffect
             val offset = -anchor.toInt()
             val item = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == goal }
@@ -164,7 +170,7 @@ internal fun RunningLyrics(lines: List<LyricLine>, active: Int, clock: () -> Lon
                 },
         ) {
             itemsIndexed(lines) { index, line ->
-                val now = index == active || line.isTranslation && index - 1 == active
+                val now = index == active || index in still || line.isTranslation && (index - 1 == active || index - 1 in still)
                 // Two lines above are as far away as three below.
                 val far = if (reading) 0f else if (now) 0f else if (index > active) (index - active).toFloat() else (active - index) * 1.4f
                 val fog by animateFloatAsState(if (mist && Build.VERSION.SDK_INT >= 31 && !reading) (far * 1.15f).coerceAtMost(5f) else 0f, tween(420), label = "mist")
@@ -193,7 +199,11 @@ internal fun RunningLyrics(lines: List<LyricLine>, active: Int, clock: () -> Lon
                         SungLine(line, remember(line, next) { if (line.isTranslation) emptyList() else wordsOf(line, next) }, if (line.isTranslation) look.small else look.size, right, { light }, { pale }, clock)
                         line.behind?.let { choir ->
                             Spacer(Modifier.height(5.dp))
-                            SungLine(choir, remember(choir, next) { wordsOf(choir, next) }, look.small, right, { light * .8f }, { pale }, clock)
+                            // It steps forward when its line is sung.
+                            val near by animateFloatAsState(if (now) 1f else 0f, spring(.72f, 190f), label = "choir")
+                            Box(Modifier.graphicsLayer { transformOrigin = TransformOrigin(if (right) 1f else 0f, 0f); scaleX = .86f + .14f * near; scaleY = scaleX; translationY = (near - 1f) * 7.dp.toPx() }) {
+                                SungLine(choir, remember(choir, next) { wordsOf(choir, next) }, look.small, right, { light * .8f }, { pale * (.55f + .45f * near) }, clock)
+                            }
                         }
                     }
                 }

@@ -36,25 +36,30 @@ internal object LyricFormats {
 
     private fun instrumental(text: String) = text == "♪" || text == "..." || text.equals("[Instrumental]", ignoreCase = true)
 
+    /** A line and the sign of who sings it. */
+    private class Sung(val line: LyricLine, val who: String?)
+
     fun lines(raw: String): List<LyricLine> {
-        val synced = ArrayList<LyricLine>(); val plain = ArrayList<String>(); var earlier = 0L
-        for (written in raw.removePrefix("\uFEFF").lineSequence()) {
+        val synced = ArrayList<Sung>(); val plain = ArrayList<String>(); var earlier = 0L
+        for (written in Entities.read(raw.removePrefix("\uFEFF")).lineSequence()) {
             val row = written.trim()
             if (row.isEmpty()) continue
             offset.find(row)?.let { earlier = it.groupValues[1].toLongOrNull() ?: 0; continue }
             val exact = measured.find(row)
             if (exact != null) {
                 val words = word.findAll(exact.groupValues[3]).map { Triple(it.groupValues[1].toLong(), it.groupValues[1].toLong() + it.groupValues[2].toLong(), it.groupValues[3]) }.toList()
-                if (words.isNotEmpty()) line(exact.groupValues[1].toLong(), words)?.takeUnless { credit.matches(it.content) }?.let { synced += it }
+                if (words.isNotEmpty()) line(exact.groupValues[1].toLong(), words)?.takeUnless { credit.matches(it.content) }?.let { synced += Sung(it, null) }
                 continue
             }
-            val times = ArrayList<Long>(); var at = 0
-            while (true) { val m = stamp.matchAt(row, at) ?: break; times += m.time(); at = m.range.last + 1; while (at < row.length && row[at] == ' ') at++ }
-            if (times.isEmpty()) { if (!tag.matches(row) && !row.startsWith("{\"")) plain += row; continue }
-            val said = row.substring(at); val marks = inner.findAll(said).toList()
+            // The choir in a row of its own belongs to the line before it.
+            val times = ArrayList<Long>(); var at = 0; val behind = choir.find(row)?.groupValues?.get(1)
+            while (behind == null) { val m = stamp.matchAt(row, at) ?: break; times += m.time(); at = m.range.last + 1; while (at < row.length && row[at] == ' ') at++ }
+            if (behind != null) inner.find(behind)?.let { times += it.time() }
+            if (times.isEmpty()) { if (behind == null && !tag.matches(row) && !row.startsWith("{\"")) plain += voiced(row).second; continue }
+            val (who, said) = if (behind != null) "bg" to behind else voiced(row.substring(at)); val marks = inner.findAll(said).toList()
             if (marks.isEmpty()) {
                 val text = said.trim()
-                if (text.isNotEmpty() && !credit.matches(text)) for (t in times) synced += LyricLine(t, text, isInstrumental = instrumental(text))
+                if (text.isNotEmpty() && !credit.matches(text)) for (t in times) synced += Sung(LyricLine(t, text, isInstrumental = instrumental(text)), who)
                 continue
             }
             // What stands before the first mark is sung from the time of the line on.
@@ -67,12 +72,38 @@ internal object LyricFormats {
             val whole = line(times[0], pieces, end) ?: continue
             val sung = if (whole.timedSpans.size == 1 && whole.content.contains(' ')) whole.copy(timedSpans = emptyList()) else whole
             // A chorus which comes again has the times of its words only once.
-            if (!credit.matches(sung.content)) for (t in times) synced += if (t == times[0]) sung else sung.copy(timeStampMs = t, timedSpans = sung.timedSpans.map { it.copy(timeMs = it.timeMs - times[0] + t, endTimeMs = it.endTimeMs?.let { e -> e - times[0] + t }) })
+            if (!credit.matches(sung.content)) for (t in times) synced += Sung(if (t == times[0]) sung else moved(sung, t - times[0]), who)
         }
         if (synced.isEmpty()) return plain.map { LyricLine(content = it) }
         // A positive offset means: everything sooner.
-        val moved = if (earlier == 0L) synced else synced.map { l -> l.copy(timeStampMs = (l.timeStampMs - earlier).coerceAtLeast(0), timedSpans = l.timedSpans.map { it.copy(timeMs = (it.timeMs - earlier).coerceAtLeast(0), endTimeMs = it.endTimeMs?.let { e -> (e - earlier).coerceAtLeast(0) }) }) }
-        return moved.sortedBy { it.timeStampMs }
+        return stage(synced.map { if (earlier == 0L) it else Sung(moved(it.line, -earlier), it.who) }.sortedBy { it.line.timeStampMs })
+    }
+
+    private fun moved(l: LyricLine, by: Long) = l.copy(timeStampMs = (l.timeStampMs + by).coerceAtLeast(0), timedSpans = l.timedSpans.map { s -> s.copy(timeMs = (s.timeMs + by).coerceAtLeast(0), endTimeMs = s.endTimeMs?.let { (it + by).coerceAtLeast(0) }) })
+
+    /** The first voice stands on the left, the other one on the right, and the choir under the line it sings with. */
+    private fun stage(all: List<Sung>): List<LyricLine> {
+        val out = ArrayList<LyricLine>(); var leader: String? = null
+        for (sung in all) {
+            val last = out.lastOrNull()
+            if (sung.who == "bg" && last != null && last.behind == null && sung.line.timeStampMs - last.timeStampMs < 12_000) { out[out.size - 1] = last.copy(behind = sung.line); continue }
+            // v1000 is everybody together.
+            val one = sung.who?.takeIf { it != "bg" && it != "v1000" }
+            if (leader == null) leader = one
+            out += if (one != null && one != leader) sung.line.copy(second = true) else sung.line
+        }
+        return out
+    }
+
+    /** Who sings, in front of a line or of its first word: `v1:`, `v2:`, and `bg:` for the choir. */
+    private val voice = Regex("""^\s*(?:[<\[]$TIME[>\]]\s*)?[\[(]?(v\d{1,4}|bg)[\])]?\s*:\s*""", RegexOption.IGNORE_CASE)
+    private val choir = Regex("""^\[bg:\s*(.*?)]?$""", RegexOption.IGNORE_CASE)
+
+    /** Takes the sign of the voice out of [said]; the time which may stand before it stays. */
+    private fun voiced(said: String): Pair<String?, String> {
+        val m = voice.find(said) ?: return null to said
+        val mark = m.groups[4]!!
+        return mark.value.lowercase() to said.substring(0, mark.range.first).trimEnd('[', '(', ' ') + said.substring(m.range.last + 1)
     }
 
     /** ID3: the text of a whole song, USLT. */

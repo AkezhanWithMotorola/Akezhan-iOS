@@ -114,7 +114,8 @@ fun LibraryScreen(
     onOpenSoundCloud: () -> Unit = {},
     onPlayQueue: (List<Song>, Int, Boolean, PlaybackContext?) -> Unit = { _, _, _, _ -> },
     onToggleFavorite: (Song) -> Unit,
-    onSongMoreClick: (Song) -> Unit
+    onSongMoreClick: (Song) -> Unit,
+    onSuggestions: (Boolean) -> Unit = {}
 ) {
     val strings = LocalStrings.current
     val view = LocalView.current
@@ -341,6 +342,11 @@ fun LibraryScreen(
                         }
                     }
 
+                    if (searchQuery.isBlank() && selectedFilter == LibraryFilter.ALL) item(key = "for_you") {
+                        LaunchedEffect(Unit) { kotlinx.coroutines.delay(1200); onSuggestions(false) }
+                        com.lormusic.app.ui.components.SuggestionShelves(com.lormusic.app.service.Suggestions.shelves, com.lormusic.app.service.Suggestions.filling, currentSong,
+                            { list, index, title -> onPlayQueue(list, index, false, PlaybackContext(PlaybackContextType.RADIO, title)) }, onSongMoreClick, { onSuggestions(true) }, Modifier.padding(bottom = 10.dp))
+                    }
                     itemsIndexed(
                         items = filteredSongs,
                         key = { _, s -> s.id },

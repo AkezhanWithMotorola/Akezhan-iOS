@@ -76,3 +76,31 @@ class LyricFormatsTest {
         assertEquals(listOf(LyricLine(1500, "One")), LyricSites.timed(answer)); assertTrue(LyricSites.timed(null).isEmpty())
     }
 }
+
+class LyricVoicesTest {
+    @Test fun `signs of html are read, also when written twice`() {
+        assertEquals("Special edition and your AI couldn't copy", Entities.read("Special edition and your AI couldn&#x27;t copy"))
+        assertEquals("a & b 'c' \"d\" – é", Entities.read("a &amp; b &#39;c&apos; &quot;d&quot; &#8211; &eacute;")); assertEquals("it's", Entities.read("it&amp;#x27;s"))
+        assertEquals("R&B; &nonsense; 5 & 6", Entities.read("R&B; &nonsense; 5 & 6"))
+        val line = LyricFormats.lines("[00:01.00]<00:01.00>couldn&#x27;t <00:02.00>copy<00:03.00>").single()
+        assertEquals("couldn't copy", line.content); assertEquals("copy", line.timedSpans[1].let { line.content.substring(it.start, it.end) })
+        assertEquals("don't", LyricsRepository.parseTtmlToLines("""<tt><p begin="1s" end="2s">don&#x27;t</p></tt>""").single().content)
+    }
+
+    @Test fun `signs of the voices put the lines on their sides`() {
+        val lines = LyricFormats.lines("[00:01.00]v1: <00:01.00>Hello <00:01.50>there<00:02.00>\n[bg: <00:01.60>oh <00:01.80>yes<00:02.20>]\n[00:03.00]v2:Hi\n[00:04.00]<00:04.00>v1:So <00:04.50>long<00:05.00>\n[00:06.00]v1000: All of us\n[00:07.00]V2 : bye")
+        assertEquals(listOf("Hello there", "Hi", "So long", "All of us", "bye"), lines.map { it.content }); assertEquals(listOf(false, true, false, false, true), lines.map { it.second })
+        assertEquals("oh yes", lines[0].behind?.content); assertEquals(1600L, lines[0].behind?.timeStampMs); assertEquals(4500L, lines[2].timedSpans[1].timeMs)
+        // What only looks like it stays.
+        assertEquals(listOf("v8 engine", "Me: hello"), LyricFormats.lines("[00:01.00]v8 engine\n[00:02.00]Me: hello").map { it.content })
+        assertEquals("One", LyricFormats.lines("v1: One").single().content)
+    }
+
+    @Test fun `the files of amll`() {
+        val lines = LyricsRepository.parseTtmlToLines("""<tt><head><metadata><ttm:agent type="person" xml:id="v1"/><ttm:agent type="other" xml:id="v2"/></metadata></head><body><div>
+            <p begin="00:01.000" end="00:05.000" ttm:agent="v1"><span begin="00:01.000" end="00:02.000">Long</span> <span begin="00:02.000" end="00:05.000">line</span><span ttm:role="x-bg" begin="00:02.500" end="00:03.000"><span begin="00:02.500" end="00:03.000">(ooh)</span></span><span ttm:role="x-translation" xml:lang="ru">Перевод</span></p>
+            <p begin="00:03.000" end="00:04.000" ttm:agent="v2"><span begin="00:03.000" end="00:04.000">Over</span></p></div></body></tt>""")
+        assertEquals(listOf("Long line", "Over"), lines.map { it.content.trim() }); assertTrue(lines[1].second); assertEquals("(ooh)", lines[0].behind?.content)
+        assertEquals(5000L, com.lormusic.app.ui.components.over(lines[0]))
+    }
+}

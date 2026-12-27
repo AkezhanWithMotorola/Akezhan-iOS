@@ -45,7 +45,7 @@ internal fun screenShape(): ScreenShape = LocalConfiguration.current.let { Scree
 
 /** The queue as a part of the player. One tap changes the track, and the list follows the music. */
 @Composable
-internal fun QueuePanel(queue: List<Song>, current: Song, isPlaying: Boolean, play: (Int) -> Unit, remove: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun QueuePanel(queue: List<Song>, current: Song, isPlaying: Boolean, play: (Int) -> Unit, remove: (Int) -> Unit, modifier: Modifier = Modifier, after: (@Composable () -> Unit)? = null) {
     val strings = LocalStrings.current
     val index = remember(queue, current.id) { queue.indexOfFirst { it.id == current.id } }
     // One track above the current one stays in sight: the way back.
@@ -63,6 +63,7 @@ internal fun QueuePanel(queue: List<Song>, current: Song, isPlaying: Boolean, pl
                     }
                 }
             }
+            after?.let { more -> item(key = "after") { more() } }
         }
     }
 }

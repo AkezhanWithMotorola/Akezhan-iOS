@@ -1514,11 +1514,7 @@ private fun ScRealWebLoginDialog(
                 cookieManager.flush()
                 onAuthSuccess(cleaned)
             } else if (isManual) {
-                android.widget.Toast.makeText(
-                    context,
-                    strings.scSignInSubtitle,
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                com.lormusic.app.Toasts.show(context, strings.scSignInSubtitle, sign = com.lormusic.app.Toasts.Sign.NONE)
             }
         }
     }

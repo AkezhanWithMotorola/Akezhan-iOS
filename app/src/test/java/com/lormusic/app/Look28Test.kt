@@ -30,6 +30,22 @@ class Look28Test {
         assertTrue(still.beat < .1f)
     }
 
+    /** Every hit is one of its own, also when five or eight come in a second and the bass does not sink to the ground between them. */
+    @Test fun `fast beats are not one`() {
+        for ((perSecond, screen) in listOf(5 to 60, 5 to 120, 7 to 60, 8 to 120)) {
+            val pulse = Pulse(); var beats = 0; var high = false; var piece = FloatArray(24)
+            for (frame in 0 until screen * 10) {
+                // The sound comes in pieces of 23 ms.
+                val t = (frame / screen.toFloat() / .0232f).toInt() * .0232f; val since = t % (1f / perSecond)
+                piece = FloatArray(24) { if (it < 6) .45f + .45f * exp(-9f * since) else .3f }
+                pulse.feel(piece, 1f / screen)
+                if (frame < screen * 4) continue
+                if (pulse.beat > .55f && !high) { high = true; beats++ } else if (pulse.beat < .38f) high = false
+            }
+            assertTrue("$perSecond at $screen: $beats", beats in perSecond * 6 - 2..perSecond * 6 + 2)
+        }
+    }
+
     @Test fun `lines follow each other and come to rest`() {
         val springs = LineSprings(8); springs.jump(200f, 1)
         assertEquals(200f, springs.at(5), 0f)

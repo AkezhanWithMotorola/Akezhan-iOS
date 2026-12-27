@@ -36,9 +36,13 @@ internal object LyricLibrary {
     /** Files which were added know no length, and the name of the artist may be missing. */
     private fun added(context: Context, artist: String, title: String) = File(folder(context), "own-" + name(plain(artist), plain(title)) + ".json")
 
+    private val spoiled = Regex("^\\s*(?:v\\d{1,4}|bg)\\s*:|&(?:#[xX]?[0-9a-fA-F]+|[a-z]{2,6});")
+
     private fun read(file: File): Kept? = runCatching {
         val all = JSONObject(file.readText()); val lines = LyricWords.linesOf(all.getJSONArray("lines").toString())
         val best = lines.any { it.timedSpans.isNotEmpty() }; val age = System.currentTimeMillis() - all.optLong("at")
+        // Before 2.10 the signs of HTML and those of the voices were kept as if somebody sang them.
+        if (file.name.startsWith("own-").not() && lines.any { spoiled.containsMatchIn(it.content) }) return null
         Kept(lines, LyricsSource.entries.firstOrNull { it.name == all.optString("source") }, best || age < TimeUnit.DAYS.toMillis(if (lines.any { it.timeStampMs > 0 }) 30 else 3)).takeIf { lines.isNotEmpty() }
     }.getOrNull()
 

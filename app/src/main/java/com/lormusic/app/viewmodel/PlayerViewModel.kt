@@ -301,6 +301,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 recordRecentlyPlayed(withTags)
                 recordSongPlay(withTags)
                 loadLyricsFor(withTags)
+                followSong(withTags)
                 com.lormusic.app.data.EqualizerManager.initAudioSession(exoPlayer.audioSessionId, prefs)
             }
         }
@@ -687,7 +688,67 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** The rows which were made for this listener, and before there are any what YouTube Music gives. */
+    private fun mixesOf(recs: List<Song>, radio: List<Song>): List<Pair<String, List<Song>>> = com.lormusic.app.service.Suggestions.shelves.map { it.title(effectiveAppLanguage) to it.songs } + listOfNotNull(
+        if (recs.isEmpty()) null else effectiveAppLanguage.say("Микс для тебя", "Mix for You", "Мікс для тебе", "Mix für dich", "Miks dla Ciebie") to recs.take(20),
+        if (radio.isEmpty()) null else effectiveAppLanguage.say("Радио YouTube Music", "YouTube Music Radio", "Радіо YouTube Music", "YouTube-Music-Radio", "Radio YouTube Music") to radio.take(20))
+
+    /** Makes the rows «Для тебя»: they stay for half a day, or until somebody asks for new ones. */
+    fun refreshSuggestions(force: Boolean = false) {
+        if (com.lormusic.app.service.Suggestions.filling) return
+        viewModelScope.launch {
+            val (taste, lately) = withContext(Dispatchers.IO) {
+                val played = prefs.getPlayedSongs(); val recent = prefs.getRecentlyPlayedIds(); val place = recent.withIndex().associate { it.value to it.index }
+                val most = kotlin.math.ln(1f + (played.values.maxOfOrNull { it.third } ?: 1))
+                // How often, how lately, and whether it is loved.
+                val all = played.map { (id, song) -> com.lormusic.app.service.Taste(song.first, song.second, .55f * kotlin.math.ln(1f + song.third) / most + .3f * (1f - (place[id] ?: 40) / 40f).coerceIn(0f, 1f) + if (isFavorite(id)) .15f else 0f, id) }
+                val loved = allSongs.value.filter { it.id !in played && isFavorite(it.id) }.map { com.lormusic.app.service.Taste(it.title, it.artist, .2f, it.id) }
+                (all + loved) to recent.take(10).mapNotNull { id -> played[id]?.let { com.lormusic.app.service.Taste(it.first, it.second, 0f, id) } }
+            }
+            if (com.lormusic.app.service.Suggestions.fill(getApplication(), taste, lately, force) && isYtMusicMode.value) ytRadioMixes.value = mixesOf(ytRecommendations.value, emptyList())
+        }
+    }
+
+    private var following: Job? = null
+    /** Songs which the player has put behind the queue by itself. */
+    private val added = HashSet<String>()
+
+    /** Finds what fits after [song], and when nothing is left in the queue the music goes on with it. */
+    private fun followSong(song: Song) {
+        following?.cancel()
+        if (com.lormusic.app.service.RadioStation.on || com.lormusic.app.service.Breaks.isOne(song.id)) return
+        following = viewModelScope.launch {
+            // Whoever skips through the songs asks for nothing.
+            delay(2500)
+            com.lormusic.app.service.Suggestions.follow(song, queue.value)
+            if (currentSong.value?.id == song.id) goOn()
+        }
+    }
+
+    private fun goOn() {
+        val app = getApplication<Application>()
+        if (!com.lormusic.app.service.Suggestions.goesOn(app) || repeatMode.value != RepeatMode.OFF || exoPlayer.hasNextMediaItem() || com.lormusic.app.service.RadioStation.on || com.lormusic.app.service.ExternalPlaybackSession.active) return
+        val there = queue.value.mapTo(HashSet()) { it.id }
+        val more = com.lormusic.app.service.Suggestions.after.filter { it.id !in there && it.id !in hiddenSongIds.value }.take(10); if (more.isEmpty()) return
+        added += more.map { it.id }
+        com.lormusic.app.service.PlayerMemory.know(more)
+        queue.value = queue.value + more
+        exoPlayer.addMediaItems(more.map { it.toMediaItem() })
+    }
+
+    /** Whether the music goes on by itself when the queue is over. Switched off, what is not heard yet leaves the queue. */
+    fun setGoesOn(on: Boolean) {
+        com.lormusic.app.service.Suggestions.goOn(getApplication(), on)
+        if (on) { goOn(); return }
+        for (i in exoPlayer.mediaItemCount - 1 downTo exoPlayer.currentMediaItemIndex + 1) if (exoPlayer.getMediaItemAt(i).mediaId in added) { exoPlayer.removeMediaItem(i); queue.value = queue.value.toMutableList().also { if (i in it.indices) it.removeAt(i) } }
+        added.clear()
+    }
+
+    /** Plays one of the songs which fit after the current one, right after it. */
+    fun playAfter(song: Song) = playNextInQueue(song)
+
     fun refreshYtHomeFeed() {
+        refreshSuggestions()
         val cookie = ytMusicCookie.value
         if (googleAccount.value == null) {
             ytRecommendations.value = emptyList()
@@ -700,37 +761,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val seedSongs = getRecentlyPlayedSongs() + allSongs.value.filter { favoriteIds.value.contains(it.id) }
             val (recs, radioTracks) = YouTubeMusicRepository.loadPersonalizedHomeFeed(seedSongs, cookie)
             ytRecommendations.value = recs
-            val mixes = buildList {
-                if (recs.isNotEmpty()) {
-                    val mixLabel = when (effectiveAppLanguage) {
-                        AppLanguage.EN -> "Mix for You"
-                        AppLanguage.UK -> "Мікс для тебе"
-                        AppLanguage.DE -> "Mix für dich"
-                        AppLanguage.PL -> "Miks dla Ciebie"
-                        else -> "Микс для тебя"
-                    }
-                    add(mixLabel to recs.take(10))
-                }
-                if (radioTracks.isNotEmpty()) {
-                    val radioLabel = when (effectiveAppLanguage) {
-                        AppLanguage.EN -> "YouTube Music Radio"
-                        AppLanguage.UK -> "Радіо YouTube Music"
-                        AppLanguage.DE -> "YouTube-Music-Radio"
-                        AppLanguage.PL -> "Radio YouTube Music"
-                        else -> "Радио YouTube Music"
-                    }
-                    add(radioLabel to radioTracks.take(10))
-                    val nightLabel = when (effectiveAppLanguage) {
-                        AppLanguage.EN -> "Night Vibe"
-                        AppLanguage.UK -> "Нічний вайб"
-                        AppLanguage.DE -> "Nachtstimmung"
-                        AppLanguage.PL -> "Nocny klimat"
-                        else -> "Ночной вайб"
-                    }
-                    add(nightLabel to radioTracks.shuffled().take(8))
-                }
-            }
-            ytRadioMixes.value = mixes
+            ytRadioMixes.value = mixesOf(recs, radioTracks)
             if (ytMyWaveSongs.value.isEmpty() && recs.isNotEmpty()) {
                 ytMyWaveSongs.value = (recs + radioTracks).distinctBy { it.id }.shuffled()
             }
@@ -917,34 +948,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val recs = syncData.homeRecommendations.ifEmpty { syncData.likedSongs }
                 val radioPool = (syncData.likedSongs + syncData.homeRecommendations).distinctBy { it.id }
                 ytRecommendations.value = recs
-                ytRadioMixes.value = buildList {
-                    val mixLabel = when (effectiveAppLanguage) {
-                        AppLanguage.EN -> "Mix for You"
-                        AppLanguage.UK -> "Мікс для тебе"
-                        AppLanguage.DE -> "Mix für dich"
-                        AppLanguage.PL -> "Miks dla Ciebie"
-                        else -> "Микс для тебя"
-                    }
-                    add(mixLabel to recs.take(10))
-                    if (radioPool.isNotEmpty()) {
-                        val radioLabel = when (effectiveAppLanguage) {
-                            AppLanguage.EN -> "YouTube Music Radio"
-                            AppLanguage.UK -> "Радіо YouTube Music"
-                            AppLanguage.DE -> "YouTube-Music-Radio"
-                            AppLanguage.PL -> "Radio YouTube Music"
-                            else -> "Радио YouTube Music"
-                        }
-                        add(radioLabel to radioPool.take(10))
-                        val nightLabel = when (effectiveAppLanguage) {
-                            AppLanguage.EN -> "Night Vibe"
-                            AppLanguage.UK -> "Нічний вайб"
-                            AppLanguage.DE -> "Nachtstimmung"
-                            AppLanguage.PL -> "Nocny klimat"
-                            else -> "Ночной вайб"
-                        }
-                        add(nightLabel to radioPool.shuffled().take(8))
-                    }
-                }
+                ytRadioMixes.value = mixesOf(recs, radioPool)
                 ytMyWaveSongs.value = radioPool.shuffled()
             } else {
                 isLoadingYtFeed.value = false
@@ -1691,6 +1695,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         recordRecentlyPlayed(targetSong)
         recordSongPlay(targetSong)
         loadLyricsFor(targetSong)
+        followSong(targetSong)
 
         startPlaybackServiceIfNeeded()
 
@@ -2281,6 +2286,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
+    }
+
+    /** Puts the songs of a record into the library of YouTube Music here. */
+    fun takeAlbum(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        val saved = (songs + savedYtSongs.value).distinctBy { it.id }
+        savedYtSongs.value = saved; prefs.saveYtSongs(saved)
     }
 
     fun closeArtistProfile() {

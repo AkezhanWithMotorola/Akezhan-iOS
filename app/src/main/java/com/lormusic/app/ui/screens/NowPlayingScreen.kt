@@ -8,7 +8,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import com.lormusic.app.Haptic
 import com.lormusic.app.haptic
-import android.widget.Toast
 import androidx.collection.LruCache
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -116,6 +115,8 @@ fun NowPlayingScreen(
     onSelectSleepTimer: (Int?) -> Unit,
     onPlayFromQueue: (Int) -> Unit,
     onRemoveFromQueue: (Int) -> Unit,
+    onGoesOn: (Boolean) -> Unit = {},
+    onPlayNext: (Song) -> Unit = {},
     onRefreshLyrics: () -> Unit,
     onLyricsShown: () -> Unit = {},
     onOpenSongActions: () -> Unit,
@@ -727,7 +728,7 @@ fun NowPlayingScreen(
                             if (shape.queueBeside) com.lormusic.app.ui.components.QueuePanel(queue, song, isPlaying, {
                                 view.haptic(Haptic.SNAP)
                                 onPlayFromQueue(it)
-                            }, onRemoveFromQueue, Modifier.weight(.95f).fillMaxHeight().padding(vertical = 12.dp))
+                            }, onRemoveFromQueue, Modifier.weight(.95f).fillMaxHeight().padding(vertical = 12.dp)) { com.lormusic.app.ui.components.AfterThisSong(song, queue, onGoesOn, onPlayNext) }
                         }
                     }
                 }
@@ -816,7 +817,7 @@ fun NowPlayingScreen(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                 )
                 LazyColumn(
-                    modifier = Modifier.heightIn(max = 420.dp),
+                    modifier = Modifier.heightIn(max = 560.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                 ) {
                     itemsIndexed(queue, key = { idx, s -> "${s.id}_$idx" }) { index, qSong ->
@@ -841,6 +842,7 @@ fun NowPlayingScreen(
                             }
                         }
                     }
+                    item(key = "after") { com.lormusic.app.ui.components.AfterThisSong(song, queue, onGoesOn, onPlayNext) }
                 }
             }
         }

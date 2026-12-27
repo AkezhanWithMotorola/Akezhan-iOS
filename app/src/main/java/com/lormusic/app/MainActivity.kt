@@ -62,6 +62,7 @@ import com.lormusic.app.viewmodel.PlayerViewModel
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
@@ -304,11 +305,10 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
             activity?.finish()
         } else {
             lastBackPressTime = now
-            android.widget.Toast.makeText(context, currentStrings.pressBackAgainToExit, android.widget.Toast.LENGTH_SHORT).show()
+            Toasts.show(context, currentStrings.pressBackAgainToExit, sign = Toasts.Sign.NONE)
         }
     }
 
-    val snackbarHostState = remember { SnackbarHostState() }
     val banners = remember { com.lormusic.app.ui.components.GlassBannerState() }
     val noticeSwitches = remember { NoticeSwitches.of(context) }
     fun onScreen() = (context as? androidx.activity.ComponentActivity)?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) == true
@@ -344,7 +344,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
     }
     LaunchedEffect(statusMessage) {
         statusMessage?.let { msg ->
-            snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+            Toasts.show(context, msg)
             playerViewModel.clearStatusMessage()
         }
     }
@@ -553,7 +553,9 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                         onNext = playerViewModel::skipNext,
                                         onOpenPlayer = {
                                             showNowPlaying = true
-                                        }
+                                        },
+                                        onOpenArtist = playerViewModel::openArtistProfile,
+                                        onTakeAlbum = playerViewModel::takeAlbum
                                     )
                                 }
                             }
@@ -615,7 +617,8 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                             onOpenLorraine = { button -> lorraineButton = button; showLorraine = true },
                                             onOpenTagFix = { showTagFixSheet = true },
                                             onOpenYtMusic = { playerViewModel.enterYtMusicMode() },
-                                            onOpenSoundCloud = { playerViewModel.enterSoundCloudMode() }
+                                            onOpenSoundCloud = { playerViewModel.enterSoundCloudMode() },
+                                            onSuggestions = playerViewModel::refreshSuggestions
                                         )
 
                                         LorTab.PLAYLISTS -> PlaylistsScreen(
@@ -781,61 +784,8 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(bottom = bottomControlsHeight + 8.dp)
-                ) {
-                    SnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        snackbar = { data ->
-                            Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                tonalElevation = 6.dp,
-                                shadowElevation = 8.dp,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (data.visuals.message.startsWith("Достижение открыто · ")) Icons.Filled.EmojiEvents else Icons.Filled.Info,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Text(
-                                        text = data.visuals.message,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    data.visuals.actionLabel?.let { actionLabel ->
-                                        TextButton(
-                                            onClick = { data.performAction() },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                        ) {
-                                            Text(
-                                                text = actionLabel,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    )
-                }
+                val low = if (showNowPlaying) 0 else bottomControlsHeight.value.toInt(); val dark = MaterialTheme.colorScheme.background.luminance() < .5f
+                SideEffect { Toasts.above = low; Toasts.dark = dark }
 
                 Box(
                     modifier = Modifier
@@ -1179,6 +1129,8 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                     playerViewModel.setQueueAndPlay(queue, idx, false)
                                 },
                                 onRemoveFromQueue = playerViewModel::removeQueueItemAt,
+                                onGoesOn = playerViewModel::setGoesOn,
+                                onPlayNext = playerViewModel::playAfter,
                                 onRefreshLyrics = { playerViewModel.loadLyricsFor(song) },
                                 onLyricsShown = { playerViewModel.timeWordsOf(song) },
                                 onTranslateLyrics = {
