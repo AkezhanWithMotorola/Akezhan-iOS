@@ -1487,7 +1487,7 @@ internal fun ProfileScreen(
                 SettingsCategory.NAVIGATION -> strings.settingsCategoryNavigation
                 SettingsCategory.PLAYBACK -> strings.settingsCategoryPlayback
                 SettingsCategory.ACHIEVEMENTS -> beta190Text("Достижения", "Achievements", "Досягнення", "Erfolge", "Osiągnięcia")
-                SettingsCategory.VERIFICATION -> beta190Text("Верификация", "Verification", "Верифікація", "Verifizierung", "Weryfikacja")
+                SettingsCategory.VERIFICATION -> beta190Text("Аккаунт", "Account", "Акаунт", "Konto", "Konto")
                 SettingsCategory.BETA -> strings.settingsCategoryBeta
                 SettingsCategory.SYSTEM -> strings.settingsCategorySystem
                 null -> strings.navSettings

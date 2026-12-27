@@ -19,6 +19,8 @@
 | `RESEND_API_KEY` | ключ Resend |
 | `MAIL_FROM` | например `AkeHook <onboarding@resend.dev>` |
 | `BOT_TOKEN` | не обязательно: токен бота от @BotFather, если заявки нужны и в Telegram |
+| `GOOGLE_ID`, `GOOGLE_SECRET` | не обязательно: вход через Google. console.cloud.google.com → APIs & Services → Credentials → OAuth client ID → Web application, Authorized redirect URI: `https://адрес-сайта/auth/google` |
+| `GITHUB_ID`, `GITHUB_SECRET` | не обязательно: вход через GitHub. github.com → Settings → Developer settings → OAuth Apps → New, callback URL: `https://адрес-сайта/auth/github` |
 | `SITE_URL` | не обязательно: адрес сайта, если он не тот, который дал Vercel |
 
 5. **Deploy**, затем вписать адрес сайта в приложении: Настройки → Верификация → Адрес сервера. Чтобы он был в сборке сразу, добавить в `gradle.properties` строку `akehook.verify=https://…`.
@@ -28,6 +30,10 @@
 ## Бот в Telegram
 
 С `BOT_TOKEN` сайт сам подключает бота при первом запросе. Автор пишет боту `/start` и один раз присылает `OWNER_KEY` (бот удаляет это сообщение). Дальше каждая заявка приходит с кнопками: выдать бейдж, отклонить, открыть на сайте. `/requests` показывает очередь, `/user Имя` находит пользователя, `/stop` отключает заявки. Если сменить `OWNER_KEY`, прислать его нужно заново. Бота, у которого уже есть чужой webhook, сайт не трогает.
+
+## Вход через платформы
+
+Вход через Telegram работает сразу, как подключён бот. Google и GitHub появляются в приложении, когда на сайте есть их ключи. Сайт просит только номер и имя (`openid profile`, публичный профиль GitHub) и не хранит токены платформ. После входа на другом телефоне возвращаются имя и бейдж. Одновременно помнятся последние пять телефонов.
 
 ## Кто что может
 

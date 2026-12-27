@@ -61,7 +61,7 @@ internal fun ProfileCard(open: () -> Unit) {
             Avatar(me?.name)
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(me?.name ?: beta190Text("Верификация", "Verification", "Верифікація", "Verifizierung", "Weryfikacja"), Modifier.weight(1f, false), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(me?.name ?: beta190Text("Войти в AkeHook", "Sign in to AkeHook", "Увійти в AkeHook", "Bei AkeHook anmelden", "Zaloguj się do AkeHook"), Modifier.weight(1f, false), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     me?.badge?.let { Spacer(Modifier.width(6.dp)); BadgeMark(it, 20.dp) }
                 }
                 Text(line(me), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -73,7 +73,7 @@ internal fun ProfileCard(open: () -> Unit) {
 
 @Composable
 private fun line(me: VerifiedUser?) = when {
-    me == null -> beta190Text("Имя и синяя галочка", "A name and a blue check", "Ім'я та синя галочка", "Ein Name und ein blaues Häkchen", "Nazwa i niebieski znaczek")
+    me == null -> beta190Text("Telegram, Google, GitHub или просто имя", "Telegram, Google, GitHub or just a name", "Telegram, Google, GitHub або просто ім'я", "Telegram, Google, GitHub oder nur ein Name", "Telegram, Google, GitHub albo sama nazwa")
     me.badge == Badge.AUTHOR -> Badge.AUTHOR.title()
     me.badge != null -> note(me)
     me.state == VerifiedUser.State.WAITING -> beta190Text("Заявка в очереди: ${me.place ?: "…"}", "In the queue: ${me.place ?: "…"}", "Заявка в черзі: ${me.place ?: "…"}", "In der Warteschlange: ${me.place ?: "…"}", "W kolejce: ${me.place ?: "…"}")
@@ -106,6 +106,11 @@ private fun words(code: String?): String? = when (code) {
     "slow_down" -> beta190Text("Слишком много попыток, попробуй позже", "Too many attempts, try later", "Забагато спроб, спробуй пізніше", "Zu viele Versuche, später noch einmal", "Za dużo prób, spróbuj później")
     "wrong_key" -> beta190Text("Ключ не подходит", "The key is wrong", "Ключ не підходить", "Der Schlüssel stimmt nicht", "Klucz nie pasuje")
     "no_such_user" -> beta190Text("Такого пользователя нет", "There is no such user", "Такого користувача немає", "Diesen Nutzer gibt es nicht", "Nie ma takiego użytkownika")
+    "wrong_code" -> beta190Text("Код не подходит", "The code is wrong", "Код не підходить", "Der Code stimmt nicht", "Kod nie pasuje")
+    "not_yet" -> beta190Text("Платформа ещё не подтвердила вход", "The platform has not confirmed yet", "Платформа ще не підтвердила вхід", "Die Plattform hat noch nicht bestätigt", "Platforma jeszcze nie potwierdziła")
+    "login_is_over" -> beta190Text("Время вышло. Начни вход заново", "Too late. Start again", "Час вийшов. Почни вхід заново", "Zu spät. Beginne neu", "Czas minął. Zacznij od nowa")
+    "linked_elsewhere" -> beta190Text("Этот аккаунт уже подключён к другому имени", "This account belongs to another name already", "Цей акаунт уже підключено до іншого імені", "Dieses Konto gehört schon zu einem anderen Namen", "To konto należy już do innej nazwy")
+    "no_browser" -> beta190Text("На телефоне нет браузера", "There is no browser on this phone", "На телефоні немає браузера", "Kein Browser auf diesem Telefon", "Brak przeglądarki")
     "already_done" -> beta190Text("Заявку уже разобрали", "Somebody has decided already", "Заявку вже розглянули", "Schon entschieden", "Już rozpatrzono")
     else -> beta190Text("Не получилось, попробуй ещё раз", "That did not work, try again", "Не вийшло, спробуй ще раз", "Das hat nicht geklappt", "Nie udało się, spróbuj ponownie")
 }
@@ -120,7 +125,7 @@ internal fun VerificationContent() {
     LaunchedEffect(Unit) { go { Verification.refresh(context) } }
     val me = Verification.me
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
-        if (Verification.server.isEmpty()) Address(null) else if (me == null) NewName(busy) { name -> go { Verification.register(context, name); view.haptic(Haptic.SNAP) } } else {
+        if (Verification.server.isEmpty()) Address(null) else if (me == null) { SignInCard(busy, ::go); if (Verification.signIn == null) NewName(busy) { name -> go { Verification.register(context, name); view.haptic(Haptic.SNAP) } } } else {
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Avatar(me.name, 92.dp); Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -135,6 +140,7 @@ internal fun VerificationContent() {
             }
         }
         Text(words(wrong).orEmpty(), Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        if (me != null && Verification.server.isNotEmpty()) SignInCard(busy, ::go)
         if (me?.decides == true) Requests(me)
         if (me?.badge == Badge.AUTHOR) People()
         if (Verification.server.isNotEmpty()) { var more by remember { mutableStateOf(false) }

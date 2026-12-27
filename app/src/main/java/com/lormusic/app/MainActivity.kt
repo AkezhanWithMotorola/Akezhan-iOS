@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        AppNotices.readIntent(intent)
+        AppNotices.readIntent(intent); com.lormusic.app.data.Verification.arrive(this, intent)
         enableEdgeToEdge()
         // The picture of the start would be drawn under everything for as long as the app is open.
         window.setBackgroundDrawableResource(R.color.splash_back)
@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
                 blueControls = playerViewModel.useLiquidGlass.value && !playerViewModel.pureMaterialYou.value && isLiquidGlassSupported()
             ) {
                 com.lormusic.app.keyboard.KeyboardHost(playerViewModel.effectiveAppLanguage.code) {
-                    com.lormusic.app.ui.components.SplashHost { com.lormusic.app.ui.components.ParallaxHost { LorMusicMainContent(playerViewModel) } }
+                    com.lormusic.app.ui.components.SplashHost { com.lormusic.app.ui.components.ParallaxHost { LorMusicMainContent(playerViewModel); com.lormusic.app.ui.screens.SignInWatch() } }
                 }
             }
         }
@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        AppNotices.readIntent(intent)
+        AppNotices.readIntent(intent); com.lormusic.app.data.Verification.arrive(this, intent)
     }
 }
 

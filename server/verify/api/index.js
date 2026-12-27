@@ -2,6 +2,7 @@ import { app } from '../lib/app.js'
 import { stored } from '../lib/wire.js'
 import { resend } from '../lib/mail.js'
 import { telegram } from '../lib/bot.js'
+import { platforms } from '../lib/login.js'
 
 // Copied values often bring a space, a line end or quotation marks along.
 const env = Object.fromEntries(Object.entries(process.env).map(([k, v]) => [k, v.trim().replace(/^(['"])(.*)\1$/, '$2')]))
@@ -9,6 +10,7 @@ const answer = app({
   store: stored(env),
   mail: resend(env.RESEND_API_KEY, env.MAIL_FROM),
   say: env.BOT_TOKEN ? telegram(env.BOT_TOKEN) : null,
+  ways: platforms(env),
   secret: env.SITE_SECRET, ownerKey: env.OWNER_KEY, ownerMail: env.OWNER_EMAIL,
   // The address in the mails is ours and never what a request says about itself.
   site: env.SITE_URL || (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : ''),

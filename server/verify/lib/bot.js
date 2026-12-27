@@ -22,7 +22,7 @@ const now = u => (u.badge ? BADGES[u.badge]?.title ?? 'Автор' : u.state ===
  * The requests in Telegram, for the author. Who sends the key of the author once in a private chat gets every request with its buttons.
  * Messages are plain text, so a name cannot bring formatting or links of its own along.
  */
-export const bot = ({ say, store, read, decide, limit, link, ownerKey, same, secret, site }) => {
+export const bot = ({ login, say, store, read, decide, limit, link, ownerKey, same, secret, site }) => {
   const hook = `${site}/api/telegram`
   const word = createHmac('sha256', secret ?? '').update('telegram').digest('hex')
 
@@ -45,6 +45,11 @@ export const bot = ({ say, store, read, decide, limit, link, ownerKey, same, sec
 
   const message = async m => {
     const chat = m.chat.id, text = String(m.text ?? '').trim(), send = x => say('sendMessage', { chat_id: chat, ...(typeof x === 'string' ? { text: x } : x) })
+    const signing = /^\/start login_([\w-]{22})$/.exec(text)
+    if (signing) {
+      let code = null; try { code = await login.told(signing[1], m.from) } catch (e) { if (!e.code) throw e; return send('Слишком много попыток. Попробуй завтра.') }
+      return send(code ? `Код для входа в AkeHook: ${code}\n\nВведи его в приложении. Код живёт десять минут. Никому его не говори. Если ты сейчас не входишь в AkeHook, просто не отвечай.` : 'Эта ссылка уже не подходит. Начни вход в приложении заново.')
+    }
     const all = await friends()
     if (!all.includes(chat)) {
       if (!text || text.startsWith('/')) return send('Это бот автора AkeHook. Пришли ключ автора одним сообщением, и заявки на верификацию будут приходить сюда. Сообщение с ключом я сразу удалю.')

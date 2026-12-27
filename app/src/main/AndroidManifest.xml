@@ -75,7 +75,15 @@
             android:windowSoftInputMode="adjustResize"
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
-            android:theme="@style/Theme.LorMusic" />
+            android:theme="@style/Theme.LorMusic">
+            <!-- The way back from the browser after signing in. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="akehook" android:host="auth" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".CrashActivity"

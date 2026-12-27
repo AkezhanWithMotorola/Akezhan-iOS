@@ -1,8 +1,9 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { BADGES, NOTE, name as named, twin } from './words.js'
 import { requestMail } from './mail.js'
-import { page, message } from './page.js'
+import { page, message, goBack } from './page.js'
 import { bot as robot } from './bot.js'
+import { logins } from './login.js'
 
 const DAY = 86400, LINK_DAYS = 7
 const sha = s => createHash('sha256').update(String(s)).digest('hex')
@@ -13,7 +14,7 @@ class No extends Error { constructor(status, code) { super(code); this.status = 
  * Verification for AkeHook. A user is a name and a secret which the app has made up on the phone; there are no passwords and no addresses of users.
  * In the store: user:<id>, name:<name> (whose it is), queue (who waits, by time).
  */
-export const app = ({ store, mail, secret, ownerKey, ownerMail, site, say, now = Date.now }) => {
+export const app = ({ store, mail, secret, ownerKey, ownerMail, site, say, ways = {}, now = Date.now }) => {
   const read = async id => (/^[a-z0-9]{12}$/.test(id ?? '') ? JSON.parse((await store('GET', `user:${id}`)) ?? 'null') : null)
   const write = u => store('SET', `user:${u.id}`, JSON.stringify(u))
   const limit = async (what, who, most, seconds) => {
@@ -32,12 +33,13 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, say, now =
 
   const who = async req => {
     const m = /^Bearer ([a-z0-9]{12})\.([\w-]{40,64})$/.exec(req.headers.authorization ?? ''); const u = m && (await read(m[1]))
-    if (!u || !same(sha(m[2]), u.key)) throw new No(401, 'who_are_you')
-    return u
+    const key = m && sha(m[2])
+    if (!u || ![u.key, ...(u.keys ?? [])].some(k => k && same(key, k))) throw new No(401, 'who_are_you')
+    req.key = key; return u
   }
   const shown = async u => {
     const place = u.state === 'waiting' ? await store('ZRANK', 'queue', u.id) : null
-    return { id: u.id, name: u.name, badge: u.badge ?? null, note: u.note ?? null, state: u.badge ? 'done' : u.state ?? 'none', asked: u.asked ?? null, place: place === null ? null : place + 1, waiting: place === null ? null : await store('ZCARD', 'queue') }
+    return { id: u.id, name: u.name, badge: u.badge ?? null, note: u.note ?? null, state: u.badge ? 'done' : u.state ?? 'none', asked: u.asked ?? null, links: Object.fromEntries(Object.entries(u.links ?? {}).map(([w, l]) => [w, l.name])), place: place === null ? null : place + 1, waiting: place === null ? null : await store('ZCARD', 'queue') }
   }
   const power = u => (u.badge === 'author' ? 'author' : u.badge === 'coauthor' ? 'coauthor' : null)
 
@@ -54,17 +56,35 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, say, now =
     return u
   }
 
-  const bot = say && robot({ say, store, read, decide, limit, link, ownerKey, same, secret, site })
+  const enter = async wish => {
+    const name = named(wish); if (!name) throw new No(400, 'bad_name')
+    const id = [...randomBytes(12)].map(b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''), key = randomBytes(32).toString('base64url')
+    if (!(await store('SET', `name:${twin(name)}`, id, 'NX'))) throw new No(409, 'name_taken')
+    const user = { id, name, key: sha(key), made: now(), state: 'none' }; await write(user)
+    return { user, key }
+  }
+  const login = logins({ store, read, write, limit, near, No, same, secret, site, ways, say })
+  const maybe = async req => (req.headers.authorization ? who(req) : null)
+
+  const bot = say && robot({ login, say, store, read, decide, limit, link, ownerKey, same, secret, site })
 
   const doors = {
     async 'POST /api/register'(req) {
-      const name = named(req.data.name); if (!name) throw new No(400, 'bad_name')
+      if (!named(req.data.name)) throw new No(400, 'bad_name')
       await near('register', req, 5, 200)
-      const id = [...randomBytes(12)].map(b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''), key = randomBytes(32).toString('base64url')
-      if (!(await store('SET', `name:${twin(name)}`, id, 'NX'))) throw new No(409, 'name_taken')
-      const u = { id, name, key: sha(key), made: now(), state: 'none' }; await write(u)
-      return { ...(await shown(u)), key }
+      const { user, key } = await enter(req.data.name)
+      return { ...(await shown(user)), key }
     },
+    async 'GET /api/ways'() { return { ways: login.offered() } },
+    /** With the key of a user the platform is added to them, without one it signs in. */
+    async 'POST /api/login'(req) { return login.start(req, await maybe(req)) },
+    async 'POST /api/finish'(req) {
+      if (req.data.name !== undefined && !named(req.data.name)) throw new No(400, 'bad_name')
+      const r = await login.finish(req, await maybe(req), async name => { await near('register', req, 5, 200); return enter(name) })
+      return r.user ? { ...(await shown(r.user)), ...(r.key && { key: r.key }) } : r
+    },
+    async 'POST /api/unlink'(req) { const u = await who(req); await login.part(u, req.data.way); return shown(u) },
+    async 'POST /api/leave'(req) { const u = await who(req); await login.leave(u, req.key); return {} },
     async 'GET /api/me'(req) { return shown(await who(req)) },
     async 'POST /api/name'(req) {
       const u = await who(req), name = named(req.data.name); if (!name) throw new No(400, 'bad_name')
@@ -120,8 +140,14 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, say, now =
 
   if (bot) doors['POST /api/telegram'] = async req => { if (!(await bot.hear(req.data, req.headers['x-telegram-bot-api-secret-token']))) throw new No(403, 'not_yours'); return {} }
 
+  const came = async (way, req) => {
+    let to = null; try { to = await login.came(way, req.query) } catch (e) { console.error(String(e.message)) }
+    return to ? goBack(to) : message('Войти не получилось', 'Вернись в AkeHook и начни вход заново: ссылка живёт десять минут и подходит один раз.', 400)
+  }
   const pages = {
     async 'GET /'() { return message('AkeHook', 'Здесь выдают бейджи. Заявку можно подать в приложении: Настройки → Верификация.') },
+    async 'GET /auth/google'(req) { return came('google', req) },
+    async 'GET /auth/github'(req) { return came('github', req) },
     // Mail programs open links to look at them: opening it changes nothing.
     async 'GET /review'(req) {
       const id = signed(req.query); if (!id) return message('Ссылка не подходит', 'Она устарела или скопирована не полностью. Заявка осталась в приложении автора.', 403)
