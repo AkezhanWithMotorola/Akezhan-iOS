@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.lormusic.app.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -108,12 +109,19 @@ object Verification {
         return user.also { me = it }
     }
 
-    private suspend fun call(path: String, body: JSONObject? = null, post: Boolean = body != null, named: Boolean = true): JSONObject = withContext(Dispatchers.IO) {
+    /** The guard in front of the site sometimes wants a browser to prove itself, at random. The site itself has not seen such a request, so it is safe to send it again. */
+    private suspend fun call(path: String, body: JSONObject? = null, post: Boolean = body != null, named: Boolean = true): JSONObject {
+        for (wait in longArrayOf(600, 1500, 3000)) try { return once(path, body, post, named) } catch (e: Refused) { if (e.code != "guarded") throw e; delay(wait) }
+        return once(path, body, post, named)
+    }
+
+    private suspend fun once(path: String, body: JSONObject?, post: Boolean, named: Boolean): JSONObject = withContext(Dispatchers.IO) {
         if (server.isEmpty()) throw Refused("no_server")
         val c = (URL(server + path).openConnection() as HttpURLConnection).apply { connectTimeout = 12_000; readTimeout = 20_000; instanceFollowRedirects = false; if (named && key != null) setRequestProperty("Authorization", "Bearer ${me?.id}.$key") }
         try {
             if (post) { c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Content-Type", "application/json"); c.outputStream.use { it.write((body ?: JSONObject()).toString().toByteArray()) } }
             val good = c.responseCode in 200..299
+            if (c.getHeaderField("x-vercel-mitigated") != null) throw Refused("guarded")
             val text = (if (good) c.inputStream else c.errorStream)?.use { it.readBytes().decodeToString() }.orEmpty()
             val said = runCatching { JSONObject(text) }.getOrNull() ?: throw Refused("no_server")
             if (!good) throw Refused(said.optString("error", "not_ready"))
