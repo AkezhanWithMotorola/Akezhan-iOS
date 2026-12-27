@@ -39,8 +39,11 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, say, ways 
   }
   const shown = async u => {
     const place = u.state === 'waiting' ? await store('ZRANK', 'queue', u.id) : null
-    return { id: u.id, name: u.name, badge: u.badge ?? null, note: u.note ?? null, state: u.badge ? 'done' : u.state ?? 'none', asked: u.asked ?? null, links: Object.fromEntries(Object.entries(u.links ?? {}).map(([w, l]) => [w, l.name])), place: place === null ? null : place + 1, waiting: place === null ? null : await store('ZCARD', 'queue') }
+    return { id: u.id, name: u.name, badge: u.badge ?? null, note: u.note ?? null, state: u.badge ? 'done' : u.state ?? 'none', asked: u.asked ?? null, place: place === null ? null : place + 1, waiting: place === null ? null : await store('ZCARD', 'queue') }
   }
+  /** What only the user themselves sees: the platforms, and what comes back with them on another phone. */
+  const own = async u => ({ ...(await shown(u)), links: Object.fromEntries(Object.entries(u.links ?? {}).map(([w, l]) => [w, l.name])), awards: u.awards ?? [], track: u.track ?? null })
+  const line = (s, most) => String(s ?? '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, most)
   const power = u => (u.badge === 'author' ? 'author' : u.badge === 'coauthor' ? 'coauthor' : null)
 
   /** @param by "author" or "coauthor". @param badge one of [BADGES], or "none": the request is refused, or the badge is taken away. */
@@ -73,7 +76,7 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, say, ways 
       if (!named(req.data.name)) throw new No(400, 'bad_name')
       await near('register', req, 5, 200)
       const { user, key } = await enter(req.data.name)
-      return { ...(await shown(user)), key }
+      return { ...(await own(user)), key }
     },
     async 'GET /api/ways'() { return { ways: login.offered() } },
     /** With the key of a user the platform is added to them, without one it signs in. */
@@ -81,35 +84,47 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, say, ways 
     async 'POST /api/finish'(req) {
       if (req.data.name !== undefined && !named(req.data.name)) throw new No(400, 'bad_name')
       const r = await login.finish(req, await maybe(req), async name => { await near('register', req, 5, 200); return enter(name) })
-      return r.user ? { ...(await shown(r.user)), ...(r.key && { key: r.key }) } : r
+      return r.user ? { ...(await own(r.user)), ...(r.key && { key: r.key }) } : r
     },
-    async 'POST /api/unlink'(req) { const u = await who(req); await login.part(u, req.data.way); return shown(u) },
+    async 'POST /api/unlink'(req) { const u = await who(req); await login.part(u, req.data.way); return own(u) },
     async 'POST /api/leave'(req) { const u = await who(req); await login.leave(u, req.key); return {} },
-    async 'GET /api/me'(req) { return shown(await who(req)) },
+    async 'GET /api/me'(req) { return own(await who(req)) },
     async 'POST /api/name'(req) {
       const u = await who(req), name = named(req.data.name); if (!name) throw new No(400, 'bad_name')
       // The badge was given to a name which was looked at; only the author may be called as they like.
       if (u.badge && u.badge !== 'author' || u.state === 'waiting') throw new No(409, 'name_is_fixed')
       await limit('name', u.id, 5, DAY)
       if (twin(name) !== twin(u.name)) { if (!(await store('SET', `name:${twin(name)}`, u.id, 'NX'))) throw new No(409, 'name_taken'); await store('DEL', `name:${twin(u.name)}`) }
-      u.name = name; await write(u); return shown(u)
+      u.name = name; await write(u); return own(u)
     },
     async 'POST /api/request'(req) {
       const u = await who(req)
       if (u.badge) throw new No(409, 'has_badge')
-      if (u.state === 'waiting') return shown(u)
+      if (u.state === 'waiting') return own(u)
       if (u.refused && now() - u.refused < DAY * 1000) throw new No(429, 'refused_today')
       await limit('request', u.id, 4, DAY); await near('requests', req, 8, 200)
       u.state = 'waiting'; u.asked = now(); await write(u); await store('ZADD', 'queue', u.asked, u.id)
-      const out = await shown(u)
+      const out = await own(u)
       // The request stands also when neither the mail nor the message goes out: it is in the app of the author.
       const sure = async f => { try { return (await f()) !== false } catch (e) { console.error(String(e.message)); return false } }
       ;[out.mailed, out.told] = await Promise.all([sure(() => mail({ to: ownerMail, ...requestMail({ user: u, place: out.place, link: link(u.id) }) })), sure(async () => (bot ? bot.tell(u, out.place) : false))])
       return out
     },
+    /** Achievements only grow; the favourite song of the profile is the last one, or none. */
+    async 'POST /api/profile'(req) {
+      const u = await who(req), { awards, track } = req.data; await limit('profile', u.id, 200, DAY)
+      if (Array.isArray(awards)) u.awards = [...new Set([...(u.awards ?? []), ...awards.filter(n => Number.isInteger(n) && n > 0 && n < 1000)])].sort((a, b) => a - b).slice(0, 200)
+      if (track === null) delete u.track
+      else if (track && typeof track === 'object') {
+        const t = { id: line(track.id, 80), title: line(track.title, 120), artist: line(track.artist, 120), art: /^https:\/\/[^\s"<>]{4,300}$/.test(track.art ?? '') ? track.art : null }
+        if (!t.title) throw new No(400, 'bad_request')
+        u.track = t
+      }
+      await write(u); return own(u)
+    },
     async 'POST /api/withdraw'(req) {
       const u = await who(req); if (u.state === 'waiting') { u.state = 'none'; await write(u); await store('ZREM', 'queue', u.id) }
-      return shown(u)
+      return own(u)
     },
     async 'POST /api/author'(req) {
       const u = await who(req); await near('author', req, 5, 20)
@@ -117,7 +132,7 @@ export const app = ({ store, mail, secret, ownerKey, ownerMail, site, say, ways 
       const before = await read(await store('GET', 'author'))
       if (before && before.id !== u.id) { before.badge = null; before.note = null; before.state = 'none'; await write(before) }
       u.badge = 'author'; u.note = null; u.state = 'done'; await write(u); await store('SET', 'author', u.id); await store('ZREM', 'queue', u.id)
-      return shown(u)
+      return own(u)
     },
     async 'GET /api/requests'(req) {
       const p = power(await who(req)); if (!p) throw new No(403, 'not_yours')

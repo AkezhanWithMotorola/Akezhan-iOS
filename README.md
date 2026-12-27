@@ -42,7 +42,8 @@
 - Sign-in pages, links and what Lorraine finds on the web open in a browser like Safari: three layouts, tabs, bookmarks, search on the page, share sheet.
 - A keyboard of iOS for the fields of the app and for pages: Russian, English, Kazakh, Ukrainian, German, Polish, suggestions, emoji, dictation. What is typed is kept nowhere.
 
-### ✅ Verified users
+### ✅ Account and verified users
+- Sign in with Telegram, Google or GitHub, or only with a name: badge, achievements and favourite song come back on another phone.
 - Badges, the queue and the page for the author run on a small site of one's own ([how](server/verify/README.md)).
 
 ### 📻 Radio Akezhan
@@ -50,6 +51,13 @@
 - **Request desk**: ask for a song or a mood in your own words; it is found while the current song plays.
 - Voices, effects, jingles and samplers are made on the phone ([how](tools/radio/README.md)). What the hosts say is written by Lorraine for the moment: by the language model connected to her, or without one by her own small one on the phone.
 - Gemma 4 E2B can lead the show on the phone, without internet: the listener turns it on in the settings of the radio and it is loaded once ([how](tools/gemma/README.md)).
+
+### ♟️ Checkers with the cat
+- A cat plays checkers by itself on the phone: it looks at the board, thinks aloud, reaches over and moves the piece with its paw. It thinks with the network of AlphaCheckers-Zero and a tree search, on three levels, without internet ([how](tools/checkers/export.py)).
+
+### ✨ Recommendations
+- Rows made for the listener and songs which fit after the current one, from ListenBrainz and the radio of YouTube Music. The queue can go on by itself.
+- The page of an artist with photo or film, the logo of the artist, latest release, top songs, concerts and similar artists.
 
 ### 🎤 Lyrics & Covers
 - Lyrics move line by line on springs, every word fills while it is sung, a second singer stands on the right and the choir below; the background is made of the cover and swells with the bass.

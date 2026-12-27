@@ -56,6 +56,8 @@ internal object StarredArtists {
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("starred_artists", Context.MODE_PRIVATE)
     fun all(context: Context): Set<String> = known ?: prefs(context).getStringSet("names", null).orEmpty().toSet().also { known = it }
     fun has(context: Context, name: String) = SameSong.plain(name) in all(context)
+    /** Without the disk: false until somebody has asked with [all]. */
+    fun known(name: String) = known?.contains(SameSong.plain(name)) == true
     fun turn(context: Context, name: String): Boolean {
         val key = SameSong.plain(name); val now = all(context); val on = key !in now
         known = (if (on) now + key else now - key).also { prefs(context).edit().putStringSet("names", it).apply() }

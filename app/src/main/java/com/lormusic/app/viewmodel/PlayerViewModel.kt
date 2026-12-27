@@ -744,6 +744,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         added.clear()
     }
 
+    /** The favourite song on the page of the account. */
+    fun putInProfile(song: Song) {
+        val app = getApplication<Application>(); val language = effectiveAppLanguage
+        viewModelScope.launch {
+            try {
+                com.lormusic.app.data.Verification.track(app, com.lormusic.app.data.ProfileTrack(song.id, song.title, song.artist, song.albumArtUri?.takeIf { it.startsWith("https://") }))
+                com.lormusic.app.Toasts.done(app, language.say("В профиле", "In your profile", "У профілі", "Im Profil", "W profilu"), song.title)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { com.lormusic.app.Toasts.error(app, language.say("Сервер не отвечает", "The server does not answer", "Сервер не відповідає", "Der Server antwortet nicht", "Serwer nie odpowiada")) }
+        }
+    }
+
     /** Plays one of the songs which fit after the current one, right after it. */
     fun playAfter(song: Song) = playNextInQueue(song)
 
@@ -778,7 +789,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val r2 = if (r1.size < 50) YouTubeMusicRepository.searchYtMusic("$moodQuery hits radio", limit = 35, cookie = cookie) else emptyList()
                 (r1 + r2).distinctBy { it.id }.take(50)
             } else {
-                YouTubeMusicRepository.loadMyWaveTracks(seedSongs, YouTubeMusicRepository.WaveMood.FOR_YOU, cookie = cookie)
+                // What fits the taste goes first; the queries by mood only fill it up.
+                val own = com.lormusic.app.service.Suggestions.shelves.filter { it.kind != com.lormusic.app.service.Shelf.Kind.LIKE }.flatMap { it.songs }.distinctBy { it.id }.shuffled()
+                if (own.size >= 30) own else (own + YouTubeMusicRepository.loadMyWaveTracks(seedSongs, YouTubeMusicRepository.WaveMood.FOR_YOU, cookie = cookie)).distinctBy { it.id }
             }
             ytMyWaveSongs.value = wave.take(50)
         }

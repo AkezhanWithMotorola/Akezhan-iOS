@@ -111,7 +111,7 @@ internal object Suggestions {
         found.filter { key(it.title, it.artist) !in there && !SameSong.title(it.title, song.title) }.take(count)
     }
 
-    private fun favour(song: Song) = (if (song.isLocal) 1.12f else 1f) * (if (Recommended.loved(song.id)) 1.08f else 1f)
+    private fun favour(song: Song) = (if (song.isLocal) 1.12f else 1f) * (if (Recommended.loved(song.id)) 1.08f else 1f) * (if (com.lormusic.app.ui.components.StarredArtists.known(song.artist)) 1.15f else 1f)
 
     /** Looks for what fits after [song] and shows it when it is found. */
     suspend fun follow(song: Song, heard: Collection<Song>) {
@@ -126,6 +126,7 @@ internal object Suggestions {
      * @param lately keys are made from these: they were heard a short while ago. @return false when there was no answer.
      */
     suspend fun fill(context: Context, taste: List<Taste>, lately: List<Taste>, force: Boolean = false): Boolean {
+        com.lormusic.app.ui.components.StarredArtists.all(context)
         if (filling) return false
         val file = File(context.filesDir, "suggestions.json")
         if (shelves.isEmpty()) withContext(Dispatchers.IO) { runCatching { read(file.readText()) }.getOrNull() }?.let { shelves = it }

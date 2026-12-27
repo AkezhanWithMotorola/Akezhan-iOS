@@ -222,9 +222,9 @@ fun MiniPlayer(
                     },
                     modifier = Modifier.size(36.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipPrevious,
-                        contentDescription = strings.previousTrack,
+                    com.lormusic.app.ui.components.SkipIcon(
+                        next = false,
+                        label = strings.previousTrack,
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -244,9 +244,9 @@ fun MiniPlayer(
                     },
                     modifier = Modifier.size(36.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipNext,
-                        contentDescription = strings.nextTrack,
+                    com.lormusic.app.ui.components.SkipIcon(
+                        next = true,
+                        label = strings.nextTrack,
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }

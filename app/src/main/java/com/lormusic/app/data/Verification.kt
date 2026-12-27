@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -44,8 +45,11 @@ data class SignIn(val id: String, val secret: String, val way: Platform, val url
     }
 }
 
+/** The favourite song on the page of the account. */
+data class ProfileTrack(val id: String, val title: String, val artist: String, val art: String?)
+
 /** @property note who has given the badge. @property place where the request stands in the queue, from 1, or null when there is none. */
-data class VerifiedUser(val id: String, val name: String, val badge: Badge?, val note: String?, val state: State, val asked: Long?, val place: Int?, val waiting: Int?, val links: Map<Platform, String> = emptyMap()) {
+data class VerifiedUser(val id: String, val name: String, val badge: Badge?, val note: String?, val state: State, val asked: Long?, val place: Int?, val waiting: Int?, val links: Map<Platform, String> = emptyMap(), val awards: Set<Int> = emptySet(), val track: ProfileTrack? = null) {
     enum class State { NONE, WAITING, DONE, REFUSED }
     /** Whether they see the requests of others. */
     val decides get() = badge == Badge.AUTHOR || badge == Badge.COAUTHOR
@@ -54,7 +58,8 @@ data class VerifiedUser(val id: String, val name: String, val badge: Badge?, val
         fun read(o: JSONObject) = VerifiedUser(o.getString("id"), o.getString("name"), Badge.of(text(o, "badge")), text(o, "note"),
             when (o.optString("state")) { "waiting" -> State.WAITING; "done" -> State.DONE; "refused" -> State.REFUSED; else -> State.NONE },
             o.optLong("asked").takeIf { it > 0 }, o.optInt("place").takeIf { it > 0 }, o.optInt("waiting").takeIf { it > 0 },
-            o.optJSONObject("links")?.let { l -> l.keys().asSequence().mapNotNull { k -> Platform.of(k)?.let { it to l.optString(k) } }.toMap() } ?: emptyMap())
+            o.optJSONObject("links")?.let { l -> l.keys().asSequence().mapNotNull { k -> Platform.of(k)?.let { it to l.optString(k) } }.toMap() } ?: emptyMap(),
+            o.optJSONArray("awards")?.let { a -> List(a.length()) { a.optInt(it) }.toSet() } ?: emptySet(), o.optJSONObject("track")?.let { t -> ProfileTrack(t.optString("id"), t.optString("title"), t.optString("artist"), text(t, "art")) })
         // JSON's null comes as the word "null" from optString.
         private fun text(o: JSONObject, key: String) = if (o.isNull(key)) null else o.optString(key).ifBlank { null }
     }
@@ -106,6 +111,7 @@ object Verification {
     private fun keep(context: Context, o: JSONObject): VerifiedUser {
         val user = VerifiedUser.read(o); o.optString("key").ifBlank { null }?.let { key = it }
         val whole = JSONObject(o.toString()).put("key", key); val f = file(context); val new = File(f.path + ".new"); new.writeText(whole.toString()); new.renameTo(f)
+        com.lormusic.app.Achievements.of(context).merge(user.awards)
         return user.also { me = it }
     }
 
@@ -133,7 +139,10 @@ object Verification {
 
     suspend fun refresh(context: Context) {
         if (key == null) return
-        try { mine(context, call("/api/me")) } catch (e: CancellationException) { throw e } catch (e: Refused) {
+        try {
+            mine(context, call("/api/me"))
+            val won = com.lormusic.app.Achievements.of(context).unlocked; if (me?.awards?.containsAll(won) == false) mine(context, call("/api/profile", JSONObject().put("awards", JSONArray(won.toList()))))
+        } catch (e: CancellationException) { throw e } catch (e: Refused) {
             // The server has forgotten this user: then there is nothing to show, either.
             if (e.code == "who_are_you") withContext(Dispatchers.Main) { forget(context) } else throw e
         }
@@ -172,6 +181,8 @@ object Verification {
             if (said.optBoolean("fresh")) { begin(app, s.copy(code = code, name = said.optString("name"))); false } else { keep(app, said); begin(app, null); true }
         }
     }
+    /** @param track null takes it off the page. */
+    suspend fun track(context: Context, track: ProfileTrack?) = mine(context, call("/api/profile", JSONObject().put("track", track?.let { JSONObject().put("id", it.id).put("title", it.title).put("artist", it.artist).put("art", it.art) } ?: JSONObject.NULL)))
     suspend fun unlink(context: Context, way: Platform) = mine(context, call("/api/unlink", JSONObject().put("way", way.mark)))
     /** This phone forgets who it is; the user comes back with a platform. */
     suspend fun leave(context: Context) { call("/api/leave", post = true); withContext(Dispatchers.Main) { forget(context.applicationContext) } }

@@ -1171,6 +1171,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                 onPlayNext = { playerViewModel.playNextInQueue(targetSong) },
                 onToggleFavorite = { playerViewModel.toggleFavorite(targetSong) },
                 onOpenTagEditor = { songForTagEditor = targetSong },
+                onPutInProfile = if (com.lormusic.app.data.Verification.me != null) ({ playerViewModel.putInProfile(targetSong) }) else null,
                 onOpenArtistProfile = { artist ->
                     songForActionsSheet = null
                     playerViewModel.openArtistProfile(artist)

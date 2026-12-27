@@ -888,6 +888,25 @@ internal fun ProfileScreen(
                             SettingsDivider()
                             LyricLibraryItem()
                             SettingsDivider()
+                            var goesOn by remember { mutableStateOf(com.lormusic.app.service.Suggestions.goesOn(context)) }
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text(beta190Text("Музыка не кончается", "The music goes on", "Музика не закінчується", "Die Musik geht weiter", "Muzyka się nie kończy")) },
+                                supportingContent = { Text(beta190Text("Когда очередь кончится, играют похожие треки. Для подбора названия песен уходят в ListenBrainz и YouTube Music, без имени и аккаунта.", "After the queue similar songs play. To find them, song names go to ListenBrainz and YouTube Music, without your name or account.", "Коли черга закінчиться, грають схожі треки. Для добору назви пісень ідуть у ListenBrainz і YouTube Music, без імені та акаунта.", "Nach der Warteschlange laufen ähnliche Titel. Dafür gehen Titelnamen an ListenBrainz und YouTube Music, ohne Namen und Konto.", "Po kolejce grają podobne utwory. Do ich znalezienia nazwy utworów trafiają do ListenBrainz i YouTube Music, bez nazwy i konta.")) },
+                                leadingContent = { Icon(Icons.Filled.QueueMusic, null) },
+                                trailingContent = { Switch(goesOn, { goesOn = it; com.lormusic.app.service.Suggestions.goOn(context, it) }) }
+                            )
+                            SettingsDivider()
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text(beta190Text("Кнопки плеера", "Player buttons", "Кнопки плеєра", "Player-Tasten", "Przyciski odtwarzacza")) },
+                                supportingContent = { Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    for (ios in listOf(true, false)) FilterChip(com.lormusic.app.ui.components.PlayerButtons.ios(context) == ios, { com.lormusic.app.ui.components.PlayerButtons.ios(context, ios) }, { Text(if (ios) "iOS" else "Material") },
+                                        leadingIcon = { com.lormusic.app.ui.components.SkipIcon(true, null, Modifier.size(20.dp), ios = ios) })
+                                } },
+                                leadingContent = { com.lormusic.app.ui.components.SkipIcon(true, null, Modifier.size(24.dp)) }
+                            )
+                            SettingsDivider()
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                 headlineContent = { Text(strings.betaDynamicPlaybackContextTitle) },

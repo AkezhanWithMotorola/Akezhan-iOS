@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -136,6 +137,7 @@ internal fun VerificationContent() {
                 me.badge?.let { Spacer(Modifier.height(10.dp)); BadgeChip(it) }
                 if (me.badge != Badge.AUTHOR) { Spacer(Modifier.height(8.dp)); Text(line(me), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
             }
+            me.track?.let { t -> FavouriteSong(t, busy) { go { Verification.track(context, null) } } }
             if (me.badge == null) Button({ if (me.state == VerifiedUser.State.WAITING) queue = true else go { Verification.request(context); view.haptic(Haptic.SNAP); queue = true } }, Modifier.fillMaxWidth().height(52.dp), enabled = !busy) {
                 if (busy) IosSpinner(size = 20.dp) else Text(if (me.state == VerifiedUser.State.WAITING) beta190Text("Открыть очередь", "Open the queue", "Відкрити чергу", "Warteschlange öffnen", "Otwórz kolejkę") else beta190Text("Получить верификацию", "Get verified", "Отримати верифікацію", "Verifizieren lassen", "Poproś o weryfikację"), fontWeight = FontWeight.SemiBold)
             }
@@ -154,6 +156,19 @@ internal fun VerificationContent() {
 
 @Composable
 private fun Card(content: @Composable ColumnScope.() -> Unit) = Surface(Modifier.fillMaxWidth(), RoundedCornerShape(24.dp), MaterialTheme.colorScheme.surfaceContainerLow) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp), content = content) }
+
+/** The song put here from the menu of a song. */
+@Composable
+private fun FavouriteSong(track: com.lormusic.app.data.ProfileTrack, busy: Boolean, off: () -> Unit) = Surface(Modifier.fillMaxWidth(), RoundedCornerShape(24.dp), MaterialTheme.colorScheme.surfaceContainerLow) {
+    Row(Modifier.padding(12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        SongArtwork(kotlin.math.abs(track.id.hashCode()), Modifier.size(60.dp), track.art, null, cornerRadius = 14.dp)
+        Column(Modifier.weight(1f)) {
+            Text(beta190Text("Любимый трек", "Favourite song", "Улюблений трек", "Lieblingslied", "Ulubiony utwór"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            Text(track.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(track.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(off, enabled = !busy) { Icon(Icons.Filled.Close, beta190Text("Убрать из профиля", "Take off the profile", "Прибрати з профілю", "Aus dem Profil entfernen", "Usuń z profilu")) }
+    }
+}
 
 @Composable
 private fun NewName(busy: Boolean, done: (String) -> Unit) = Card {

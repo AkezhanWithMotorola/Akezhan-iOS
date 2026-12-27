@@ -94,3 +94,15 @@ Changed: cut to the most frequent words, numbers and rude words left out. The li
 
 ## Web search of Lorraine
 - After LorraineWebSearch.kt of LorMusic 1.10.0 (GPL-3.0), rewritten. Results come from DuckDuckGo and Wikipedia
+
+## Checkers
+- `app/src/main/assets/checkers/net.bin`: the network of AlphaCheckers-Zero by MadrasLe (Apache License 2.0), https://github.com/MadrasLe/AlphaCheckers-Zero. Changed: the normalisation is folded into the weights, which are 16-bit (tools/checkers/export.py). The search and the rules in Kotlin follow it
+- The licence: app/src/main/assets/licenses/AlphaCheckers-Zero-APACHE-2.0.txt
+
+## Notices
+- After AlertKit by Ivan Vorobei, sparrowcode (MIT), https://github.com/sparrowcode/AlertKit, drawn anew for Android. The licence: app/src/main/assets/licenses/AlertKit-MIT.txt
+
+## Recommendations, artists and lyrics
+- Similar songs come from ListenBrainz Labs (https://labs.api.listenbrainz.org) and are asked for only when they are needed
+- Pages of artists are read from Apple Music; nothing of them is in the app
+- Lyrics word by word can come from the AMLL TTML DB (https://github.com/amll-dev/amll-ttml-db). The look of Apple Music-like Lyrics was made anew, none of its code is used

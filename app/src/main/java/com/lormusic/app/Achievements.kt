@@ -59,6 +59,11 @@ internal class Achievements private constructor(private val app: Context) {
         prefs.edit().putStringSet("awards",unlocked.map { it.toString() }.toSet()).apply()
         notifications.trySend(id)
     }
+    /** What was won on another phone of the same person, without a notice for it. */
+    fun merge(won: Set<Int>) {
+        val all = unlocked + won.filter { it in 1..names.size }; if (all.size == unlocked.size) return
+        unlocked = all; prefs.edit().putStringSet("awards", all.map { it.toString() }.toSet()).apply()
+    }
     private fun add(key: String, item: String): Int {
         val current = prefs.getStringSet(key,emptySet()).orEmpty()
         if (item in current) return current.size

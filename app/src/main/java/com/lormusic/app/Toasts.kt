@@ -36,7 +36,7 @@ import kotlin.math.min
 internal object Toasts {
     enum class Sign { DONE, ERROR, HEART, WAIT, NONE }
 
-    private val main = Handler(Looper.getMainLooper())
+    private val main by lazy { Handler(Looper.getMainLooper()) }
     private var front: WeakReference<Activity>? = null
     private var shown: Dialog? = null
     private val away = Runnable { hide() }

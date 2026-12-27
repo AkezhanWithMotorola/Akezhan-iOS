@@ -34,6 +34,8 @@ internal fun LorraineMarkdown(text: String, script: com.lormusic.app.ui.componen
     val blocks = text.split("```")
     var page by remember { mutableStateOf<String?>(null) }
     page?.let { com.lormusic.app.browser.PageDialog(it) { page = null } }
+    var own by remember { mutableStateOf<String?>(null) }
+    own?.let { LorrainePage(it) { own = null } }
     // How many letters stand above: every part rises after the previous one.
     var above = 0
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -47,6 +49,8 @@ internal fun LorraineMarkdown(text: String, script: com.lormusic.app.ui.componen
                     Column(Modifier.padding(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(type.ifBlank { "Text" }, Modifier.weight(1f))
+                            // Only when it is all there: while she still writes, the page is cut off.
+                            if (index < blocks.lastIndex && isPage(type, code)) TextButton({ own = code }) { Text(beta190Text("Открыть", "Open", "Відкрити", "Öffnen", "Otwórz")) }
                             IconButton({ copy(code) }) { Icon(Icons.Filled.ContentCopy, beta190Text("Копировать", "Copy", "Копіювати", "Kopieren", "Kopiuj")) }
                             IconButton({ save(type, code) }) { Icon(Icons.Filled.FileDownload, beta190Text("Скачать файл", "Download file", "Завантажити файл", "Datei herunterladen", "Pobierz plik")) }
                         }

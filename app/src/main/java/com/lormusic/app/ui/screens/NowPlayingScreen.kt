@@ -522,9 +522,9 @@ fun NowPlayingScreen(
                             },
                             modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.SkipPrevious,
-                                contentDescription = strings.previousTrack,
+                            com.lormusic.app.ui.components.SkipIcon(
+                                next = false,
+                                label = strings.previousTrack,
                                 modifier = Modifier.size(34.dp)
                             )
                         }
@@ -544,9 +544,9 @@ fun NowPlayingScreen(
                             },
                             modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.SkipNext,
-                                contentDescription = strings.nextTrack,
+                            com.lormusic.app.ui.components.SkipIcon(
+                                next = true,
+                                label = strings.nextTrack,
                                 modifier = Modifier.size(34.dp)
                             )
                         }

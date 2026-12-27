@@ -12,7 +12,7 @@ export const door = site => http.createServer(async (req, res) => {
     if (!['GET', 'POST'].includes(req.method)) return say(res, 405, 'not_here')
     const at = new URL(req.url, site)
     // "//other.host/" must not lead anywhere else; Telegram and the buttons in the mails go to the site itself.
-    if (at.origin !== new URL(site).origin || (at.pathname !== '/' && !/^\/api\/(me|name|register|request|withdraw|author|requests|decide|find|ways|login|finish|unlink|leave)$/.test(at.pathname))) return say(res, 404, 'not_here')
+    if (at.origin !== new URL(site).origin || (at.pathname !== '/' && !/^\/api\/(me|name|register|request|withdraw|author|requests|decide|find|ways|login|finish|unlink|leave|profile)$/.test(at.pathname))) return say(res, 404, 'not_here')
     const body = req.method === 'POST' ? await read(req) : undefined
     if (body === null) return say(res, 413, 'too_long')
     const headers = Object.fromEntries(TAKE.filter(h => req.headers[h]).map(h => [h, req.headers[h]]))

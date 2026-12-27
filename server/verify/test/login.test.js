@@ -76,3 +76,12 @@ test('an old phone goes when there are more than five new ones', async () => {
   for (let i = 0; i < 6; i++) { const x = await w.start('telegram'); all.push(await w.finish(x, await w.bot(x.login))) }
   const seen = await Promise.all([first, ...all].map(async me => (await w.ask('GET', '/api/me', { me })).status)); assert.deepEqual(seen, [200, 401, 200, 200, 200, 200, 200])
 })
+test('achievements grow, the song is the last one, and strangers see neither', async () => {
+  const w = world(), u = await w.ask('POST', '/api/register', { body: { name: 'Меломан' } }), put = body => w.ask('POST', '/api/profile', { me: u, body })
+  assert.deepEqual((await put({ awards: [3, 1, 3, -1, 'x', 5000] })).awards, [1, 3])
+  const r = await put({ awards: [2], track: { id: 'yt_1', title: ' Песня\n1 ', artist: 'Кто-то', art: 'javascript:1' } }); assert.deepEqual([r.awards, r.track], [[1, 2, 3], { id: 'yt_1', title: 'Песня 1', artist: 'Кто-то', art: null }])
+  assert.equal((await put({ track: {} })).error, 'bad_request'); assert.deepEqual((await w.ask('GET', '/api/me', { me: u })).awards, [1, 2, 3])
+  const a = await w.ask('POST', '/api/register', { body: { name: 'Автор' } }); await w.ask('POST', '/api/author', { me: a, body: { key: 'a-very-long-owner-key-1234' } })
+  const seen = await w.ask('GET', '/api/find?name=' + encodeURIComponent('Меломан'), { me: a }); assert.equal(seen.id, u.id); assert.ok(!('links' in seen) && !('track' in seen) && !('awards' in seen))
+  assert.equal((await put({ track: null })).track, null)
+})
