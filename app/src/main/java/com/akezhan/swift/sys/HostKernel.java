@@ -50,7 +50,7 @@ final class HostKernel implements Kernel {
             c.configureBlocking(false); final java.nio.channels.SelectionKey k = c.register(s, java.nio.channels.SelectionKey.OP_READ);
             final int n = milliseconds == 0 ? s.selectNow() : s.select(Math.max(0, milliseconds)); k.cancel(); s.selectNow(); c.configureBlocking(true); if (n > 0) got[0] = 1; return n; } });
     }
-    @Override public int getpid() { return (int) ProcessHandle.current().pid(); }
+    @Override public int getpid() { try { return Integer.parseInt(new File("/proc/self").getCanonicalFile().getName()); } catch (IOException | NumberFormatException e) { return 1; } }
     @Override public int gettid() { return (int) Thread.currentThread().getId(); }
     @Override public void setpriority(int thread, int nice) {}
     @Override public long sysconf(int what) { return what == 39 ? 4096 : what == 97 || what == 96 ? Runtime.getRuntime().availableProcessors() : -1; }

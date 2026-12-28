@@ -13,7 +13,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import com.lormusic.app.data.SoundCloudRepository
@@ -39,7 +38,7 @@ internal fun stepFor(stream: Boolean, other: Boolean, gone: Boolean, offline: Bo
 
 /** Goes on where a stream broke off: it belongs to the player and not to the page, so it also works with the screen off. */
 @OptIn(UnstableApi::class)
-internal class Rescue(context: Context, private val player: ExoPlayer) : Player.Listener {
+internal class Rescue(context: Context, private val player: Deck) : Player.Listener {
     private val network = context.applicationContext.getSystemService(ConnectivityManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private var song: String? = null

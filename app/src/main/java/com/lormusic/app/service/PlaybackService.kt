@@ -113,15 +113,15 @@ class PlaybackService : MediaSessionService() {
 
 object SharedPlayerHolder {
     @Volatile
-    private var exoPlayer: ExoPlayer? = null
+    private var player: Deck? = null
     internal val sound = MixSound()
     /** Songs which the listener asked to play next: AutoMix leaves them where they are. */
     internal val chosen: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     @OptIn(UnstableApi::class)
-    fun getOrCreate(context: Context): ExoPlayer {
-        return exoPlayer ?: synchronized(this) {
-            exoPlayer ?: newPlayer(context, true, sound).also { exoPlayer = it; it.addListener(Rescue(context, it)); it.addListener(AudioLevels); PlayerMemory.watch(context.applicationContext, it) }
+    fun getOrCreate(context: Context): Deck {
+        return player ?: synchronized(this) {
+            player ?: newPlayer(context, true, sound).also { player = it; it.addListener(Rescue(context, it)); it.addListener(AudioLevels); PlayerMemory.watch(context.applicationContext, it) }
         }
     }
 
@@ -151,11 +151,22 @@ object SharedPlayerHolder {
         return DefaultMediaSourceFactory(resolvingDataSourceFactory).setLoadErrorHandlingPolicy(Rescue.patience)
     }
 
+    /** The player of the app, or the one of Media3 when the listener wants that. @param main the one which is seen and which asks for the audio focus; the other one only helps to cross over. */
     @OptIn(UnstableApi::class)
-    internal fun newPlayer(context: Context, audioFocus: Boolean, sound: MixSound): ExoPlayer {
+    internal fun newPlayer(context: Context, main: Boolean, sound: MixSound): Deck {
+        val app = context.applicationContext
+        SoundTuning.start(app)
+        if (!SoundTuning.own || OwnDeck.broken != null) return ExoDeck(newExo(app, main, main, sound))
+        val (bus, session) = OwnDeck.bus(app)
+        val chain = OwnSound(sound, listOf(HighsSound(SoundTuning::model) { SoundTuning.highs }, EffectSound { SoundTuning.effect }), { SoundTuning.highs || SoundTuning.effect.effect != Effect.NONE }, if (main) AudioLevels::heard else null)
+        return OwnDeck(app, main, chain, bus, PhoneOpener(app), session) { ExoDeck(newExo(app, false, main, sound).also { it.audioSessionId = session }) }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun newExo(context: Context, audioFocus: Boolean, watched: Boolean, sound: MixSound): ExoPlayer {
         val appContext = context.applicationContext
                 // The bars on screen follow the main player; the second one only helps to cross over.
-                val builder = ExoPlayer.Builder(appContext, AudioLevels.renderers(appContext, sound, audioFocus))
+                val builder = ExoPlayer.Builder(appContext, AudioLevels.renderers(appContext, sound, watched))
                 return builder
                     .setMediaSourceFactory(sources(appContext))
                     .setAudioAttributes(
@@ -165,7 +176,7 @@ object SharedPlayerHolder {
                             .build(),
                         audioFocus
                     )
-                    .setHandleAudioBecomingNoisy(true)
+                    .setHandleAudioBecomingNoisy(audioFocus || !watched)
                     .setWakeMode(C.WAKE_MODE_NETWORK)
                     .build()
     }

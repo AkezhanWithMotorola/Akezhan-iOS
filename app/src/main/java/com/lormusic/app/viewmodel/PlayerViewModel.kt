@@ -17,7 +17,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
 import com.lormusic.app.BuildConfig
 import com.lormusic.app.data.*
 import com.lormusic.app.model.*
@@ -55,7 +54,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /** One at a time, in order, and not cancelled with the screen: the last seconds still have to reach the disk. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val statsScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
-    private val exoPlayer: ExoPlayer = SharedPlayerHolder.getOrCreate(application)
+    private val exoPlayer: com.lormusic.app.service.Deck = SharedPlayerHolder.getOrCreate(application)
 
     private var rawAllSongs: List<Song> = emptyList()
     val tagOverrides = mutableStateOf(prefs.getTagOverrides())

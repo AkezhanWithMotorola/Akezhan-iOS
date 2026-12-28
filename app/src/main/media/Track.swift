@@ -1,10 +1,16 @@
 import Darwin
 import Foundation
 
-/** Changes the sound on its way, block by block. [time] is the second of the recording where the block ends. */
+/** Changes the sound on its way, block by block. It may keep some of it back until the next block. */
 protocol SoundChain: AnyObject {
+    /** Begins anew: another recording, or another place in it. */
     func shape(rate: Int)
-    func process(_ s: Samples, _ frames: Int, _ time: Double)
+    /** [end] is the second of the recording where the block ends. */
+    func process(_ b: Block, _ end: Double)
+    /** Frames which it keeps back now. */
+    var held: Int { get }
+    /** Nothing more comes: b gets what was kept back. */
+    func finish(_ b: Block)
 }
 
 /** Where a track stands. */
@@ -95,6 +101,19 @@ final class Track {
         i?.start(at: 0)
         gate.broadcast()
     }
+    /** The one behind it begins now. */
+    func skip() {
+        gate.lock()
+        defer { gate.unlock() }
+        guard let n = next else { return }
+        shown?.close()
+        next = nil
+        forget()
+        item = n
+        shown = n
+        asked = 0
+        bus.join(self)
+    }
     func isNext(_ id: String) -> Bool {
         gate.lock()
         defer { gate.unlock() }
@@ -159,18 +178,21 @@ final class Track {
 
     var phase: Phase { gate.lock(); defer { gate.unlock() }; return now() }
     private func now() -> Phase {
-        guard let s = shown else { return .idle }
+        guard let s = shown, bus.trouble == nil else { return .idle }
         if marks == 0 && s.trouble != nil { return .idle }
         if spent && item === s && bus.place() >= end { return s.trouble == nil ? .over : .idle }
         if s === item && s.starving && (marks == 0 || bus.place() >= end) { return .waiting }
         return .ready
     }
-    var trouble: Trouble? { gate.lock(); defer { gate.unlock() }; return now() == .idle ? shown?.trouble : nil }
+    var trouble: Trouble? { gate.lock(); defer { gate.unlock() }; return now() == .idle ? bus.trouble ?? shown?.trouble : nil }
+    var isBroken: Bool { gate.lock(); defer { gate.unlock() }; return bus.trouble != nil }
     var id: String { gate.lock(); defer { gate.unlock() }; return shown?.id ?? "" }
     var duration: Double { gate.lock(); defer { gate.unlock() }; return shown?.duration ?? -1 }
     var buffered: Double { gate.lock(); defer { gate.unlock() }; return shown?.buffered ?? 0 }
     var sampleRate: Int { gate.lock(); defer { gate.unlock() }; return shown?.rate ?? 0 }
     var channels: Int { gate.lock(); defer { gate.unlock() }; return shown?.channels ?? 0 }
+    var bitrate: Int { gate.lock(); defer { gate.unlock() }; return shown?.bitrate ?? 0 }
+    var bits: Int { gate.lock(); defer { gate.unlock() }; return shown?.bits ?? 0 }
     var kind: String { gate.lock(); defer { gate.unlock() }; return shown?.kind ?? "" }
 
     /** The second which is heard now. */
@@ -178,7 +200,8 @@ final class Track {
     private func place() -> Double {
         let at = bus.place()
         guard let m = mark(at) else { return asked }
-        if whose[m] !== shown { return asked }
+        // The next one is heard already, and [look] has not said so yet: this one is at its end.
+        if whose[m] !== shown { return max(0, shown?.duration ?? asked) }
         let t = times[m] + Double(min(at, end) - frames[m]) * speeds[m]
         guard let d = shown?.duration, d > 0 else { return max(0, t) }
         return max(0, min(t, d))
@@ -242,10 +265,13 @@ final class Track {
                         item = n
                         next = nil
                         gate.unlock()
-                        close(v)
-                        if n.rate != from { from = 0 }
+                        // What is changed on its way goes on without a break, too, as long as the rate is the same.
+                        let same = n.rate == from
+                        if same { stretch?.finish(middle); push() } else { close(v) }
+                        let behind = same ? Double(chain?.held ?? 0) / Double(from) / v * Double(rate) : 0
+                        if !same { from = 0 }
                         gate.lock()
-                        turns.append(Turn(at: out.count, item: n))
+                        turns.append(Turn(at: out.count + Int(behind), item: n))
                         gate.unlock()
                         continue
                     }
@@ -257,8 +283,8 @@ final class Track {
             flushed = false
             if from != r { begin(r) }
             taken = block.time + Double(block.frames) / Double(r)
-            chain?.process(block.data, block.frames, taken)
-            stretch?.feed(block.data, block.frames, v, middle)
+            chain?.process(block, taken)
+            if block.frames > 0 { stretch?.feed(block.data, block.frames, v, middle) }
             push()
         }
         let n = min(wanted, out.count)
@@ -274,7 +300,7 @@ final class Track {
             mix[i * 2 + 1] += a[base + i * 2 + 1] * k
         }
         loud = g
-        let late = stretch?.waiting ?? 0
+        let late = (stretch?.waiting ?? 0) + Double(chain?.held ?? 0)
         let behind = rates?.waiting ?? 0
         let r = Double(max(1, from))
         let time = taken - late / r - (behind / r + Double(out.count) / Double(rate)) * v
@@ -328,6 +354,7 @@ final class Track {
     }
     /** What is still on its way inside comes out. */
     private func close(_ v: Double) {
+        if let c = chain, from > 0 { block.frames = 0; c.finish(block); if block.frames > 0 { stretch?.feed(block.data, block.frames, v, middle); block.frames = 0 } }
         stretch?.finish(middle)
         push()
     }

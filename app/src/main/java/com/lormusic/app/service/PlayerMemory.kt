@@ -6,7 +6,6 @@ import android.os.Looper
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
-import androidx.media3.exoplayer.ExoPlayer
 import com.lormusic.app.model.PlaybackContext
 import com.lormusic.app.model.PlaybackContextType
 import com.lormusic.app.model.Song
@@ -53,7 +52,7 @@ internal object PlayerMemory {
 
     private fun folder(context: Context) = File(context.filesDir, "player").apply { mkdirs() }
 
-    fun watch(app: Context, player: ExoPlayer) {
+    fun watch(app: Context, player: Deck) {
         val folder = folder(app)
         fun place() {
             if (player.mediaItemCount == 0 || ExternalPlaybackSession.active) return

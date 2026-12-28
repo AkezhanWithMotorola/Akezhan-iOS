@@ -148,6 +148,16 @@ internal object AudioLevels : TeeAudioProcessor.AudioBufferSink, Player.Listener
         filled = 0
     }
 
+    /** The same from the bus: pairs of values. On its thread. */
+    fun heard(sound: FloatArray, frames: Int, rateHz: Int) {
+        if (!com.lormusic.app.Strength.visible.value) { filled = 0; return }
+        if (rate != rateHz) { rate = rateHz; filled = 0 }
+        for (i in 0 until frames) {
+            samples[filled++] = (sound[i * 2] + sound[i * 2 + 1]) / 2
+            if (filled == samples.size) { filled = 0; timeline.add(spectrum.bands(samples, rate), (samples.size * 1e9 / rate / speed).toLong(), System.nanoTime()) }
+        }
+    }
+
     override fun handleBuffer(buffer: ByteBuffer) {
         // Nobody sees the bars while the app is away.
         if (!known || !com.lormusic.app.Strength.visible.value) { filled = 0; return }

@@ -40,6 +40,8 @@
     @code("String.valueOf($self)") var text: String { get }
 }
 @code("com.akezhan.phone.Sounds.fail($0)") func fail(_ what: String) -> Never
+/** Whatever this thread still holds of it. */
+@code("com.akezhan.phone.Sounds.letGo($0)") func letGo(_ gate: NSCondition)
 
 // ---- the phone ----
 

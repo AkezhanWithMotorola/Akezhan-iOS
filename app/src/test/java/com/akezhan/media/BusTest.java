@@ -52,6 +52,8 @@ public class BusTest {
         public double getDuration() { return length / (double) rate; }
         public double getLoaded() { return 1; }
         public String getKind() { return "audio/made"; }
+        public long getBitrate() { return 0; }
+        public long getBits() { return 0; }
         public void seek(double to) { at = Math.min(length, (long) (to * 10) * rate / 10); }
         public boolean next(Block b) {
             if (breaks >= 0 && at >= breaks) com.akezhan.phone.Sounds.fail("the file is broken");
@@ -152,12 +154,32 @@ public class BusTest {
         }
     }
 
+    /** One which keeps 700 frames back, as the network for the highs does. */
+    private static SoundChain late(List<Double> ends, AtomicInteger shapes) {
+        return new SoundChain() {
+            float[] kept = new float[0];
+            public void shapeRate(long r) { shapes.incrementAndGet(); kept = new float[0]; }
+            public long getHeld() { return kept.length / 2; }
+            private void give(Block b, int n) { b.room(n); System.arraycopy(kept, 0, b.getData(), 0, n * 2); kept = java.util.Arrays.copyOfRange(kept, n * 2, kept.length); b.setFrames(n); }
+            public void process(Block b, double end) { ends.add(end); final int o = kept.length, n = (int) b.getFrames() * 2; kept = java.util.Arrays.copyOf(kept, o + n); System.arraycopy(b.getData(), 0, kept, o, n); give(b, Math.max(0, kept.length / 2 - 700)); }
+            public void finish(Block b) { give(b, kept.length / 2); }
+        };
+    }
+    @Test public void nothingIsLostInTheChain() throws Exception {
+        final List<Double> ends = java.util.Collections.synchronizedList(new ArrayList<>()); final AtomicInteger shapes = new AtomicInteger();
+        final Track t = track(); t.setChain(late(ends, shapes)); t.openAt(item("a", new Made(44100, 1, BusTest::ramp)), 0); t.follow(item("b", new Made(44100, 1, i -> ramp(i + 44100)))); t.play();
+        until("b", () -> t.getId().equals("b")); assertTrue("" + t.getPosition(), t.getPosition() < .2);
+        until("the end", () -> t.getPhase() == Phase.over); final float[] s = ear.left(); assertEquals(88200, s.length);
+        for (int i = 0; i < s.length; i++) assertEquals(i, frame(s[i]));
+        assertEquals(1, shapes.get()); assertEquals(512 / 44100.0, ends.get(0), 1e-9); assertEquals(1.0, ends.get(ends.size() - 1), 1e-9); assertEquals(1, t.getPosition(), .001);
+    }
+
     @Test public void whatIsBrokenSaysSo() throws Exception {
         final Track t = track(); t.openAt(Item.makeBus("x", () -> { throw com.akezhan.phone.Sounds.fail("nothing there"); }, bus), 0); t.play();
         until("trouble", () -> t.getTrouble() != null); assertTrue(t.getTrouble().getMessage().contains("nothing there")); assertEquals(Phase.idle, t.getPhase());
         final Made d = new Made(48000, 5, BusTest::ramp); d.breaks = 48000; t.openAt(item("y", d), 0);
         until("trouble in the middle", () -> t.getTrouble() != null); assertEquals(48000, ear.left().length); assertEquals(1, t.getPosition(), .01); assertTrue(d.closed);
-        t.openAt(item("z", new Made(48000, 1, BusTest::ramp)), 0); until("the end", () -> t.getPhase() == Phase.over);
+        t.setChain(null); t.openAt(item("z", new Made(48000, 1, BusTest::ramp)), 0); until("the end", () -> t.getPhase() == Phase.over);
     }
 
     // ---- the network ----
@@ -198,5 +220,11 @@ public class BusTest {
         assertEquals(all.length, s.getSize()); assertEquals(5000, s.readAt(77_000, b, 0, 5000)); for (int i = 0; i < 5000; i++) assertEquals(all[77_000 + i], b[i]);
         assertEquals(-1, s.readAt(100_000, b, 0, 10)); s.close();
         assertTrue(com.akezhan.phone.Sounds.tries(() -> { FileSource.makePath(f.getPath() + "x"); return null; }).getMessage().contains("No such file"));
+    }
+
+    /** An error in the middle of the work must not take the app with it. */
+    @Test public void aBrokenBusSaysSo() throws Exception {
+        final Track t = track(); t.setChain(new SoundChain() { public void shapeRate(long r) {} public long getHeld() { return 0; } public void finish(Block b) {} public void process(Block b, double end) { throw new IllegalStateException("knob"); } });
+        t.openAt(item("a", new Made(44100, 1, BusTest::ramp)), 0); t.play(); until("trouble", () -> t.getTrouble() != null); assertTrue(t.getIsBroken()); t.seek(.5); t.pause(); t.close();
     }
 }

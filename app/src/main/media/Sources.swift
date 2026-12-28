@@ -62,7 +62,7 @@ final class NetSource: MediaDataSource {
     private var address: Address?
     private var web: Web?
     /** No more than this is loaded ahead of what was read last. */
-    private let ahead = 24_000_000
+    private let ahead = 5_000_000
     private var last = 0
     /** Seconds between two attempts. */
     var patience = [0.5, 1.5, 4.0]

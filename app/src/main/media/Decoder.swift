@@ -19,6 +19,9 @@ protocol Decoder: AnyObject {
     var loaded: Double { get }
     /** What it is, for example audio/flac. */
     var kind: String { get }
+    /** Bits in a second and in a sample; 0 when nobody says so. */
+    var bitrate: Int { get }
+    var bits: Int { get }
     /** Goes to this second or a little before it. */
     func seek(_ to: Double)
     /** False when it is over. A block without frames only means that it takes longer. */
@@ -36,6 +39,8 @@ final class PhoneDecoder: Decoder {
     private(set) var channels = 0
     private(set) var duration = -1.0
     private(set) var kind = ""
+    private(set) var bitrate = 0
+    private(set) var bits = 0
     private var encoding = 2
     private var fed = false
     private var fresh = true
@@ -51,6 +56,8 @@ final class PhoneDecoder: Decoder {
         let f = extractor.format(found)
         kind = f.mime
         if f.has("durationUs") { duration = Double(f.long("durationUs")) / 1e6 }
+        if f.has("bitrate") { bitrate = f.whole("bitrate") }
+        if f.has("bits-per-sample") { bits = f.whole("bits-per-sample") }
         shape(f)
         extractor.select(found)
         let what = tries { let c = MediaCodec.decoder(self.kind); self.codec = c; c.configure(f, nil); c.start() }
@@ -153,6 +160,8 @@ final class Item {
     private(set) var rate = 0
     private(set) var channels = 0
     private(set) var kind = ""
+    private(set) var bitrate = 0
+    private(set) var bits = 0
     private(set) var duration = -1.0
     private(set) var over = false
     private(set) var trouble: Trouble?
@@ -247,6 +256,8 @@ final class Item {
         decoder = d
         duration = d.duration
         kind = d.kind
+        bitrate = d.bitrate
+        bits = d.bits
         gate.unlock()
         let b = Block()
         var skip = -1.0

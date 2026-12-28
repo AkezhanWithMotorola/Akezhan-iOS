@@ -2,7 +2,6 @@ package com.lormusic.app.service
 
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
-import androidx.media3.exoplayer.ExoPlayer
 
 /** Temporarily borrows the existing engine and MediaSession, preserving the library queue. Main thread only. */
 object ExternalPlaybackSession {
@@ -11,7 +10,7 @@ object ExternalPlaybackSession {
     private data class Snapshot(val items: List<MediaItem>, val index: Int, val position: Long,
         val play: Boolean, val repeat: Int, val shuffle: Boolean, val parameters: PlaybackParameters)
     private var saved: Snapshot? = null
-    fun begin(player: ExoPlayer) {
+    fun begin(player: Deck) {
         check(!active)
         saved = Snapshot((0 until player.mediaItemCount).map(player::getMediaItemAt),
             player.currentMediaItemIndex.coerceAtLeast(0), player.currentPosition.coerceAtLeast(0),
@@ -19,7 +18,7 @@ object ExternalPlaybackSession {
         active = true
         player.pause()
     }
-    fun end(player: ExoPlayer) {
+    fun end(player: Deck) {
         val old = saved ?: return
         player.pause()
         player.repeatMode = old.repeat

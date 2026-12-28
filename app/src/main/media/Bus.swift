@@ -40,6 +40,7 @@ final class Bus {
     /** Changes whenever what was mixed is not to be heard any more. */
     private var round = 0
     private var idle = 0.0
+    private var fails = 0
     private var turn = 0
 
     // ---- the tracks ----
@@ -64,7 +65,7 @@ final class Bus {
 
     /** With the gate. */
     func wake() {
-        if worker == nil {
+        if worker == nil && trouble == nil {
             let w = Thread { self.run() }
             w.name = "Bus"
             worker = w
@@ -101,7 +102,21 @@ final class Bus {
 
     // ---- the work ----
 
+    /** What has ended the work for good: then nothing more will be heard from here. */
+    private(set) var trouble: Trouble?
+
     private func run() {
+        let what = tries { self.work() }
+        letGo(gate)
+        gate.lock()
+        trouble = what
+        worker = nil
+        stop()
+        look()
+        gate.unlock()
+    }
+
+    private func work() {
         // As the phone's own sound threads. When it says no, this one goes on as it is.
         _ = setpriority(PRIO_PROCESS, 0, -16)
         let mix = Samples(Bus.step * 2)
@@ -125,7 +140,13 @@ final class Bus {
             let at = written
             gate.unlock()
 
-            guard rate > 0 else { usleep(200_000); continue }
+            if rate == 0 {
+                fails += 1
+                if fails > 5 { fail("no way to the speaker") }
+                usleep(100_000)
+                continue
+            }
+            fails = 0
             mix.hush(0, mix.count)
             var most = 0
             for t in list { most = max(most, t.render(mix, Bus.step, rate, at)) }

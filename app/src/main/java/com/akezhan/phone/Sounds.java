@@ -39,6 +39,8 @@ public final class Sounds {
     @SuppressWarnings("unchecked") private static <E extends Throwable> RuntimeException as(Throwable e) throws E { throw (E) e; }
     public static RuntimeException fail(String what) { throw as(new IOException(what)); }
 
+    public static void letGo(com.akezhan.swift.sys.Lock l) { while (l.isHeldByCurrentThread()) l.unlock(); }
+
     public static int file(Context c, String address) {
         try (ParcelFileDescriptor f = c.getContentResolver().openFileDescriptor(Uri.parse(address), "r")) {
             if (f == null) throw new IOException("no file: " + Uri.parse(address).getScheme());

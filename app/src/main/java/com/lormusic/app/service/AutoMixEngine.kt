@@ -9,7 +9,6 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -30,7 +29,7 @@ internal fun autoMixPreferences(context: Context) = context.getSharedPreferences
 
 /** Keeps the media session on the primary player. A second decoder is used only during overlap. */
 @OptIn(UnstableApi::class)
-internal class AutoMixEngine(private val context: Context, private val primary: ExoPlayer) : Player.Listener {
+internal class AutoMixEngine(private val context: Context, private val primary: Deck) : Player.Listener {
     private val handler = Handler(primary.applicationLooper)
     private val prefs = autoMixPreferences(context)
     private val audioManager = context.getSystemService(AudioManager::class.java)
@@ -44,7 +43,7 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
     private var analyzedPair: Pair<android.net.Uri, android.net.Uri>? = null
     private var edges: Pair<TrackEdge?, TrackEdge?>? = null
     private var transitionAttempted = false
-    private var incoming: ExoPlayer? = null
+    private var incoming: Deck? = null
     private var index = C.INDEX_UNSET
     private val model = MixModel.of(context)
     private val outgoing = SharedPlayerHolder.sound
@@ -305,7 +304,7 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
      * Makes the next track ready for [mix]. It starts silent and early: players do not start at once, and never equally late.
      * When there is little time it starts less early; but in a drop it has to run from the beginning on.
      */
-    private fun aim(secondary: ExoPlayer, mix: MixPlan, position: Long) {
+    private fun aim(secondary: Deck, mix: MixPlan, position: Long) {
         lead = minOf((mix.start + mix.enter - position - 2000).coerceIn(maxOf(LEAST, mix.enter), LEAD.coerceAtLeast(mix.enter)), (mix.cue / mix.speed).toLong())
         coming.script = mix.next(match())
         secondary.seekTo(mix.cue - (lead * mix.speed).toLong())
@@ -313,7 +312,7 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
     }
 
     /** Puts the main player, silent, where the next track is going to be when it has found the place. */
-    private fun sendPrimary(secondary: ExoPlayer) {
+    private fun sendPrimary(secondary: Deck) {
         val shift = coming.shift
         secondary.setPlaybackSpeed(1f)
         try {
@@ -442,7 +441,7 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
     }
 
     /** Hurries the next track or holds it back until its beats fall on those of the ending one. */
-    private fun keepTogether(secondary: ExoPlayer, mix: MixPlan, position: Long) {
+    private fun keepTogether(secondary: Deck, mix: MixPlan, position: Long) {
         val fraction = (position - mix.start).toDouble() / mix.overlap
         val silent = position < mix.start + mix.enter - 300
         // At the end the next track returns to its own tempo in small steps.
