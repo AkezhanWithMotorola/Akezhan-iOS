@@ -190,3 +190,19 @@ typealias NSRecursiveLock = NSLock
     @code("(long) Runtime.getRuntime().availableProcessors()") var processorCount: Int { get }
 }
 @code("Rt.print(SwiftArray.<Object>of($0), \"\", \"\\n\")") func NSLog(_ text: String)
+/** An address of the network or of a file. */
+@java("java.net.URI", "java.net.URI") struct URL: Hashable {
+    @code("com.akezhan.swift.sys.Linux.url($0)") init?(string: String)
+    @code("new java.io.File($0).toURI()") init(fileURLWithPath: String)
+    @code("$self.getPath()") var path: String { get }
+    @code("$self.toString()") var absoluteString: String { get }
+    @code("$self.getScheme()") var scheme: String? { get }
+    @code("$self.getHost()") var host: String? { get }
+    @code("$self.getRawQuery()") var query: String? { get }
+    @code("\"file\".equals($self.getScheme())") var isFileURL: Bool { get }
+    @code("com.akezhan.swift.sys.Linux.last($self)") var lastPathComponent: String { get }
+    @code("com.akezhan.swift.sys.Linux.ending($self)") var pathExtension: String { get }
+}
+/** The folder of the app for what it does not need for long. */
+@code("com.akezhan.swift.sys.Linux.temporary()") func NSTemporaryDirectory() -> String
+@base("()") @java("Object", "Object") class NSObject: Hashable { init() }

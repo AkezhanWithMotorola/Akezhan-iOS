@@ -69,7 +69,8 @@ class SystemTest {
         let lock = NSLock()
         print(lock.withLock { ready * 2 }, Thread.isMainThread)
         let end = DispatchSemaphore(value: 0)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { end.signal() }
+        let soon = 0.01
+        DispatchQueue.main.asyncAfter(deadline: .now() + soon) { end.signal() }
         end.wait()
         var a = timespec(), b = timespec()
         clock_gettime(CLOCK_MONOTONIC, &a); usleep(2000); clock_gettime(CLOCK_MONOTONIC, &b)
@@ -89,6 +90,17 @@ class SystemTest {
         let x: Float = 0.5
         print(max(-1, min(1, x * 4)), min(1, x), max(x, 2))
     """, "1.0 0.5 2.0")
+
+    @Test fun addresses() = prints("""
+        import Foundation
+        let u = URL(string: "https://a.example/songs/one%20two.m4a?x=1")!
+        print(u.scheme ?? "", u.host ?? "", u.path, u.lastPathComponent, u.pathExtension, u.query ?? "", u.isFileURL)
+        let f = URL(fileURLWithPath: "/tmp/a b.mp3")
+        print(f.isFileURL, f.path, f.lastPathComponent, URL(string: "") == nil, URL(string: "a b") == nil, NSTemporaryDirectory().hasSuffix("/"))
+    """, """
+        https a.example /songs/one two.m4a one two.m4a m4a x=1 false
+        true /tmp/a b.mp3 a b.mp3 true true true
+    """)
 
     /** Without an import the names of C belong to the program. */
     @Test fun onlyWhenImported() = prints("""

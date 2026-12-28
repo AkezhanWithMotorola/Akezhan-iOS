@@ -16,7 +16,7 @@ import org.junit.Test;
 /** The bus and its tracks with a speaker and recordings made of numbers: what goes in has to come out, to the sample. */
 public class BusTest {
     /** Plays [FAST] times as fast as a real one, with a third of a second of room. */
-    private static final class Ear implements Speaker {
+    static final class Ear implements Speaker {
         static final int FAST = 8;
         final List<float[]> all = new ArrayList<>();
         int rate, opened; long sent, before, since; boolean runs;
@@ -42,9 +42,9 @@ public class BusTest {
         public synchronized long getHeard() { return now(); }
         synchronized float[] left() { int n = 0; for (float[] b : all) n += b.length / 2; final float[] r = new float[n]; int i = 0; for (float[] b : all) for (int k = 0; k < b.length; k += 2) r[i++] = b[k]; return r; }
     }
-    private interface Wave { double at(long frame); }
+    interface Wave { double at(long frame); }
     /** Jumps, as real files do, only to every tenth of a second. */
-    private static final class Made implements Decoder {
+    static final class Made implements Decoder {
         final int rate; final long length; final Wave w; long at; volatile boolean closed; long breaks = -1;
         Made(int rate, double seconds, Wave w) { this.rate = rate; length = Math.round(seconds * rate); this.w = w; }
         public long getRate() { return rate; }
@@ -72,7 +72,7 @@ public class BusTest {
     private Item item(String id, Decoder d) { return Item.makeBus(id, () -> d, bus); }
     @After public void end() { for (Track t : tracks) t.close(); }
 
-    private interface Is { boolean now(); }
+    interface Is { boolean now(); }
     private static void until(String what, Is i) throws Exception { final long end = System.nanoTime() + 8_000_000_000L; while (!i.now()) { if (System.nanoTime() > end) fail("waited in vain for: " + what); Thread.sleep(1); } }
     private static double ramp(long i) { return i / 1048576.0; }
     private static long frame(float v) { return Math.round(v * 1048576.0); }

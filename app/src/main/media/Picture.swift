@@ -13,15 +13,24 @@ final class Picture {
     private(set) var height = 0
     var sized: ((Int, Int) -> Void)?
     var failed: ((String) -> Void)?
+    /** Whether the place still belongs to it, and who wants to know when it does not any more. */
+    private(set) var draws = false
+    var gone: (() -> Void)?
 
     /** @param clock the second which is heard now. */
     init(_ make: () -> MediaDataSource, clock: () -> Double, runs: () -> Bool) { self.make = make; self.clock = clock; self.runs = runs }
 
     func start(on s: Surface, at: Double) {
         goal = at
+        draws = true
         let t = Thread {
             let what = tries { self.show(s) }
-            if let what, !self.closed { let f = self.failed; DispatchQueue.main.async { f?(what.text) } }
+            let bad = !self.closed
+            DispatchQueue.main.async {
+                self.draws = false
+                if let what, bad { self.failed?(what.text) }
+                self.gone?()
+            }
         }
         t.name = "Picture"
         t.start()
@@ -59,6 +68,7 @@ final class Picture {
         var fresh = true
         // The first frame after a jump is shown even when nothing plays.
         var still = true
+        var from = 0.0
         while true {
             gate.lock()
             while over && goal < 0 && !closed { gate.wait() }
@@ -71,6 +81,7 @@ final class Picture {
                 extractor.seek(Int(to * 1e6))
                 if !fresh { c.flush() }
                 fresh = true; fed = false; over = false; still = true
+                from = to - 0.001
             }
             while !fed {
                 let i = c.wantsInput(0)
@@ -83,17 +94,88 @@ final class Picture {
             if i < 0 { continue }
             if info.isLast { over = true }
             let time = Double(info.time) / 1e6
+            // It has to begin at a whole picture, and that lies before the wanted place.
+            if info.size == 0 || time < from { c.done(i); continue }
             var late = clock() - time
-            while info.size > 0 && !still && late < -0.02 {
+            var stop = false
+            while !stop && !still && late < -0.02 {
                 gate.lock()
                 _ = gate.wait(for: runs() ? min(0.05, -late) : 0.05)
-                let stop = closed || goal >= 0
+                stop = closed || goal >= 0
                 gate.unlock()
-                if stop { break }
                 late = clock() - time
             }
             // What comes too late is left out, so that the picture catches up with the sound.
-            if info.size > 0 && late < 0.06 { c.show(i, clock_gettime_nsec_np(CLOCK_MONOTONIC)); still = false } else { c.done(i) }
+            if !stop && (still || late < 0.06) { c.show(i, clock_gettime_nsec_np(CLOCK_MONOTONIC)); still = false } else { c.done(i) }
         }
+    }
+}
+
+/** A film: its sound goes to the bus, and its picture keeps to the sound. */
+final class Film {
+    private let make: () -> MediaDataSource
+    private let track: Track
+    private var picture: Picture?
+    private var ended = false
+    private(set) var wanted = false
+    private(set) var width = 0
+    private(set) var height = 0
+    /** On the main thread, whenever something about it is different. */
+    var changed: (() -> Void)?
+    /** What is wrong with it; then nothing more comes from here. */
+    private(set) var trouble: String?
+
+    init(_ make: @escaping () -> MediaDataSource, at: Double, bus: Bus = Home.bus()) {
+        self.make = make
+        track = Track(bus: bus)
+        track.changed = { [weak self] in self?.look() }
+        track.open(Item("film", { PhoneDecoder(make()) }, bus: bus), at: at)
+    }
+
+    /** Draws there from now on; nil when that place is gone. */
+    func show(on s: Surface?) {
+        picture?.close()
+        picture = nil
+        guard let s else { return }
+        let t = track
+        let p = Picture(make, clock: { t.position }, runs: { t.playing && t.phase == .ready })
+        p.sized = { [weak self] w, h in self?.width = w; self?.height = h; self?.changed?() }
+        p.failed = { [weak self] what in self?.fails(what) }
+        picture = p
+        p.start(on: s, at: t.position)
+    }
+    func play() {
+        if ended { seek(0) }
+        wanted = true
+        track.play()
+        changed?()
+    }
+    func pause() { wanted = false; track.pause(); changed?() }
+    func seek(_ to: Double) { ended = false; track.seek(to); picture?.seek(to) }
+    func volume(_ v: Double) { track.volume(v) }
+    /** [then] comes when somebody else may draw at the same place. */
+    func close(then: @escaping () -> Void) {
+        track.close()
+        let p = picture
+        picture = nil
+        if let p, p.draws { p.gone = then; p.close() } else { then() }
+    }
+
+    var position: Double { track.position }
+    var duration: Double { max(0, track.duration) }
+    var isPlaying: Bool { wanted && track.phase == .ready }
+
+    private func fails(_ what: String) {
+        if trouble != nil { return }
+        trouble = what
+        changed?()
+    }
+    private func look() {
+        switch track.phase {
+        case .over: if !ended { ended = true; wanted = false; track.pause() }
+        case .idle: if let t = track.trouble { fails(t.text) }
+        case .ready, .waiting: break
+        }
+        changed?()
     }
 }

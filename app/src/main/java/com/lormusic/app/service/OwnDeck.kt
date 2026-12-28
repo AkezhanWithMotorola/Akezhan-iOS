@@ -20,6 +20,7 @@ import com.akezhan.media.Address
 import com.akezhan.media.Bus
 import com.akezhan.media.Decoder
 import com.akezhan.media.FileSource
+import com.akezhan.media.Home
 import com.akezhan.media.Item
 import com.akezhan.media.NetSource
 import com.akezhan.media.Phase
@@ -396,13 +397,7 @@ internal class OwnDeck(private val context: Context, private val focus: Boolean,
             COMMAND_SET_REPEAT_MODE, COMMAND_GET_CURRENT_MEDIA_ITEM, COMMAND_GET_TIMELINE, COMMAND_GET_METADATA, COMMAND_SET_MEDIA_ITEM, COMMAND_CHANGE_MEDIA_ITEMS, COMMAND_GET_AUDIO_ATTRIBUTES, COMMAND_GET_VOLUME,
             COMMAND_SET_VOLUME, COMMAND_RELEASE).build()
 
-        private var session = 0
         /** One bus for the app, with the speaker of the phone at its end. */
-        fun bus(context: Context): Pair<Bus, Int> {
-            Sounds.start()
-            val b = Bus.getShared()
-            if (b.speaker == null) { session = Sounds.session(context.applicationContext).toInt(); b.speaker = PhoneSpeaker.makeSession(session.toLong()) }
-            return b to session
-        }
+        fun bus(context: Context): Pair<Bus, Int> { Sounds.start(); Home.setContext(context.applicationContext); val b = Home.bus(); return b to Home.getSession().toInt() }
     }
 }

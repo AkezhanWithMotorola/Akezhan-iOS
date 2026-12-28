@@ -337,7 +337,8 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
                 ?: DOUBLE.takeIf { e.op in SUMS && literal(e) && real(e) }
             val row = Row()
             if (e.op.endsWith("<<") || e.op.endsWith(">>")) { row.add { ev(e.a, want?.takeIf { literal(e.a) && it.number() }) }; row.add { ev(e.b, if (literal(e.b)) INT else null) } }
-            else if (vague(e.a) && !vague(e.b)) { val b = ev(e.b, hint); val a = ev(e.a, plainOf(e.a, b.type)); row.all += a; row.all += b }
+            // .now() + seconds: what is wanted says whose `now` it is, not the other side
+            else if (vague(e.a) && !vague(e.b) && !(implicit(e.a) && (hint as? Nom)?.decl?.members?.get(e.op) != null)) { val b = ev(e.b, hint); val a = ev(e.a, plainOf(e.a, b.type)); row.all += a; row.all += b }
             else { val a = row.add { ev(e.a, hint) }; row.add { ev(e.b, plainOf(e.b, a.type)) } }
             binary(e.op, row.all[0], row.all[1], e.pos, want)
         }

@@ -858,9 +858,9 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
 
     companion object {
         /** What the translator knows from the start. */
-        private val PRELUDE = listOf("swift.swift", "swiftui.swift", "phone.swift", "darwin.swift")
+        private val PRELUDE = listOf("swift.swift", "swiftui.swift", "phone.swift", "darwin.swift", "avfoundation.swift")
         /** Some of it only for those who import it: names like `open` and `read` are common. */
-        private val ASKED = mapOf("darwin.swift" to setOf("Darwin", "Glibc", "Musl", "Bionic", "Android", "Foundation", "Dispatch"))
+        private val ASKED = mapOf("darwin.swift" to setOf("Darwin", "Glibc", "Musl", "Bionic", "Android", "Foundation", "Dispatch", "AVFoundation", "AVFAudio"), "avfoundation.swift" to setOf("AVFoundation", "AVFAudio"))
         private val IMPORT = Regex("^\\s*(?:@\\w+\\s+)?import\\s+(\\w+)", RegexOption.MULTILINE)
         private val WRAPPERS = setOf("State", "Binding", "Published", "StateObject", "ObservedObject", "EnvironmentObject", "Environment", "AppStorage", "Bindable", "ObservationIgnored")
         private val STATES = setOf("State", "StateObject", "EnvironmentObject", "Environment", "AppStorage")

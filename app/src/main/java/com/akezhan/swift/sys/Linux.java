@@ -86,4 +86,13 @@ public final class Linux {
     }
     public static final class Watched { public final int file; public final long wanted, got; public Watched(int file, long wanted, long got) { this.file = file; this.wanted = wanted; this.got = got; } }
     public static final class Time { public final long seconds, nanos; public Time(long seconds, long nanos) { this.seconds = seconds; this.nanos = nanos; } }
+
+    // ---- addresses ----
+
+    /** Null when it is none. */
+    public static java.net.URI url(String s) { try { return s.isEmpty() ? null : new java.net.URI(s); } catch (java.net.URISyntaxException e) { return null; } }
+    public static String last(java.net.URI u) { final String p = u.getPath() == null ? "" : u.getPath(); final int end = p.length() > 1 && p.endsWith("/") ? p.length() - 1 : p.length(); return p.substring(Math.min(p.lastIndexOf('/', end - 1) + 1, end), end); }
+    public static String ending(java.net.URI u) { final String n = last(u); final int i = n.lastIndexOf('.'); return i <= 0 ? "" : n.substring(i + 1); }
+    /** On Android the cache of the app. */
+    public static String temporary() { final String d = System.getProperty("java.io.tmpdir", "/tmp"); return d.endsWith("/") ? d : d + "/"; }
 }
