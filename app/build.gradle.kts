@@ -76,6 +76,15 @@ android {
     }
 }
 
+// The screens in src/main/swift: buildSrc translates them to Java.
+androidComponents.onVariants { variant ->
+    val translate = tasks.register<swift2java.TranslateSwift>("translateSwift" + variant.name.replaceFirstChar { it.uppercase() }) {
+        from = layout.projectDirectory.dir("src/main/swift")
+        packageName = "com.akezhan.screens"
+    }
+    variant.sources.java?.addGeneratedSourceDirectory(translate, swift2java.TranslateSwift::to)
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)

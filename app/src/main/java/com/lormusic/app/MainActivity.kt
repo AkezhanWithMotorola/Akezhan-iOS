@@ -162,6 +162,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
     val lorraineWindow = com.lormusic.app.ui.components.rememberLiquidWindowState(showLorraine)
     var lorraineButton by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val updateWindow = com.lormusic.app.ui.components.rememberLiquidWindowState(playerViewModel.showUpdateDialog.value)
+    var showSwift by rememberSaveable { mutableStateOf(false) }
     var showTour by rememberSaveable { mutableStateOf(!showcaseSeen(context)) }
     var systemDocument by rememberSaveable { mutableStateOf<com.lormusic.app.ui.components.SystemDocument?>(null) }
     var restoreSystemCategory by rememberSaveable { mutableStateOf(false) }
@@ -680,6 +681,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                             ProfileScreen(
                                                 restoreSystemCategory = restoreSystemCategory,
                                                 onSystemCategoryRestored = { restoreSystemCategory = false },
+                                                onOpenSwift = { showSwift = true },
                                                 onOpenTour = { showTour = true },
                                                 onOpenSystemDocument = { document ->
                                                     restoreSystemCategory = true
@@ -1321,6 +1323,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
             )
         }
 
+        if (showSwift) com.lormusic.app.swiftui.SwiftDialog(playerViewModel) { showSwift = false }
         if (isOnboardingCompleted && showTour) PhoneShowcase {
             markShowcaseSeen(context)
             showTour = false

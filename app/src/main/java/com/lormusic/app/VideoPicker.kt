@@ -29,8 +29,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun beta190Text(ru: String, en: String, uk: String, de: String, pl: String): String =
-    when (com.lormusic.app.model.LocalStrings.current) {
+internal fun beta190Text(ru: String, en: String, uk: String, de: String, pl: String): String = beta190Say(com.lormusic.app.model.LocalStrings.current, ru, en, uk, de, pl)
+
+/** The same for those who know the language but do not draw. */
+internal fun beta190Say(strings: com.lormusic.app.model.AppStrings, ru: String, en: String, uk: String, de: String, pl: String): String =
+    when (strings) {
         com.lormusic.app.model.StringsRu, com.lormusic.app.model.StringsRandom -> ru
         com.lormusic.app.model.StringsUk -> uk
         com.lormusic.app.model.StringsDe -> de

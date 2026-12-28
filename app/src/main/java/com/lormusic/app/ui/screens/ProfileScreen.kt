@@ -198,6 +198,7 @@ internal fun ProfileScreen(
     restoreSystemCategory: Boolean = false,
     onSystemCategoryRestored: () -> Unit = {},
     onOpenSystemDocument: (com.lormusic.app.ui.components.SystemDocument) -> Unit,
+    onOpenSwift: () -> Unit = {},
     onOpenTour: () -> Unit = {},
     onBackToLibrary: () -> Unit = {}
 ) {
@@ -1259,6 +1260,8 @@ internal fun ProfileScreen(
                                 var playing by rememberSaveable { mutableStateOf(false) }
                                 com.lormusic.app.checkers.CheckersCard { playing = true }
                                 if (playing) com.lormusic.app.checkers.CheckersDialog { playing = false }
+                                Spacer(Modifier.height(12.dp))
+                                com.lormusic.app.swiftui.SwiftCard(onOpenSwift)
                                 Spacer(Modifier.height(16.dp))
                                 Surface(
                                     shape = RoundedCornerShape(24.dp),
