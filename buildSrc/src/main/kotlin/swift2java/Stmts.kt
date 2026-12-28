@@ -29,7 +29,7 @@ abstract class Stmts(pkg: String, main: String) : Exprs(pkg, main) {
         if (e is SetE) { ev(e); return false }
         val v = ev(e)
         if (v.type.never()) { line("throw ${v.code};"); return true }
-        if (v.code.isNotEmpty() && v.code != "null") line(if (v.calm && !v.type.void()) "Rt.ignore(${v.code});" else statement(v.code))
+        if (v.code.isNotEmpty() && v.code != "null") line(if (v.calm && !v.type.void()) "Rt.ignore(${v.code});" else statement(v.code, v.type.void()))
         return false
     }
 
@@ -64,7 +64,7 @@ abstract class Stmts(pkg: String, main: String) : Exprs(pkg, main) {
         val v = ev(s.value, r.type.takeIf { !it.void() })
         if (v.type.never()) { line("throw ${v.code};"); return true }
         if (r.type.real() is Hole) fits(v.type, r.type)
-        if (r.type.void()) { if (v.code.isNotEmpty()) line("${v.code};"); line(void()); return true }
+        if (r.type.void()) { if (v.code.isNotEmpty()) line(statement(v.code, true)); line(void()); return true }
         line("return ${bare(convert(v, r.type, s.pos))};")
         return true
     }
@@ -88,7 +88,11 @@ abstract class Stmts(pkg: String, main: String) : Exprs(pkg, main) {
         when (d) {
             is ManyD -> d.all.forEach(::declare)
             is VarD -> {
-                if (d.get != null) fail(d.pos, "a computed variable within a function is not supported; use a function")
+                if (d.get != null) {
+                    if (d.set != null) fail(d.pos, "a computed variable within a function cannot be set; use functions")
+                    local(FuncD(d.pos, d.name, emptyList(), emptyList(), d.type, false, emptyList(), d.get.body, d.marks, d.mods))
+                    locals.last()[d.name] = locals.last()[d.name]!!.let { Local(it.java, it.function!!.type, false, false, null, true) }; return
+                }
                 if (d.didSet != null || d.willSet != null) fail(d.pos, "observers of a local variable are not supported")
                 val t = d.type?.let { resolve(it, at) }
                 if (d.init == null) { keep(d.name, t ?: fail(d.pos, "the type of '${d.name}' is missing"), null, d.mutable || true, (d.pat as? VarP)?.info?.takeIf { d.mutable } ?: VarInfo(changed = !d.mutable, held = false)); return }
@@ -100,6 +104,7 @@ abstract class Stmts(pkg: String, main: String) : Exprs(pkg, main) {
                 else apartFrom(d.pat, hold(V(convert(v, ty, d.pos), ty)))
             }
             is FuncD -> local(d)
+            is AliasD -> if (d.name.isNotEmpty()) at = Place(at.type, mapOf(d.name to resolve(d.to!!, at)), at)
             is TypeD -> fail(d.pos, "a type within a function is not supported")
             else -> fail(d.pos, "this is not supported within a function")
         }
@@ -116,9 +121,16 @@ abstract class Stmts(pkg: String, main: String) : Exprs(pkg, main) {
 
     /** A function in a function is a lambda in a box, so that it can call itself. */
     private fun local(d: FuncD) {
-        if (d.generics.isNotEmpty()) fail(d.pos, "a generic function within a function is not supported")
         val m = Member(d.name, null, d.pos); m.function = true
-        m.params = d.params.map { ParamInfo(it.label, it.name, resolve(it.type!!, at), it.default, it.many, it.shared, false) }
+        val outer = at
+        if (d.generics.isNotEmpty()) {
+            // a lambda of Java has no generics: here they are what their protocol says or simply objects
+            val own = d.generics.map { Par(it.name) }; own.forEach { it.erased = true }; val mine = ArrayList(own)
+            at = Place(outer.type, own.associateBy { it.name }, outer)
+            d.generics.forEachIndexed { i, g -> g.bounds.forEach { own[i].bounds += bound(bounded { resolve(it, at) }, own[i], mine) } }
+            m.needs = wheres(d.where, mine, at); mine.forEach { it.erased = true }; m.generics = mine.filter { it.same == null }
+        }
+        m.params = d.params.map { ParamInfo(it.label, it.name, resolve(it.type!!, at), it.default, it.many, it.shared, false, it.marks.any { k -> k.name == "autoclosure" }) }
         m.type = d.ret?.let { resolve(it, at) } ?: VOID
         val j = fresh(d.name)
         val f = Fn(m.params.map { if (it.many) array(it.type) else it.type }, m.type, m.params.map { it.shared })
@@ -132,6 +144,7 @@ abstract class Stmts(pkg: String, main: String) : Exprs(pkg, main) {
             if (!done && !m.type.void()) fail(d.pos, "'${d.name}' does not always return a value")
             line("$j.value = ${if (names.size == 1) names[0] else names.joinToString(", ", "(", ")")} -> {"); lines.addAll(l); if (!done) line("return null;"); line("};")
         }
+        at = outer
     }
 
     // ---- patterns ----
@@ -149,10 +162,10 @@ abstract class Stmts(pkg: String, main: String) : Exprs(pkg, main) {
         is VarP -> Match(null) { keep(p.name, v.type, own(v, p.mutable), p.mutable, p.info) }
         is TupP -> { val t = v.type.real() as? Tup ?: fail(p.pos, "'${v.type.show()}' is no tuple"); if (t.parts.size != p.parts.size) fail(p.pos, "this tuple has ${t.parts.size} parts"); both(p.parts.mapIndexed { i, x -> match(x, V("${v.code}._$i", t.parts[i], true, false, true, true)) }) }
         is SomeP -> some(p.of, v, p.pos)
-        is IsP -> { val t = resolve(p.type, at); Match("Rt.as(${v.code}, ${raw(t)}.class) != null", null) }
+        is IsP -> { val t = resolve(p.type, at); Match("${asked(v.code, t, false)} != null", null) }
         is AsP -> {
-            val t = resolve(p.type, at); val m = match(p.of, V(castBack("Rt.must(${v.code}, ${raw(t)}.class)", t), t, true, false, true, true))
-            val c = "Rt.as(${v.code}, ${raw(t)}.class) != null"
+            val t = resolve(p.type, at); val m = match(p.of, V(castBack(asked(v.code, t, true), t), t, true, false, true, true))
+            val c = "${asked(v.code, t, false)} != null"
             Match(if (m.test == null) c else "$c && ${m.test}", m.take)
         }
         is CaseP -> case(p, v)
@@ -178,7 +191,7 @@ abstract class Stmts(pkg: String, main: String) : Exprs(pkg, main) {
 
     private fun case(p: CaseP, v: V): Match {
         var t = v.type.real()
-        if (p.type != null) { val w = resolve(p.type, at); if (fits(t.let { if (it is Opt) it.of else it }, w) < 0 || t.let { it is Nom && it.decl.kind == "protocol" }) { val m = case(CaseP(p.pos, null, p.name, p.parts), V(castBack("Rt.must(${v.code}, ${raw(w)}.class)", w), w, true, false, true, true)); return Match("Rt.as(${v.code}, ${raw(w)}.class) != null" + (m.test?.let { " && $it" } ?: ""), m.take) } }
+        if (p.type != null) { val w = resolve(p.type, at); if (fits(t.let { if (it is Opt) it.of else it }, w) < 0 || t.let { it is Nom && it.decl.kind == "protocol" }) { val m = case(CaseP(p.pos, null, p.name, p.parts), V(castBack(asked(v.code, w, true), w), w, true, false, true, true)); return Match("${asked(v.code, w, false)} != null" + (m.test?.let { " && $it" } ?: ""), m.take) } }
         var guard = ""
         if (t is Opt) {
             if (p.name == "none") return Match("${v.code} == null", null)
@@ -349,7 +362,10 @@ abstract class Stmts(pkg: String, main: String) : Exprs(pkg, main) {
 
     private var onward: (() -> Unit)? = null
 
-    private fun switch(s: SwitchS): Boolean = way(s.label, false) { w -> cases(s, w) }
+    private fun switch(s: SwitchS): Boolean = way(s.label, false) { w -> cases(last(s), w) }
+
+    /** `default` in the middle counts when nothing else fits, wherever it stands. */
+    private fun last(s: SwitchS): SwitchS { val i = s.cases.indexOfFirst { it.pats.isEmpty() }; return if (i < 0 || i == s.cases.size - 1 || s.cases.any { c -> c.body.any { it is JumpS && it.how == "fallthrough" } }) s else SwitchS(s.pos, s.label, s.on, s.cases.filterIndexed { n, _ -> n != i } + s.cases[i]) }
 
     private fun cases(s: SwitchS, w: Way): Boolean {
         val p = picks

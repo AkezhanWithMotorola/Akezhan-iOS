@@ -17,14 +17,22 @@ public final class SwiftRange<T> extends Seq<T> {
     public boolean isClosed() { return closed; }
     public T lowerBound() { return lower; }
     public T upperBound() { return upper; }
+    public boolean none() { return !closed && Rt.compare(lower, upper) == 0; }
+    @SuppressWarnings("unchecked") public T last() { return none() ? null : closed ? upper : (T) (Object) (whole(upper) - 1); }
+    public boolean overlaps(SwiftRange<T> o) { return !none() && !o.none() && (o.has(lower) || has(o.lower)); }
+    public SwiftRange<T> clamped(SwiftRange<T> o) { return new SwiftRange<>(o.near(lower), o.near(upper), closed); }
+    private T near(T v) { return Rt.compare(v, lower) < 0 ? lower : Rt.compare(v, upper) > 0 ? upper : v; }
+    @SuppressWarnings("unchecked") public static <T> SwiftRange<T> asOpen(SwiftRange<T> r) { return new SwiftRange<>(r.lower, (T) (Object) (whole(r.upper) + 1), false); }
+    public static <T> SwiftRange<T> all() { return new SwiftRange<>(null, null, false); }
     public boolean has(T v) { if (lower != null && Rt.compare(v, lower) < 0) return false; if (upper == null) return true; final int c = Rt.compare(v, upper); return closed ? c <= 0 : c < 0; }
     @Override public boolean contains(T v) { return has(v); }
 
     private static long whole(Object o) { if (!(o instanceof Long)) throw new IllegalStateException("only a range of Int can be gone through"); return (Long) o; }
     @Override public long count() { return whole(upper) - whole(lower) + (closed ? 1 : 0); }
+    @Override int hint() { return upper == null ? 10 : (int) Math.min(count(), 1 << 16); }
     @SuppressWarnings("unchecked")
     @Override public Iterator<T> iterator() {
-        final long from = whole(lower), n = count();
+        final long from = whole(lower), n = upper == null ? Long.MAX_VALUE : count();
         return new Iterator<T>() {
             private long i;
             @Override public boolean hasNext() { return i < n; }

@@ -7,7 +7,7 @@ package swift2java
 class V(val code: String, val type: T, val stored: Boolean = false, val shifting: Boolean = true, val boxed: Boolean = false, val calm: Boolean = false)
 
 /** A local variable; [ref]: it lies in a box. */
-class Local(val java: String, val type: T, val ref: Boolean, val mutable: Boolean, val function: Member? = null)
+class Local(val java: String, val type: T, val ref: Boolean, val mutable: Boolean, val function: Member? = null, val computed: Boolean = false)
 
 /** What a function or closure gives back; found out by its first `return` when nobody has said it. */
 class Result(var type: T, val builder: String? = null)
@@ -25,6 +25,10 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
     protected var meMutable = false
     protected var meRef: String? = null // the box with self in a method which changes a number, a string or an enum
     protected var building = false // in an init
+    /** `where` of the member which is being translated. */
+    protected var says: List<Pair<T, T>> = emptyList()
+    override fun more(p: Par): List<T> = if (says.isEmpty()) emptyList() else says.filter { (a, b) -> a.real() === p && b.real().let { it is Nom && it.decl.kind != "struct" } }.map { it.second }
+    protected var making = false // in an init of an enum or of a type of the library: self is made as a whole
     protected var result: Result? = null
     protected var dollars: List<V>? = null
     protected var post = ArrayList<() -> Unit>()
@@ -77,6 +81,8 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         if (a.never() && !b.never()) return "Rt.<${jt(b, true)}>never(${v.code})"
         val code = own(v, mutable)
         if (a is Opt && b.isA("Any")) return "Rt.optional($code)"
+        if (a.unsigned64() && (b.isA("Any") || b.isA("AnyHashable"))) return "Numbers.box($code)"
+        if (a.isA("String") && (if (b is Opt) b.of.real() else b).isA("Seq")) return "Str.letters($code)"
         if (b is Opt && a !is Opt && b.of.primitive()) return if (v.boxed || code[0].isDigit() || code[0] == '-') code else "(${jt(b)}) $code"
         // List<Dog> is no List<Animal> for Java
         val x = if (a is Opt) a.of.real() else a; val y = if (b is Opt) b.of.real() else b
@@ -127,6 +133,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
 
     protected fun ev(e: Expr, want: T? = null): V {
         if (chain == null && hasChain(e)) return inChain(want) { ev(e, want) }
+        ownLiteral(e, want)?.let { return it }
         return when (e) {
             is IntE -> number(e.value, false, want)
             is RealE -> number(e.value, true, want)
@@ -152,7 +159,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
             is TryE -> attempt(e, want)
             is PathE -> path(e, want)
             is InoutE -> fail(e.pos, "'&' belongs to an argument for an inout parameter")
-            is TypeE -> { val t = resolve(e.type, at); V(raw(t) + ".class", Meta(t), calm = true) }
+            is TypeE -> { val t = resolve(e.type, at); V(if (t.real() is Par) classOf(t, e.pos) else raw(t) + ".class", Meta(t), calm = true) }
             is IfE -> { val t = want ?: Hole(); val n = fresh("t"); val (l, _) = into { choose(e.stmt, n, t) }; line("${jt(t)} $n;"); lines.addAll(l); V(n, t) }
         }
     }
@@ -162,6 +169,24 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
     protected abstract fun body(all: List<Stmt>): Boolean
     protected abstract fun build(all: List<Stmt>, b: String)
 
+    /** `let v: Version = "1.2"`: a type of one's own may say what a literal means for it. */
+    private fun ownLiteral(e: Expr, want: T?): V? {
+        val w = want?.real().let { if (it is Opt && e !is NilE) it.of.real() else it } as? Nom ?: return null
+        if (w.decl.library || w.decl.kind == "protocol") return null
+        val e = if (e is PrefixE && e.op == "-" && e.of is IntE) IntE(e.pos, "-" + e.of.value) else if (e is PrefixE && e.op == "-" && e.of is RealE) RealE(e.pos, "-" + e.of.value) else e
+        fun make(kind: String, label: String, args: List<Expr>): V? = if (!conforms(w, "ExpressibleBy${kind}Literal")) null else construct(w, args.mapIndexed { i, a -> Arg(if (i == 0) label else null, a) }, null, e.pos)
+        return when (e) {
+            is IntE -> make("Integer", "integerLiteral", listOf(e)).takeIf { conforms(w, "ExpressibleByIntegerLiteral") && lookup(w, "init").any { it.member.params.firstOrNull()?.label == "integerLiteral" } } ?: make("Float", "floatLiteral", listOf(RealE(e.pos, e.value + ".0")))
+            is RealE -> make("Float", "floatLiteral", listOf(e))
+            is BoolE -> make("Boolean", "booleanLiteral", listOf(e))
+            is NilE -> make("Nil", "nilLiteral", listOf(TupE(e.pos, emptyList())))
+            is TextE -> make("String", "stringLiteral", listOf(e)) ?: make("ExtendedGraphemeCluster", "extendedGraphemeClusterLiteral", listOf(e)) ?: make("UnicodeScalar", "unicodeScalarLiteral", listOf(e))
+            is ListE -> make("Array", "arrayLiteral", e.items) ?: if (e.items.isEmpty() && conforms(w, "ExpressibleByArrayLiteral")) construct(w, emptyList(), null, e.pos) else null
+            is MapE -> make("Dictionary", "dictionaryLiteral", e.items.map { (k, v) -> TupE(e.pos, listOf(Arg(null, k), Arg(null, v))) })
+            else -> null
+        }
+    }
+
     private fun number(text: String, real: Boolean, want: T?): V {
         var t = want?.real()
         if (t is Opt) t = t.of.real()
@@ -169,6 +194,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
             t.isA("Double") -> return V(if (real) realText(text) else "$text.0", t, calm = true)
             t.isA("Float") -> return V(text + (if (real) "f" else ".0f"), t, calm = true)
             !real && t.isA("Int32") -> return V(text, t, calm = true)
+            !real && t.whole() -> return V(java.math.BigInteger(text).toLong().toString() + "L", t, calm = true)
             !real -> return V(text + "L", t, calm = true)
         }
         return if (real) V(realText(text), DOUBLE, calm = true) else V(text + "L", INT, calm = true)
@@ -180,9 +206,10 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         if (e.parts.size == 1) {
             val s = e.parts[0] as String
             val w = want?.real().let { if (it is Opt) it.of.real() else it }
-            val t = if (w != null && w.isA("Character")) CHAR else STRING
+            val t = if (w != null && w.isA("Character")) CHAR else if (w != null && w.isA("UnicodeScalar")) w else STRING
             return V(quote(s), t, calm = true)
         }
+        taught(e)?.let { return it }
         val row = Row(); val out = ArrayList<String>()
         val shape = ArrayList<Any>()
         for (p in e.parts) when (p) {
@@ -202,6 +229,22 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         shape.forEach { out += if (it is Int) row.all[it].code else it as String }
         if (out.size > 1 && out[0] == "\"\"" && (shape[1] as? Int) != null) out.removeAt(0)
         return V(if (out.size == 1) out[0] else out.joinToString(" + ", "(", ")"), STRING)
+    }
+
+    /** An extension of DefaultStringInterpolation knows `"\\(x, or: y)"`. */
+    private fun taught(e: TextE): V? {
+        val on = types["DefaultStringInterpolation"]?.self ?: return null
+        val own = lookup(on, "appendInterpolation").filter { it.member.owner?.library != true || it.member.outside }
+        if (own.isEmpty()) return null
+        if (e.parts.none { p -> p is List<*> && (p.size > 1 || labelled(own, p.map { it as Arg }).isNotEmpty()) }) return null
+        val b = V(fresh("text"), on, calm = true)
+        line("final StringBuilder ${b.code} = new StringBuilder();")
+        for (p in e.parts) if (p is String) { if (p.isNotEmpty()) line("${b.code}.append(${quote(p)});") } else {
+            val a = (p as List<*>).map { it as Arg }
+            val c = labelled(own, a).ifEmpty { null }
+            if (c == null) line("${b.code}.append(${text(TextE(e.pos, listOf("", p)), null).code});") else line(call(c, a, null, e.pos, b, "appendInterpolation").code + ";")
+        }
+        return V("${b.code}.toString()", STRING)
     }
 
     private fun dollar(e: DollarE): V {
@@ -258,13 +301,14 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         when (e.op) {
             "!" -> { val c = ev(e.of, BOOL); if (!c.type.isA("Bool")) fail(e.pos, "'!' stands before a Bool, this is '${c.type.show()}'"); return V("!" + if (c.code.contains(" ")) "(${bare(c.code)})" else c.code, BOOL) }
             "from..." -> { val v = ev(e.of, INT); return V("SwiftRange.from(${v.code})", lib2("PartialRange", v.type)) }
+            "all" -> { val w = (want?.real() as? Nom)?.takeIf { it.isA("PartialRange") } ?: lib2("PartialRange", Hole()); return V("SwiftRange.<${jt(w.args[0], true)}>all()", w) }
             "..<", "..." -> { val v = ev(e.of, INT); return V("SwiftRange.to(${v.code}, ${e.op == "..."})", lib2("PartialRange", v.type)) }
         }
         val v = ev(e.of, want)
         if (v.type.number()) return when (e.op) {
             "-" -> V(if (v.type.whole()) "Math.negateExact(${v.code})" else "(-${v.code})", v.type)
             "+" -> v
-            "~" -> V("(~${v.code})", v.type)
+            "~" -> KINDS[v.type.kind()].let { k -> if (k.isNullOrEmpty()) V("(~${v.code})", v.type) else V("Numbers.w$k(~${v.code})", v.type) }
             else -> fail(e.pos, "the operator '${e.op}' is not known here")
         }
         val c = lookup(v.type, e.op) + lookup(globals.self, e.op)
@@ -273,7 +317,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
 
     private val SUMS = setOf("+", "-", "*", "/", "%", "&+", "&-", "&*", "&", "|", "^", "<<", ">>", "&<<", "&>>")
 
-    private fun infix(e: InfixE, want: T?): V = when (e.op) {
+    private fun infix(e: InfixE, want: T?): V = globals.members[e.op]?.filter { it.params.size == 2 && it.params[1].auto }?.takeIf { it.isNotEmpty() }?.let { call(it.map { m -> Found(m, emptyMap()) }, listOf(Arg(null, e.a), Arg(null, e.b)), want, e.pos, null, e.op) } ?: when (e.op) {
         "&&", "||" -> logic(e)
         "??" -> orElse(e, want)
         "..<", "..." -> range(e, want)
@@ -282,7 +326,8 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
             val hint = want?.real()?.let { if (it is Opt) it.of.real() else it }?.takeIf { e.op in SUMS && (it.number() || it.isA("String") || it.isA("Array")) }
                 ?: DOUBLE.takeIf { e.op in SUMS && literal(e) && real(e) }
             val row = Row()
-            if (vague(e.a) && !vague(e.b)) { val b = ev(e.b, hint); val a = ev(e.a, plainOf(e.a, b.type)); row.all += a; row.all += b }
+            if (e.op.endsWith("<<") || e.op.endsWith(">>")) { row.add { ev(e.a, want?.takeIf { literal(e.a) && it.number() }) }; row.add { ev(e.b, if (literal(e.b)) INT else null) } }
+            else if (vague(e.a) && !vague(e.b)) { val b = ev(e.b, hint); val a = ev(e.a, plainOf(e.a, b.type)); row.all += a; row.all += b }
             else { val a = row.add { ev(e.a, hint) }; row.add { ev(e.b, plainOf(e.b, a.type)) } }
             binary(e.op, row.all[0], row.all[1], e.pos, want)
         }
@@ -305,8 +350,8 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
                 return V("${not}Rt.eq(${boxed(a, y)}, ${boxed(b, x)})", BOOL)
             }
             "<", ">", "<=", ">=" -> {
-                if (x.number() && y.number()) { same(x, y, op, pos); return V("(${a.code} $op ${b.code})", BOOL) }
-                if (fits(x, y) != 0 || !conforms(x, "Comparable")) fail(pos, "'${x.show()}' and '${y.show()}' cannot be compared with '$op'")
+                if (x.number() && y.number()) { same(x, y, op, pos); if (x.unsigned64()) return V("(Long.compareUnsigned(${a.code}, ${b.code}) $op 0)", BOOL); return V("(${a.code} $op ${b.code})", BOOL) }
+                if (fits(x, y) != 0 || !conforms(x, "Comparable") && !(x is Tup && x.parts.all { conforms(it, "Comparable") })) fail(pos, "'${x.show()}' and '${y.show()}' cannot be compared with '$op'")
                 return V("(Rt.compare(${a.code}, ${b.code}) $op 0)", BOOL)
             }
             "~=" -> return V("${a.code}.has(${b.code})", BOOL)
@@ -317,7 +362,20 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         if (x is Par && conforms(x, "AdditiveArithmetic") && fits(x, y) == 0 && op in "+-") return V("Rt.sum(\"$op\", ${a.code}, ${b.code})", x, boxed = true)
         if (!x.number() || !y.number()) fail(pos, "the operator '$op' is not known for '${x.show()}' and '${y.show()}'")
         same(x, y, op, pos)
-        if (x.whole()) when (op) {
+        val k = KINDS[x.kind()].orEmpty()
+        if (x.unsigned64()) when (op) {
+            "+", "-", "*", "/", "%" -> return V("Numbers.${mapOf("+" to "add", "-" to "less", "*" to "times", "/" to "div", "%" to "rem")[op]}U(${a.code}, ${b.code})", x)
+            "<<", ">>" -> return V("Numbers.shiftU(${a.code}, ${if (op == "<<") b.code else "-${b.code}"})", x)
+            "&>>" -> return V("(${a.code} >>> ${b.code})", x)
+        }
+        else if (k.isNotEmpty()) when (op) {
+            "+", "-", "*" -> return V("Numbers.$k(${a.code} $op ${b.code})", x)
+            "&+", "&-", "&*" -> return V("Numbers.w$k(${a.code} ${op[1]} ${b.code})", x)
+            "<<", ">>" -> return V("Numbers.w$k(Numbers.shift(${a.code}, ${if (op == "<<") b.code else "-${b.code}"}))", x)
+            "&<<" -> return V("Numbers.w$k(${a.code} << (${b.code} & ${k.drop(1).toInt() - 1}L))", x)
+            "&>>" -> return V("(${a.code} >> (${b.code} & ${k.drop(1).toInt() - 1}L))", x)
+        }
+        else if (x.whole()) when (op) {
             // Swift stops when a number grows too large, and so does this
             "+" -> return V("Math.addExact(${a.code}, ${b.code})", x)
             "-" -> return V("Math.subtractExact(${a.code}, ${b.code})", x)
@@ -329,7 +387,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
     }
 
     private fun boxed(v: V, other: T): String { val t = v.type.real(); val o = other.real(); return if (t !is Opt && o is Opt && !v.boxed && t.primitive()) "(${jt(t, true)}) ${v.code}" else v.code }
-    private fun same(x: T, y: T, op: String, pos: Pos) { if (fits(x, y) != 0) fail(pos, "'$op' takes two numbers of one kind, not '${x.show()}' and '${y.show()}'") }
+    private fun same(x: T, y: T, op: String, pos: Pos) { if (op.endsWith("<<") || op.endsWith(">>")) return; if (fits(x, y) != 0) fail(pos, "'$op' takes two numbers of one kind, not '${x.show()}' and '${y.show()}'") }
 
     protected fun userOperators(op: String, x: T, y: T): List<Found> {
         val all = ArrayList<Found>()
@@ -394,15 +452,14 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
     private fun cast(e: CastE): V {
         val t = resolve(e.type, at)
         if (e.how == "as") { val v = ev(e.of, t); return V(convert(v, t, e.pos, false), t, v.stored, v.shifting) }
-        (t.real() as? Par)?.let { fail(e.pos, "whether something is a '${it.name}' cannot be asked: Java forgets the types of generics") }
+        (t.real() as? Meta)?.let { fail(e.pos, "a cast to a type of types is not supported") }
         val v = ev(e.of)
         val o = if (v.type.real() is Opt) v.code else v.code
         if (t.open || (t.real() is Nom && (t.real() as Nom).args.isNotEmpty() && fits(v.type, ANY) >= 0 && e.how == "is")) { /* the types within a list are not looked at */ }
-        val c = "${raw(t)}.class"
-        return when (e.how) { "is" -> V("(Rt.as($o, $c) != null)", BOOL); "as?" -> V(castBack("Rt.as($o, $c)", t), Opt(t), boxed = true); else -> V(castBack("Rt.must($o, $c)", t), t, boxed = true) }
+        return when (e.how) { "is" -> V("(${asked(o, t, false)} != null)", BOOL); "as?" -> V(castBack(asked(o, t, false), t), Opt(t), boxed = true); else -> V(castBack(asked(o, t, true), t), t, boxed = true) }
     }
 
-    protected fun castBack(code: String, t: T) = if (hasArgs(t.real())) "Rt.<${jt(t, true)}>cast($code)" else code
+    protected fun castBack(code: String, t: T) = if (hasArgs(t.real()) || t.real() is Par) "Rt.<${jt(t, true)}>cast($code)" else code
 
     private fun attempt(e: TryE, want: T?): V {
         if (e.how == "try") return ev(e.of, want)
@@ -450,12 +507,13 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         if (e.name == "super") return V("super", at.type?.supers?.firstOrNull { it is Nom && it.decl.kind == "class" } ?: fail(e.pos, "'${at.type?.name}' has no class above it"), calm = true)
         if (e.name == "Self") return at.type!!.self.let { V(raw(it) + ".class", Meta(it), calm = true) }
         local(e.name)?.let { l ->
-            if (l.function != null) return functionValue(listOf(Found(l.function, emptyMap())), want, e.pos, null)
+            if (l.computed) return V("${l.java}.value.call()", l.type, boxed = true)
+            if (l.function != null) return if (l.function.generics.isEmpty()) V("${l.java}.value", l.type, boxed = true) else functionValue(listOf(Found(l.function, emptyMap())), want, e.pos, null)
             return V(if (l.ref) "${l.java}.value" else l.java, l.type, true, l.mutable, l.type.real() is Opt || l.ref, !l.mutable && !l.ref)
         }
         if (e.name.startsWith("_") && me != null && e.name.length > 1) (at.type)?.members?.get(e.name.drop(1))?.firstOrNull { it.wrapper != null }?.let { return V("${me!!.code}.${it.java}$", wrapperType(it), calm = false) }
         around(e.name).takeIf { it.isNotEmpty() }?.let { (f, base) -> return member(f as List<Found>, base as V?, want, e.pos) }
-        typeNamed(e.name, e.args, e.pos)?.let { return V(raw(it) + ".class", Meta(it), calm = true) }
+        typeNamed(e.name, e.args, e.pos)?.let { return V(if (it.real() is Par) classOf(it, e.pos) else raw(it) + ".class", Meta(it), calm = true) }
         fail(e.pos, "'${e.name}' is not known here")
     }
 
@@ -475,23 +533,25 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
 
     protected fun typeNamed(name: String, args: List<TypeRef>, pos: Pos): T? {
         val r = NameRef(pos, name, args)
-        val n = note()
-        return try { resolve(r, at) } catch (x: SwiftProblem) { undo(n); if (args.isNotEmpty() && !x.reason.contains("is not known")) throw x; null }
+        val n = note(); val l = loosely; loosely = true
+        return try { resolve(r, at) } catch (x: SwiftProblem) { undo(n); if (args.isNotEmpty() && !x.reason.contains("is not known")) throw x; null } finally { loosely = l }
     }
 
     private fun dot(e: DotE, want: T?): V {
         if (e.base == null) {
-            var w = want?.real(); if (w is Opt) w = w.of.real()
+            var w = want?.real(); if (w is Opt) { if (e.name == "none") return V("null", w, boxed = true, calm = true); w = w.of.real() }
             if (w !is Nom) fail(e.pos, "the type of '.${e.name}' is not known here")
             val f = lookup(w, e.name).filter { it.member.fixed }
             if (f.isEmpty()) fail(e.pos, "'${w.show()}' has no '${e.name}'")
             return member(f, null, w, e.pos)
         }
         if (e.base is DollarE && e.base.name.toIntOrNull() == null) return projectedMember(e)
+        if (e.base is NameE && e.base.name in MODULES && local(e.base.name) == null && typeNamed(e.base.name, emptyList(), e.pos) == null) return name(NameE(e.pos, e.name, e.args, e.labels), want)
         val b = ev(e.base, want.takeIf { implicit(e.base) })
         val t = b.type.real()
         if (t is Meta) {
             if (e.name == "self") return b
+            if (dynamic(b)) return lookup(t.of, e.name).filter { it.member.fixed }.ifEmpty { fail(e.pos, "'${t.of.show()}' has no '${e.name}'") }.let { f -> f.firstOrNull { !it.member.function }?.let { onType(it, b, sub(it, t.of), emptyList(), t.of) } ?: functionValue(f, want, e.pos, b, t.of) }
             val of = t.of.real() as? Nom ?: fail(e.pos, "'${t.of.show()}' has no '${e.name}'")
             if (e.name == "init") return functionValue(lookup(of, "init").filter { it.member.owner === of.decl }, want, e.pos, null, of)
             typeIn(of.decl, e.name, e.args.map { resolve(it, at) }, e.pos)?.let { return V(raw(it) + ".class", Meta(it), calm = true) }
@@ -499,6 +559,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
             if (f.isEmpty()) fail(e.pos, "'${of.show()}' has no '${e.name}'")
             return member(f, null, want, e.pos)
         }
+        if (e.name == "self") return b
         return ofValue(b, e.name, want, e.pos)
     }
 
@@ -513,9 +574,30 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         val f = lookup(t, name).filter { !it.member.fixed }
         if (f.isEmpty()) {
             if (t is Nom && t.decl.library && t.decl.name == "String") return ofValue(V("Str.letters(${b.code})", array(CHAR)), name, want, pos)
+            dynamicMember(t, name, pos)?.let { (c, a) -> return call(c, listOf(a), want, pos, b, "subscript").let { V(it.code, it.type, true, b.shifting, true) } }
+            if (name == "hashValue" && conforms(t, "Hashable")) return V("Rt.hash(${b.code})", INT)
+            if (name == "rawValue" && t is Nom) lookup(t, "rawValue").firstOrNull()?.let { return member(listOf(it), b, want, pos) }
             fail(pos, "'${t.show()}' has no '$name'")
         }
         return member(f, b, want, pos)
+    }
+
+    /** A type with `subscript(dynamicMember:)` has every name. */
+    private fun dynamicMember(t: T, name: String, pos: Pos): Pair<List<Found>, Arg>? {
+        val c = lookup(t, "subscript").filter { it.member.params.firstOrNull()?.label == "dynamicMember" }
+        if (c.isEmpty()) return null
+        val s = c.filter { it.member.params[0].type.isA("String") }
+        return if (s.isNotEmpty()) s to Arg("dynamicMember", TextE(pos, listOf(name))) else c to Arg("dynamicMember", PathE(pos, null, listOf(name)))
+    }
+
+    /** A type which is only known when the program runs: `T.self`, `type(of: x)` and not the name of one. */
+    private fun dynamic(v: V?) = v != null && v.type.real() is Meta && !v.code.endsWith(".class")
+
+    /** Asks the class for a static function. */
+    private fun onType(f: Found, on: V, s: Map<Par, T>, args: List<String>, of: T): V {
+        val m = f.member; val t = resultType(m, s + (m.owner!!.selfPar to of), of)
+        if (m.owner.library || m.outside || m.owner.loose || m.enumCase) fail(m.pos, "'${m.name}' cannot be asked of a type which is only known when the program runs")
+        return V("Rt.<${jt(t, true)}>statics(${on.code}, \"${if (m.name == "init") "make" + m.java.removePrefix("init") else if (m.function) m.java else getter(m)}\"${args.joinToString("") { ", " + if (it == "null") "(Object) null" else it }})", t, boxed = true)
     }
 
     private fun member(f: List<Found>, base: V?, want: T?, pos: Pos): V {
@@ -523,7 +605,22 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         return read(p, base, want, pos)
     }
 
-    private fun read(f: Found, base: V?, want: T?, pos: Pos): V {
+    /** `Self` and `Item` of a protocol are what they stand for here, Java only knows what the interface says. */
+    private fun known(m: Member, code: String, t: T): String = if (m.owner?.kind == "protocol" && !m.owner.library && !t.void() && (m.type.has { it is Par && it.selfOf != null } || m.owner.loose && t.real() !is Nom)) "Rt.<${jt(t, true)}>cast($code)" else code
+    private fun spreads(m: Member) = m.requirement && m.owner!!.loose
+
+    /** Java sees the first protocol only, or none when `where` says it later. */
+    private fun recv(b: V, m: Member): V {
+        val p = b.type.real() as? Par ?: return b; val o = m.owner ?: return b
+        if (o.library || o.loose || m.outside || p.selfOf != null) return b
+        fun reaches(t: T): Boolean = (t.real() as? Nom)?.let { it.decl === o || supers(it).any(::reaches) } == true
+        if ((if (p.erased) p.bounds.filter { it is Nom && (!it.decl.library || it.decl.name == "Seq") }.take(1) else p.bounds).any(::reaches)) return b
+        val by = (p.bounds + more(p)).firstOrNull(::reaches) ?: return b
+        return V("Rt.<${jt(by, true)}>cast(${b.code})", b.type, b.stored, b.shifting, true)
+    }
+
+    protected fun read(f: Found, given: V?, want: T?, pos: Pos): V {
+        val base = given?.let { recv(it, f.member) }
         val m = f.member; val t = m.type.with(f.with).let { t -> if (m.fixed && want != null && t.open) { val n = note(); if (fits(t, want) < 0) undo(n) }; t }
         val opt = t.real() is Opt
         if (m.fixed) {
@@ -535,8 +632,8 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         val b = base ?: fail(pos, "'${m.name}' belongs to a value of '${m.owner?.name}', not to the type")
         if (building && b.code == me?.code && !m.computed && m.owner === at.type && m.wrapper == null) return V("${b.code}.${m.java}$", t, true, true, opt)
         val self = if (b.boxed || b.code[0] != '(' || !b.code.contains(" ")) b.code else b.code
-        val code = m.code?.replace("\$self", self) ?: if (m.outside) "${m.holder}.get${m.name.cap()}($self)" else "$self.${getter(m)}()"
-        return V(code, t, !m.computed && !m.requirement || m.requirement, m.settable || b.shifting && b.stored, opt || (m.code == null && t.real() !is Nom) || (f.with.isNotEmpty() && m.type.real() is Par), b.calm && !m.computed && !m.settable && m.code == null && !m.requirement)
+        val code = m.code?.replace("\$self", self) ?: known(m, if (spreads(m)) "${m.owner!!.javaPath}.${getter(m)}\$d($self)" else if (m.outside) "${m.holder}.get${m.name.cap()}($self)" else "$self.${getter(m)}()", t)
+        return V(code, t, !m.computed && !m.requirement || m.requirement, m.settable || b.shifting && b.stored, opt || m.boxes || m.owner?.kind == "protocol" && code.startsWith("Rt.<") || (m.code == null && t.real() !is Nom) || (f.with.isNotEmpty() && m.type.real() is Par), b.calm && !m.computed && !m.settable && m.code == null && !m.requirement)
     }
 
     /** A class says its name as well: static methods of a class and the one above it would hide each other. */
@@ -602,14 +699,29 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
     }
 
     private fun path(e: PathE, want: T?): V {
+        ((want?.real() as? Nom)?.takeIf { it.isA("WritableKeyPath") })?.let { return change(e, it) }
         val w = want?.real() as? Fn
         val root = e.type?.let { resolve(it, at) } ?: w?.params?.getOrNull(0)?.real()?.takeIf { it !is Hole } ?: fail(e.pos, "the type of this key path is not known here")
         val x = fresh("x")
         var v = V(x, root, boxed = true, calm = true)
-        for (s in e.steps) if (s != "self") v = ofValue(v, s, null, e.pos)
+        for (s in e.steps) if (s == "?" || s.startsWith("[")) fail(e.pos, "this step of a key path is not supported") else if (s == "!") v = V("Rt.force(${v.code})", (v.type.real() as? Opt ?: fail(e.pos, "'!' follows an optional")).of, boxed = true) else if (s != "self") v = ofValue(v, s, null, e.pos)
         if (w != null) { fits(root, w.params[0]); fits(v.type, w.ret) }
         return V("$x -> ${v.code}", w ?: Fn(listOf(root), v.type))
     }
+
+    /** A key path which can write, too. */
+    private fun change(e: PathE, w: Nom): V {
+        val root = e.type?.let { resolve(it, at) }?.also { fits(it, w.args[0]) } ?: w.args[0]
+        if (root.real() is Hole) fail(e.pos, "the type of this key path is not known here")
+        val get = path(e, Fn(listOf(root), w.args[1])).code
+        val r = fresh("r"); val v = fresh("v")
+        val (l, _) = scope { into { apart0 {
+            locals.last()["${r}$"] = Local(r, root, true, true); locals.last()["${v}$"] = Local(v, w.args[1], false, false)
+            assign(SetE(e.pos, "", e.steps.fold(NameE(e.pos, "${r}$") as Expr) { x, s -> if (s == "!") ForceE(e.pos, x) else DotE(e.pos, x, s) }, NameE(e.pos, "${v}$")))
+        } } }
+        return V("new Path<${jt(root, true)}, ${jt(w.args[1], true)}>($get, ($r, $v) -> {\n${l.joinToString("\n")}\nreturn null;\n})", w)
+    }
+    private fun <R> apart0(f: () -> R): R { val p = post; val c = chain; post = ArrayList(); chain = null; try { return f() } finally { post = p; chain = c } }
 
     // ---- closures ----
 
@@ -639,6 +751,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
 
         val sLocals = locals; val sResult = result; val sDollars = dollars; val sChain = chain; val sPost = post; val sMe = me; val sBuilding = building
         locals = locals + HashMap(); chain = null; post = ArrayList(); building = false
+        if (e.auto) { val seen = HashSet<String>(); Reader { x -> if (x is NameE && seen.add(x.name)) local(x.name)?.takeIf { it.mutable && !it.ref && it.function == null }?.let { l -> val n = fresh(x.name); line("final ${jt(l.type)} $n = ${own(V(l.java, l.type, true), true)};"); locals.last()[x.name] = Local(n, l.type, false, false) } }.all(e.body) }
         try {
             val pre = ArrayList<String>()
             for ((n, x) in e.holds) { val k = n.removePrefix("weak "); if (k == "self") continue; val v = ev(x ?: NameE(e.pos, k)); val j = fresh(k); pre += "final ${jt(v.type)} $j = ${own(v, true)};"; locals.last()[k] = Local(j, if (n != k && v.type.real() !is Opt) Opt(v.type) else v.type, false, false) }
@@ -709,12 +822,13 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         }
     }
 
-    protected fun statement(code: String): String { val c = bare(code); return if (c.matches(Regex("[\\w$.]+"))) "Rt.ignore($c);" else if (c.startsWith("(") || c.contains(Regex("^[^(\"]* [-+*/%&|<>=!?]"))) "Rt.ignore($c);" else "$c;" }
+    protected fun statement(code: String, void: Boolean = false): String { val c = bare(code); return if (void) "$c;" else if (c.matches(Regex("[\\w$.]+"))) "Rt.ignore($c);" else if (c.startsWith("(") || c.contains(Regex("^[^(\"]* [-+*/%&|<>=!?]"))) "Rt.ignore($c);" else "$c;" }
 
     // ---- calls ----
 
-    private fun sub(f: Found, of: T?): Map<Par, T> {
+    protected fun sub(f: Found, of: T?): Map<Par, T> {
         val m = f.member; val w = HashMap(f.with)
+        if (of?.real() is Par && m.owner != null) w[m.owner.selfPar] = of
         if (of is Nom && m.owner === of.decl) of.decl.generics.zip(of.args).forEach { (p, t) -> w[p] = t }
         else m.owner?.generics?.forEach { if (it !in w) w[it] = Hole() }
         m.generics.forEach { w[it] = Hole() }
@@ -729,6 +843,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
             f is TypeE -> { val t = resolve(f.type, at); return construct(t, e.args, want, e.pos) }
             f is NameE && f.name == "super" -> fail(e.pos, "'super' is followed by a name")
             f is DotE && (f.base as? NameE)?.name == "super" -> return above(f, e.args, e.pos)
+            f is DotE && f.name == "init" && f.base is NameE && f.base.name == "self" && making -> { val v = construct(at.type!!.self.let { s -> me!!.type }, e.args, null, e.pos); line("self.value = ${v.code};"); if (v.type.real() is Opt) line("if (self.value == null) return null;"); return V("", VOID) }
             f is DotE && f.name == "init" && f.base is NameE && f.base.name == "self" -> { val c = own("init"); return call(c, e.args, null, e.pos, me, "init", again = true) }
             f is NameE -> {
                 val l = local(f.name)
@@ -743,6 +858,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
                             val b = a[1] as V?
                             // print of the library is still there when a type has its own one
                             if (labelled(c, e.args).isEmpty()) for (g in listOf(globals, libraryGlobals)) g.members[f.name]?.map { Found(it, emptyMap()) }?.let { if (labelled(it, e.args).isNotEmpty()) return call(it, e.args, want, e.pos, null, f.name) }
+                            if (libraryGlobals.members[f.name] != null && c[0].member.owner?.library != true && labelled(libraryGlobals.members[f.name]!!.map { Found(it, emptyMap()) }, e.args).isNotEmpty() && trial { call(c, e.args, want, e.pos, b, f.name) } == null) return call(libraryGlobals.members[f.name]!!.map { Found(it, emptyMap()) }, e.args, want, e.pos, null, f.name)
                             return call(c, e.args, want, e.pos, b, f.name)
                         }
                     } else {
@@ -753,7 +869,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
                 }
             }
             f is DotE && f.base == null -> {
-                var w = want?.real(); if (w is Opt) w = w.of.real()
+                var w = want?.real(); if (w is Opt) { if (f.name == "some" && e.args.size == 1) return ev(e.args[0].value, w.of).let { v -> V(convert(v, w!!, e.pos), w!!, boxed = true) }; w = w.of.real() }
                 if (w !is Nom) fail(e.pos, "the type of '.${f.name}' is not known here")
                 if (f.name == "init") return construct(w, e.args, want, e.pos)
                 val c = lookup(w, f.name).filter { it.member.fixed && it.member.function }
@@ -766,6 +882,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
                 val type = staticType(b)
                 if (type != null) {
                     if (f.name == "init") return construct(type, e.args, want, e.pos)
+                    if (type.real() !is Nom) return call(lookup(type, f.name).filter { it.member.fixed && it.member.function }.ifEmpty { fail(f.pos, "'${type.show()}' has no '${f.name}'") }, e.args, want, e.pos, V(classOf(type, e.pos), Meta(type), calm = true), f.name, of = type.real())
                     typeIn((type.real() as Nom).decl, f.name, f.args.map { resolve(it, at) }, f.pos)?.let { return construct(it, e.args, want, e.pos) }
                     val c = lookup(type, f.name).filter { it.member.fixed && it.member.function }
                     if (c.isEmpty()) { val p = lookup(type, f.name).filter { it.member.fixed }; if (p.isEmpty()) fail(f.pos, "'${type.show()}' has no '${f.name}'"); return invoke(member(p, null, null, f.pos), e.args, e.pos) }
@@ -781,7 +898,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
 
     /** `Color` in `Color.red`, not a value. */
     private fun staticType(e: Expr): T? = when (e) {
-        is NameE -> if (e.name == "Self") at.type?.self else if (e.name[0].isUpperCase() && local(e.name) == null && around(e.name).isEmpty()) typeNamed(e.name, e.args, e.pos) else null
+        is NameE -> if (e.name == "Self") at.type?.self else if ((e.name[0].isUpperCase() || types[e.name] != null) && local(e.name) == null && around(e.name).isEmpty()) typeNamed(e.name, e.args, e.pos) else null
         is DotE -> e.base?.let(::staticType)?.real()?.let { t -> (t as? Nom)?.let { typeIn(it.decl, e.name, e.args.map { a -> resolve(a, at) }, e.pos) } }
         is TypeE -> resolve(e.type, at)
         else -> null
@@ -792,7 +909,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
 
     private fun method(base: Expr, f: DotE, args: List<Arg>, want: T?, pos: Pos): V {
         // the type is looked at first: a method which changes its owner needs the place where that lies
-        val hint = want.takeIf { implicit(base) }
+        val hint = if (args.size == 1 && f.name == "contains" && fixedRange(base) && !literal(args[0].value)) trial { ev(args[0].value).type }?.takeIf { it.number() }?.let { lib2("ClosedRange", it) } else want.takeIf { implicit(base) }
         val quick = trial { ev(base, hint).type.real() }
         if (quick != null && quick !is Opt && quick !is Tup && quick !is Fn) {
             var c = lookup(quick, f.name).filter { !it.member.fixed && it.member.function }
@@ -808,6 +925,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
             }
             fail(f.pos, "'${t.show()}' may be nil: unwrap it before '.${f.name}'")
         }
+        if (t is Meta && dynamic(b)) return call(lookup(t.of, f.name).filter { it.member.fixed && it.member.function }.ifEmpty { fail(f.pos, "'${t.of.show()}' has no '${f.name}'") }, args, want, pos, b, f.name, of = t.of.real())
         var c = lookup(t, f.name).filter { !it.member.fixed }
         if (t is Nom && t.decl.library && t.decl.name == "String" && labelled(c.filter { it.member.function }, args).isEmpty()) {
             val l = array(CHAR); val d = lookup(l, f.name).filter { !it.member.fixed && it.member.function }
@@ -817,6 +935,8 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         if (c.any { it.member.function }) return call(c.filter { it.member.function }, args, want, pos, b, f.name)
         return invoke(read(c[0], b, null, pos), args, pos)
     }
+
+    private fun fixedRange(e: Expr): Boolean = when (e) { is TupE -> e.items.size == 1 && fixedRange(e.items[0].value); is InfixE -> (e.op == "..." || e.op == "..<") && literal(e.a) && literal(e.b); else -> false }
 
     private fun changing(base: Expr, c: List<Found>, args: List<Arg>, want: T?, pos: Pos): V = changed {
         val s = spot(base)
@@ -869,11 +989,41 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
     }
 
     protected fun construct(t: T, args: List<Arg>, want: T?, pos: Pos): V {
-        val n = t.real() as? Nom ?: if (t.real() is Par) fail(pos, "'${t.show()}()' of a generic type is not supported") else fail(pos, "'${t.show()}' cannot be made here")
+        number(t, args, pos)?.let { return it }
+        (t.real() as? Par)?.let { p -> val c = lookup(p, "init"); if (c.isEmpty() || c.any { it.member.owner?.library == true }) fail(pos, "'${t.show()}()' of a generic type is not supported"); return call(c, args, want, pos, V(classOf(p, pos), Meta(p), calm = true), "init", of = p) }
+        (t.real() as? Opt)?.let { o -> if (args.isEmpty()) return V("null", o, boxed = true, calm = true); if (args.size == 1 && (args[0].label == null)) { val v = ev(args[0].value, o.of); if (v.type.real() is Opt) return v; return V(convert(v, o.also { fits(v.type, o.of) }, pos), o, boxed = true) } }
+        val n = t.real() as? Nom ?: fail(pos, "'${t.show()}' cannot be made here")
         val c = lookup(n, "init").filter { it.member.owner === n.decl }.ifEmpty { lookup(n, "init") }
         if (c.isEmpty()) fail(pos, "'${n.show()}' has no init")
         // Int("5") and the like of a String through its letters
         return call(c, args, want, pos, null, "init", of = n)
+    }
+
+    /** Every kind of number can be made from every other one. */
+    private fun number(t: T, args: List<Arg>, pos: Pos): V? {
+        val how = args.singleOrNull()?.label
+        if (args.size != 1 || !t.number() || how !in setOf(null, "truncatingIfNeeded", "exactly", "clamping", "bitPattern")) return null
+        val v = trial { ev(args[0].value, if (literal(args[0].value)) t else null).type } ?: return null
+        val from = v.real(); val any = from is Par && conforms(from, "BinaryInteger")
+        if (!from.number() && !any) return null
+        val x = ev(args[0].value, if (literal(args[0].value)) t else null); val kind = t.kind(); val c = x.code
+        if (x.type == t.real() && how != "exactly") return x
+        if (how == "bitPattern") { if (from.isA("Double")) return V("Double.doubleToRawLongBits($c)", t); if (t.isA("Double")) return V("Double.longBitsToDouble($c)", t) }
+        val long = if (any) "Numbers.any($c)" else if (from.isA("Double") || from.isA("Float")) (if (how == "exactly") "Numbers.exact($c)" else "Numbers.whole($c)") else if (from.isA("Int32")) "(long) $c" else c
+        if (kind == null) {
+            val d = if (from.unsigned64()) "Numbers.unsigned($c)" else if (any) long else c
+            return if (how == "exactly") V("(${jt(t, true)}) (${jt(t)}) $d", Opt(t), boxed = true) else V("(${jt(t)}) $d", t)
+        }
+        if (how == "exactly") return V(if (kind == "Int32") "Numbers.exactly32($long)" else "Numbers.exactly(\"$kind\", $long, ${from.unsigned64()})", Opt(t), boxed = true)
+        if (how == "clamping") return V((if (kind == "Int32") "(int) " else "") + "Numbers.clamp(\"$kind\", $long, ${from.unsigned64()})", t)
+        val cut = how != null; val w = KINDS[kind]!!
+        return V(when {
+            kind == "Int32" -> if (cut) "(int) ($long)" else "Math.toIntExact($long)"
+            w.isNotEmpty() -> "Numbers.${if (cut) "w" else ""}$w($long)"
+            cut -> long
+            t.unsigned64() != from.unsigned64() -> "Numbers.positive($long)"
+            else -> long
+        }, t)
     }
 
     /** Which argument belongs to which parameter; null when they do not fit together. */
@@ -895,7 +1045,20 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
     protected fun call(c: List<Found>, args: List<Arg>, want: T?, pos: Pos, base: V?, name: String, of: T? = null, again: Boolean = false, through: String? = null): V =
         if (args.any { it.value is InoutE }) changed { callNow(c, args, want, pos, base, name, of, again, through) } else callNow(c, args, want, pos, base, name, of, again, through)
 
-    private fun callNow(c: List<Found>, args: List<Arg>, want: T?, pos: Pos, base: V?, name: String, of: T?, again: Boolean, through: String?): V {
+    private fun dressed(f: Found, args: List<Arg>): List<Arg> {
+        val m = f.member; if (m.params.none { it.auto }) return args
+        val k = match(m, args) ?: return args; var new = false
+        val l = args.mapIndexed { i, a -> if (m.params[k.indexOfFirst { i in it }].auto && (a.value as? FuncE)?.auto != true) { new = true; Arg(a.label, FuncE(a.value.pos, null, null, listOf(ExprS(a.value.pos, a.value)), emptyList(), true)) } else a }
+        return if (new) l else args
+    }
+
+    private fun callNow(c: List<Found>, given0: List<Arg>, want: T?, pos: Pos, base: V?, name: String, of: T?, again: Boolean, through: String?): V {
+        if (c.any { f -> f.member.params.any { it.auto } }) {
+            // each of them wants its arguments dressed in its own way
+            val l = labelled(c, given0)
+            if (l.isNotEmpty()) { val f = l.firstOrNull { x -> l.size == 1 || trial { callNow(listOf(x), dressed(x, given0), want, pos, base, name, of, again, through) } != null } ?: l[0]; if (dressed(f, given0) !== given0) return callNow(listOf(f), dressed(f, given0), want, pos, base, name, of, again, through) }
+        }
+        val args = given0
         val fit = labelled(c, args)
         if (fit.isEmpty()) {
             if (c.size == 1) {
@@ -948,6 +1111,8 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         val turn = if (straight) args.indices.filter { args[it].value.let { v -> v !is FuncE && v !is PathE && !(v is NameE && !v.name[0].isLetter()) } } else order.filter { args[it].value.let { v -> v !is FuncE && v !is PathE && !(v is NameE && !v.name[0].isLetter()) } }
         val slot = IntArray(args.size)
         for (x in turn) { slot[x] = row.all.size; row.add { give(x) } }
+        // what the arguments say about C says something about C.Item, too: closures may need it
+        for (g in m.generics) for (b in g.bounds) if (s[g]!!.real() !is Hole) { val y = b.with(s); if (y.open) fits(s[g]!!, y) }
         for (x in args.indices) if (x !in turn) { slot[x] = row.all.size; row.add { val v = give(x); V(v.code, v.type, calm = true) } }
         for (x in args.indices) given[x] = row.all[slot[x]]
         if (!holds(m, s)) { val (p, q) = m.needs.first { !holds(Member(m.name, m.owner, pos).also { n -> n.needs = listOf(it) }, s) }; fail(pos, "'$name' needs '${p.with(s).show()}' to be '${q.show()}'") }
@@ -985,28 +1150,36 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         return emit(f, s, codes, null, null)
     }
 
-    private fun emit(f: Found, s: Map<Par, T>, args: List<String>, base: V?, of: T?, again: Boolean = false, through: String? = null): V {
-        val m = f.member; val o = m.owner; val t = resultType(m, s, of)
+    protected fun emit(f: Found, s: Map<Par, T>, given: List<String>, on: V?, of: T?, again: Boolean = false, through: String? = null): V {
+        val m = f.member; val o = m.owner;
+        if (dynamic(on) && (m.fixed || m.name == "init") && through == null) return onType(f, on!!, s, given, of ?: (on.type.real() as Meta).of)
+        val base = on?.let { recv(it, m) }
+        val args = if (m.code != null) given else kinds(m).map { g -> classOf(s[g] ?: Hole(), m.pos) } + given
+         val t = resultType(m, s, of)
         val list = args.joinToString(", ")
         val box = m.generics.isNotEmpty() || t.real() is Opt || (o != null && o.generics.isNotEmpty() && m.type0() is Par)
-        if (through != null) return V("$through.value.call($list)", t, boxed = true)
+        if (through != null) return V(if (m.generics.isEmpty() || t.void()) "$through.value.call($list)" else "Rt.<${jt(t, true)}>cast($through.value.call($list))", t, boxed = true)
         m.code?.let { c -> return V(fillIn(c, base?.code, args), t, boxed = box || c.contains(".get(")) }
         if (m.name == "init") {
             val n = maker(m)
+            if (m.outside) return V("${m.holder}.${maker(m)}($list)", t, boxed = box)
             if (again) return V("${if (base!!.code == "super") "super" else base.code}.${m.java}($list)", if (m.failable) BOOL else VOID)
             val w = o!!; val ty = (of ?: w.self).with(s)
             val g = (ty.real() as Nom).args
             return V("${(ty.real() as Nom).decl.javaPath}.${if (g.isEmpty() || g.any { it.real() is Hole }) "" else g.joinToString(", ", "<", ">") { jt(it, true) }}$n($list)", t)
         }
         if (m.enumCase) return V("${o!!.javaPath}.${(of?.real() as? Nom)?.args?.takeIf { a -> a.isNotEmpty() && a.none { it.real() is Hole } }?.joinToString(", ", "<", ">") { jt(it, true) } ?: ""}${m.java}($list)", t)
-        if (m.fixed || o === globals) return V("${if (m.outside) m.holder else if (o === globals) main else o!!.javaPath}.${m.java}($list)", t, boxed = box)
+        if (m.fixed || o === globals) return V("${if (m.outside) m.holder else if (o === globals) main else o!!.javaPath}.${if (o === globals || o!!.generics.isEmpty()) said(m, s) else ""}${m.java}($list)", t, boxed = box)
         val b = base ?: throw SwiftProblem(m.pos, "'${m.name}' belongs to a value of '${o?.name}'")
-        if (m.outside || (m.changes && b.type.solid())) return V("${m.holder.ifEmpty { o!!.javaPath }}.${m.java}(${(listOf(selfArg(b, m)) + args).joinToString(", ")})", t, boxed = box)
+        if (spreads(m)) return V(known(m, "${o!!.javaPath}.${m.java}\$d(${(listOf(b.code) + args).joinToString(", ")})", t), t, boxed = true)
+        if (m.outside || (m.changes && b.type.solid())) return V("${m.holder.ifEmpty { o!!.javaPath }}.${m.java}(${(listOf(selfArg(b, m)) + args).joinToString(", ")})".let { known(m, it, t) }, t, boxed = box || o?.kind == "protocol")
         o?.helper?.let { return V("$it.${m.java}(${(listOf(b.code) + args).joinToString(", ")})", t, boxed = box) }
-        return V("${b.code}.${m.java}($list)", t, boxed = box)
+        return V(known(m, "${b.code}.${said(m, s)}${m.java}($list)", t), t, boxed = box || m.boxes || o?.kind == "protocol")
     }
 
     private fun Member.type0(): T = type.real()
+    /** Of `T.self` alone Java does not learn what T is: it is told. */
+    private fun said(m: Member, s: Map<Par, T>) = if (m.generics.isEmpty() || m.params.none { it.type.real() is Meta } || m.generics.any { g -> s[g].let { it == null || it.open } }) "" else m.generics.joinToString(", ", "<", ">") { jt(s[it]!!, true) }
 
     /** A method which changes self of its own type passes the box on. */
     private fun selfArg(b: V, m: Member) = if (m.changes && meRef != null && b.code == me?.code) meRef!! else b.code
@@ -1036,7 +1209,8 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         return V(r, t, calm = true)
     }
 
-    protected fun spot(e: Expr): Spot = when (e) {
+    protected fun spot(e: Expr): Spot { return place(e) }
+    private fun place(e: Expr): Spot { return when (e) {
         is NameE -> {
             val l = local(e.name)
             when {
@@ -1052,6 +1226,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         is DotE -> {
             val s = e.base?.let(::staticType)
             if (e.base == null) fail(e.pos, "'.${e.name}' cannot be changed")
+            if (s == null && e.base !is DollarE) trial { ev(e.base).type.real() }?.let { t -> if (t is Nom && lookup(t, e.name).isEmpty()) dynamicMember(t, e.name, e.pos)?.let { (_, a) -> return spot(IndexE(e.pos, e.base, listOf(a))) } }
             if (s != null) part(lookup(s, e.name).firstOrNull { it.member.fixed } ?: fail(e.pos, "'${s.show()}' has no '${e.name}'"), null, null, e.pos)
             else {
                 val t = trial { ev(e.base).type.real() }
@@ -1066,7 +1241,13 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
                 }
             }
         }
-        is IndexE -> {
+        is IndexE -> if (e.args.singleOrNull()?.label == "keyPath") {
+            val t = trial { ev(e.of).type.real() }; val whole = t is Nom && t.decl.kind == "class"
+            val b = if (whole) { val v = hold(ev(e.of)); Spot(v.type, v.code, true) {} } else spot(e.of)
+            val w = types["WritableKeyPath"]!!.let { Nom(it, listOf(b.type, Hole())) }
+            val p = hold(V(evTo(e.args[0].value, w), w), "p")
+            Spot(w.args[1], "${p.code}.call(${b.get})", false) { x -> val r = fresh("r"); line("final Ref<${jt(b.type, true)}> $r = new Ref<>(${if (whole || !b.type.valued()) b.get else "Rt.copy(${b.get})"});"); line("${p.code}.set($r, ${bare(x)});"); if (!whole) b.set("$r.value") }
+        } else {
             val t = trial { ev(e.of).type.real() }
             val b = if (t is Nom && t.decl.kind == "class") { val v = hold(ev(e.of)); Spot(v.type, v.code, true) {} } else spot(e.of)
             val c = lookup(b.type, "subscript").filter { it.member.settable }
@@ -1086,9 +1267,10 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
             if (!s.direct && o.of.valued()) post += { s.set(x) }
             Spot(o.of, x, true, s.set)
         }
+        is DollarE -> { val v = ev(e); if (!v.code.endsWith(".value")) fail(e.pos, "'$${e.name}' is a constant"); Spot(v.type, v.code, true) { line("${v.code} = ${bare(it)};") } }
         is TupE -> if (e.items.size == 1) spot(e.items[0].value) else fail(e.pos, "this cannot be changed")
         else -> { val v = ev(e); if (v.type.real().let { it is Nom && it.decl.kind == "class" }) Spot(v.type, hold(v).code, true) { fail(e.pos, "this cannot be changed") } else fail(e.pos, "this cannot be changed") }
-    }
+    } }
 
     private fun find(v: V, name: String, pos: Pos) = lookup(v.type, name).firstOrNull { !it.member.function } ?: fail(pos, "'${v.type.show()}' has no '$name'")
 
@@ -1114,13 +1296,14 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         }
     }
 
-    private fun assign(e: SetE) {
+    protected fun assign(e: SetE) {
         if (e.to is NameE && e.to.name == "_") { val v = ev(e.value); if (v.code.isNotEmpty()) line(if (v.type.void()) "${v.code};" else statement(v.code)); return }
         if (e.to is TupE && e.to.items.size > 1) {
             // (a, b) = (b, a): all values are read before the first one is written
-            val parts = e.to.items.map { spot(it.value) }
+            changed { val parts = e.to.items.map { spot(it.value) }
             val values = if (e.value is TupE && e.value.items.size == parts.size) e.value.items.mapIndexed { i, a -> hold(V(evTo(a.value, parts[i].type), parts[i].type)).code } else { val v = hold(ev(e.value)); val t = v.type.real() as? Tup ?: fail(e.pos, "a tuple is expected here"); t.parts.indices.map { "${v.code}._$it" } }
-            parts.forEachIndexed { i, s -> s.set(values[i]) }; return
+            parts.forEachIndexed { i, s -> s.set(values[i]) }; V("", VOID) }
+            return
         }
         // _count = State(initialValue: 1)
         ((e.to as? NameE)?.name ?: (e.to as? DotE)?.takeIf { (it.base as? NameE)?.name == "self" }?.name)?.takeIf { building && it.startsWith("_") && it.length > 1 && local(it) == null }?.let { n ->
@@ -1150,6 +1333,12 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
 
     private fun index(e: IndexE): V {
         val b = ev(e.of); val t = b.type.real()
+        if (e.args.singleOrNull()?.label == "keyPath") {
+            val r = Hole(); val p = ev(e.args[0].value, Fn(listOf(b.type), r)); val q = p.type.real()
+            val to = if (q is Nom && q.isA("WritableKeyPath")) q.args[1] else (q as? Fn)?.ret ?: fail(e.pos, "a key path is expected here")
+            val h = if (p.code.contains("->")) { val n = fresh("p"); line("final ${jt(Fn(listOf(b.type), to))} $n = ${p.code};"); n } else p.code
+            return V("$h.call(${b.code})", to, true, b.shifting, true)
+        }
         if (t is Opt) fail(e.pos, "'${t.show()}' may be nil: unwrap it before '['")
         var on = b
         var c = lookup(t, "subscript")

@@ -143,7 +143,7 @@ class ProgramTest {
         refuses("does not always return", "func f(_ n: Int) -> Int { if n > 1 { return 2 } }")
         refuses("has to leave", "func f(_ n: Int?) { guard let n else { print(1) }\nprint(n) }")
         refuses("cannot be used as 'String'", "let s: String = 5")
-        refuses("is not supported", "actor X {}\n#if DEBUG\n#endif")
+        refuses("has no #endif", "actor X {}\n#if DEBUG")
         refuses("does not have 'go'", "protocol P { func go() }\nstruct S: P {}")
         refuses("is called with (to:)", "func f(to n: Int) {}\nf(5)")
     }

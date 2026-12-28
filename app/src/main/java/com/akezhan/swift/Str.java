@@ -93,6 +93,13 @@ public final class Str {
         return s.substring(a, b);
     }
 
+    public static Long indexOffsetByLimitedBy(String s, long i, long n, long end) { long at = i; for (long k = 0; k < Math.abs(n); k++) { if (at == end) return null; at = indexOffsetBy(s, at, n < 0 ? -1 : 1); } return at; }
+    public static long distanceFromTo(String s, long a, long b) { return a <= b ? count(s.substring((int) a, (int) b)) : -count(s.substring((int) b, (int) a)); }
+    public static Long firstIndexWhere(String s, F1<String, Boolean> f) { long p = 0; for (final String l : split(s)) { if (f.call(l)) return p; p += l.length(); } return null; }
+    public static SwiftRange<Long> rangeOf(String s, String t) { final int i = t.isEmpty() ? -1 : s.indexOf(t); return i < 0 ? null : SwiftRange.open((long) i, (long) (i + t.length())); }
+    public static void formIndexAfter(String s, Ref<Long> i) { i.value = indexAfter(s, i.value); }
+    public static void formIndexBefore(String s, Ref<Long> i) { i.value = indexBefore(s, i.value); }
+
     // ---- parts ----
 
     private static String sub(String s, long from, long to) { if (plain(s)) return s.substring((int) from, (int) to); return String.join("", split(s).subList((int) from, (int) to)); }
@@ -103,13 +110,17 @@ public final class Str {
     public static SwiftArray<String> reversed(String s) { return letters(s).reversed(); }
     public static String filter(String s, F1<String, Boolean> keep) { final StringBuilder b = new StringBuilder(); for (final String l : split(s)) if (keep.call(l)) b.append(l); return b.toString(); }
 
-    /** Without the empty parts, as `split` does it. */
-    public static SwiftArray<String> splitSeparator(String s, String by) {
-        final SwiftArray<String> all = new SwiftArray<>(); final StringBuilder b = new StringBuilder();
-        for (final String l : split(s)) if (l.equals(by)) { if (b.length() > 0) all.append(b.toString()); b.setLength(0); } else b.append(l);
-        if (b.length() > 0) all.append(b.toString());
-        return all;
-    }
+    public static SwiftArray<String> splitSeparatorMaxSplitsOmittingEmptySubsequences(String s, String by, long most, boolean omit) { return splitMaxSplitsOmittingEmptySubsequencesWhereSeparator(s, most, omit, l -> l.equals(by)); }
+    public static SwiftArray<String> splitMaxSplitsOmittingEmptySubsequencesWhereSeparator(String s, long most, boolean omit, F1<String, Boolean> by) { final SwiftArray<String> all = new SwiftArray<>(); for (final SwiftArray<String> l : letters(s).split(by, most, omit)) all.append(join(l)); return all; }
+
+    // ---- code points and bytes ----
+
+    public static String scalar(long v) { return new String(Character.toChars((int) v)); }
+    public static String scalarOrNil(long v) { return v < 0 || v > 0x10FFFF || (v >= 0xD800 && v <= 0xDFFF) ? null : scalar(v); }
+    public static SwiftArray<String> scalars(String s) { final ArrayList<String> l = new ArrayList<>(s.length()); for (int i = 0; i < s.length(); ) { final int c = s.codePointAt(i); l.add(scalar(c)); i += Character.charCount(c); } return SwiftArray.wrap(l); }
+    public static SwiftArray<Long> bytes(String s) { final ArrayList<Long> l = new ArrayList<>(); for (final byte b : s.getBytes(java.nio.charset.StandardCharsets.UTF_8)) l.add(b & 0xFFL); return SwiftArray.wrap(l); }
+    public static SwiftArray<Long> chars(String s) { final ArrayList<Long> l = new ArrayList<>(s.length()); for (int i = 0; i < s.length(); i++) l.add((long) s.charAt(i)); return SwiftArray.wrap(l); }
+    public static String fromBytes(Seq<Long> all) { final ArrayList<Long> l = all.list(); final byte[] b = new byte[l.size()]; for (int i = 0; i < b.length; i++) b[i] = (byte) (long) l.get(i); return new String(b, java.nio.charset.StandardCharsets.UTF_8); }
 
     /** With the empty parts, as `components` does it. */
     public static SwiftArray<String> componentsSeparatedBy(String s, String by) {
@@ -138,13 +149,26 @@ public final class Str {
     public static String uppercased(String c) { return c.toUpperCase(Locale.ROOT); }
     public static String lowercased(String c) { return c.toLowerCase(Locale.ROOT); }
 
+    public static boolean isHexDigit(String c) { return hexDigitValue(c) != null; }
+    public static Long hexDigitValue(String c) { final int d = c.length() == 1 && c.charAt(0) < 128 ? Character.digit(c.charAt(0), 16) : -1; return d < 0 ? null : (long) d; }
+    public static boolean isSymbol(String c) { switch (Character.getType(c.codePointAt(0))) { case Character.MATH_SYMBOL: case Character.CURRENCY_SYMBOL: case Character.MODIFIER_SYMBOL: case Character.OTHER_SYMBOL: return true; default: return false; } }
+
     // ---- changes ----
+
+    public static void write(Ref<String> s, String t) { s.value += t; }
+    public static void insertAt(Ref<String> s, String t, long i) { s.value = s.value.substring(0, (int) i) + t + s.value.substring((int) i); }
+    public static String removeAt(Ref<String> s, long i) { final String l = at(s.value, i); s.value = s.value.substring(0, (int) i) + s.value.substring((int) i + l.length()); return l; }
+    public static void replace(Ref<String> s, SwiftRange<Long> r, String t) { s.value = s.value.substring(0, r.getLower().intValue()) + t + s.value.substring(r.getUpper().intValue()); }
+    public static void removeFirst(Ref<String> s, long n) { s.value = dropFirst(s.value, n); }
+    public static void removeLast(Ref<String> s, long n) { s.value = dropLast(s.value, n); }
+    public static String popLast(Ref<String> s) { return s.value.isEmpty() ? null : removeLast(s); }
 
     public static void append(Ref<String> s, String t) { s.value += t; }
     public static void clear(Ref<String> s) { s.value = ""; }
     public static String removeLast(Ref<String> s) { final String l = last(s.value); if (l == null) throw new IllegalStateException("Can't remove last element from an empty collection"); s.value = s.value.substring(0, s.value.length() - l.length()); return l; }
     public static String removeFirst(Ref<String> s) { final String l = first(s.value); if (l == null) throw new IllegalStateException("Can't remove first element from an empty collection"); s.value = s.value.substring(l.length()); return l; }
 
+    public static String radixU(long v, long radix, boolean upper) { final String s = Long.toUnsignedString(v, (int) radix); return upper ? s.toUpperCase(Locale.ROOT) : s; }
     public static String radix(long v, long radix, boolean upper) { final String s = Long.toString(v, (int) radix); return upper ? s.toUpperCase(Locale.ROOT) : s; }
 
     /** String(format:): %@ and %ld are the ways of Apple to write %s and %d. */

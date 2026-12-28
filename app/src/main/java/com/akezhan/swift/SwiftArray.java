@@ -30,6 +30,7 @@ public final class SwiftArray<E> extends Seq<E> implements Value<SwiftArray<E>> 
     private int at(long i) { final long n = i - base; if (n < 0 || n >= a.size()) throw new IndexOutOfBoundsException("Index out of range"); return (int) n; }
 
     @Override public long count() { return a.size(); }
+    @Override int hint() { return a.size(); }
     @Override public boolean isEmpty() { return a.isEmpty(); }
     @Override public E first() { return a.isEmpty() ? null : a.get(0); }
     public E last() { return a.isEmpty() ? null : a.get(a.size() - 1); }
@@ -89,11 +90,18 @@ public final class SwiftArray<E> extends Seq<E> implements Value<SwiftArray<E>> 
     public Long firstIndexWhere(F1<E, Boolean> f) { for (int i = 0; i < a.size(); i++) if (f.call(a.get(i))) return base + i; return null; }
     public Long lastIndexWhere(F1<E, Boolean> f) { for (int i = a.size() - 1; i >= 0; i--) if (f.call(a.get(i))) return base + i; return null; }
     public E lastWhere(F1<E, Boolean> f) { for (int i = a.size() - 1; i >= 0; i--) if (f.call(a.get(i))) return a.get(i); return null; }
-    public SwiftArray<SwiftArray<E>> splitSeparator(E by) {
+    public SwiftArray<SwiftArray<E>> splitSeparator(E by, long most, boolean omit) { return split(e -> Rt.eq(e, by), most, omit); }
+    public SwiftArray<SwiftArray<E>> splitWhere(F1<E, Boolean> by) { return split(by, Long.MAX_VALUE, true); }
+    SwiftArray<SwiftArray<E>> split(F1<E, Boolean> by, long most, boolean omit) {
         final SwiftArray<SwiftArray<E>> all = new SwiftArray<>(); int from = 0;
-        for (int i = 0; i <= a.size(); i++) if (i == a.size() || Rt.eq(a.get(i), by)) { if (i > from) all.append(part(from, i)); from = i + 1; }
+        for (int i = 0; i < a.size() && all.a.size() < most; i++) if (by.call(a.get(i))) { if (i > from || !omit) all.append(part(from, i)); from = i + 1; }
+        if (from < a.size() || !omit) all.append(part(from, a.size()));
         return all;
     }
+    public E popFirst() { if (a.isEmpty()) return null; base++; return mine().remove(0); }
+    public void replace(SwiftRange<Long> r, Seq<E> with) { final SwiftArray<E> s = slice(r); final int from = (int) (s.base - base); final ArrayList<E> l = mine(); l.subList(from, from + s.a.size()).clear(); l.addAll(from, with.list()); }
+    /** Those for which [f] holds go to the end. */
+    public long partitionBy(F1<E, Boolean> f) { final ArrayList<E> x = new ArrayList<>(), y = new ArrayList<>(); for (final E e : a) (f.call(e) ? y : x).add(e); final long n = base + x.size(); x.addAll(y); a = x; shared = false; return n; }
 
     @Override public boolean equals(Object o) { return o instanceof SwiftArray && ((SwiftArray<?>) o).a.equals(a); }
     @Override public int hashCode() { return a.hashCode(); }

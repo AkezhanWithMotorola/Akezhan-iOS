@@ -32,6 +32,16 @@ object SwiftRepo {
         func expectLE<T: Comparable>(_ a: T, _ b: T) { if !(a <= b) { bad("\(a) !<= \(b)") } }
         func expectGE<T: Comparable>(_ a: T, _ b: T) { if !(a >= b) { bad("\(a) !>= \(b)") } }
         func expectEqualSequence<T: Equatable>(_ a: [T], _ b: [T], _ message: String = "") { if a != b { bad("\(a) != \(b) " + message) } }
+        func expectType<T>(_ t: T.Type, _ v: inout T) {}
+        func expectPrinted<T>(_ wanted: String, _ v: T) { let s = "\(v)"; if s != wanted { bad(s + " is not " + wanted) } }
+        func checkHashable<T: Hashable>(_ all: [T], equalityOracle same: (Int, Int) -> Bool, allowBrokenTransitivity: Bool = false) {
+            for i in 0..<all.count { for j in 0..<all.count {
+                if (all[i] == all[j]) != same(i, j) { bad("\(all[i]) and \(all[j])") }
+                if all[i] == all[j] && all[i].hashValue != all[j].hashValue { bad("the hashes of \(all[i]) and \(all[j])") }
+            } }
+        }
+        func _opaqueIdentity<T>(_ v: T) -> T { return v }
+        func _blackHole<T>(_ v: T) {}
         func expectUnreachable(_ message: String = "") { bad("reached " + message) }
         func runAllTests() {
             for s in suites { for (n, t) in s.tests { do { try t() } catch { bad("\(s.name).\(n) threw \(error)") } } }

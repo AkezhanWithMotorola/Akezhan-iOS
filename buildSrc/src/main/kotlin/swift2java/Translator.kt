@@ -13,10 +13,18 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
 
     /** File name to Swift in, file name to Java out. Throws the first problem unless [collect]. */
     fun run(files: Map<String, String>): Map<String, String> {
+        val r = try { once(files) } catch (p: SwiftProblem) { if (!grew) throw p; null }
+        if (!grew) return r!!
+        // a function turned out to need the classes of its generics: now everybody who calls it knows that from the start
+        val next = Translator(pkg, main); next.wanted += wanted
+        try { return next.run(files) } finally { problems.clear(); problems += next.problems }
+    }
+
+    private fun once(files: Map<String, String>): Map<String, String> {
         val signs = HashMap<String, Int>()
-        for (n in PRELUDE) read(Parser(Lexer(n, javaClass.getResource("/swift2java/$n")!!.readText()).read()).file(n), true)
+        for (n in PRELUDE) read(Parser(Lexer(n, kinds(javaClass.getResource("/swift2java/$n")!!.readText())).read()).file(n), true)
         settle()
-        val units = files.map { (n, t) -> Lexer(n, t).read() }.let { l -> l.forEach { scan(it, signs) }; files.keys.zip(l).map { (n, t) -> Parser(t, signs).file(n) } }
+        val units = (files + standard(files)).let { files -> files.map { (n, t) -> Lexer(n, t).read() }.let { l -> l.forEach { scan(it, signs) }; files.keys.zip(l).map { (n, t) -> Parser(t, signs).file(n) } } }
         val loose = units.filter { u -> u.stmts.any { it !is DeclS } }
         units.forEach { read(it, false) }
         settle()
@@ -32,6 +40,17 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
         if (problems.isNotEmpty()) throw problems[0]
         return out
     }
+
+    /** The numbers with fewer or no signed bits are alike: they are written down once. */
+    private fun kinds(s: String): String {
+        val from = s.indexOf("//@each"); if (from < 0) return s
+        val to = s.indexOf("//@end", from); val head = s.substring(from, s.indexOf('\n', from)); val body = s.substring(from + head.length, to)
+        return s.substring(0, from) + head.substringAfter("//@each ").split(", ").joinToString("\n") { x -> val (n, bits, least, most) = x.split(' '); body.replace("#N", n).replace("#B", bits).replace("#MIN", least).replace("#MAX", most) } + s.substring(to)
+    }
+
+    /** Some of the library is written in Swift itself and goes along when somebody asks for it. */
+    private fun standard(files: Map<String, String>): Map<String, String> = listOf("Result", "KeyValuePairs").filter { n -> files.values.any { Regex("\\b$n\\s*<").containsMatchIn(it) } && files.values.none { Regex("(struct|class|enum|protocol|typealias)\\s+$n\\b").containsMatchIn(it) } }.associate { "std/$it.swift" to std(it) }
+    private fun std(n: String) = javaClass.getResource("/swift2java/std/$n.swift")!!.readText()
 
     private fun guarded(f: () -> Unit) { try { f() } catch (p: SwiftProblem) { problems += p; lines = ArrayList() } }
 
@@ -61,7 +80,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
 
     private fun declare(d: Decl, outer: TypeInfo?, library: Boolean) {
         when (d) {
-            is AliasD -> if (d.name.isNotEmpty()) { if ("associatedtype" in d.mods) fail(d.pos, "associated types are not supported; use a generic type"); (outer?.aliases ?: aliases)[d.name] = d }
+            is AliasD -> if (d.name.isNotEmpty()) { if ("associatedtype" in d.mods) (outer ?: fail(d.pos, "this belongs into a protocol")).assocs[d.name] = d else (outer?.aliases ?: aliases)[d.name] = d }
             is TypeD -> if (d.kind != "extension") {
                 val t = TypeInfo(d.name, d.kind, outer, d.pos, library)
                 t.java = javaWord(d.name); t.box = t.java
@@ -69,6 +88,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
                 if (d.marks.any { it.name == "node" }) { t.java = "Node"; t.box = "Node" }
                 t.observable = d.marks.any { it.name == "Observable" }
                 t.parts += d
+                if (!library && d.kind == "struct" && d.supers.any { it is NameRef && it.name == "OptionSet" }) (Parser(Lexer("std/OptionSet.swift", std("OptionSet").replace("TYPE", t.path)).read()).file("").stmts[0] as DeclS).let { extensions += it.decl as TypeD to false }
                 if (outer != null) outer.types[d.name] = t else { val old = types[d.name]; if (old != null && !old.library) fail(d.pos, "the type '${d.name}' is there twice"); types[d.name] = t }
                 all += t
                 d.members.forEach { declare(it, t, library) }
@@ -87,26 +107,114 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
             d.members.filter { it is TypeD || it is AliasD }.forEach { declare(it, t, library) }
         }
         val fresh = new + all.subList(settled, all.size); settled = all.size
-        for (t in fresh) { t.parts[0].generics.forEach { g -> plain(g)?.let { t.plain[g.name] = it } }; t.generics = t.parts[0].generics.filter { it.name !in t.plain }.map { Par(it.name) } }
-        for (t in fresh) t.parts[0].generics.filter { it.name !in t.plain }.forEachIndexed { i, g -> g.bounds.forEach { t.generics[i].bounds += resolve(it, around(t)) } }
+        ready = false
+        for (t in fresh) { t.parts[0].generics.forEach { g -> plain(g)?.let { t.plain[g.name] = it } }; t.generics = t.parts[0].generics.filter { it.name !in t.plain }.map { Par(it.name) }; t.visible = t.generics.size; capture(t) }
+        for (t in fresh) if (t.kind == "protocol" && !t.library) shape(t)
+        for (t in fresh) if (t.kind != "protocol" || t.library) {
+            val mine = ArrayList(t.generics); val at = around(t)
+            t.parts[0].generics.filter { it.name !in t.plain }.forEachIndexed { i, g -> g.bounds.forEach { val b = bounded { resolve(it, at) }; t.generics[i].bounds += bound(b, t.generics[i], mine) } }
+            capture(t); t.generics = mine.filter { it !in t.captured } + t.captured
+        }
         val parts = fresh.map { it to it.parts[0] } + extensions.map { (d, _) -> (resolve(d.on!!, Place(null, emptyMap())) as Nom).decl to d }
         for ((t, d) in parts) for (s in d.supers) {
             if (s is NameRef && s.name in setOf("Codable", "Sendable", "Encodable", "Decodable", "Actor", "Preview", "PreviewProvider")) continue
-            val x = resolve(s, around(t))
+            if (s is NameRef && s.name == "Sendable") continue
+            var x = bounded { resolve(s, around(t)) }
+            if (t.kind == "protocol" && x is Nom && x.args.any { it is Hole }) { val n = x; x = Nom(n.decl, n.args.mapIndexed { i, a -> if (a.real() is Hole) t.generics.firstOrNull { it.name == n.decl.generics[i].name } ?: a else a }) }
             if (d.kind == "enum" && x is Nom && x.decl.library && (x.isA("String") || x.isA("Int") || x.isA("Double") || x.isA("Character"))) { t.raw = x; continue }
-            if (d.kind == "extension" && t.library && !library(d) && x is Nom && !x.decl.library) fail(s.pos, "'${t.name}' of the library cannot be given a protocol of your own; wrap it into a struct")
-            t.supers += x
+            if (d.kind == "extension" && t.library && !library(d) && x is Nom && !x.decl.library) befriend(x, t)
+            if (t.supers.none { it is Nom && x is Nom && it.decl === x.decl && x.decl.kind == "protocol" }) t.supers += x
         }
-        members.forEach { it() }; members.clear()
-        for ((t, d) in parts) fill(t, d)
+        for ((t, d) in parts) if (d.kind != "extension" && d.where.isNotEmpty() && t.kind != "protocol") { val mine = ArrayList(t.generics); wheres(d.where, mine, around(t)); t.generics = mine }
+        for ((t, _) in parts) if (t.kind != "protocol") explicit(t)
+        ready = true
+        pending.forEach { (a, b) -> fits(a, b) }; pending.clear()
+        members.forEach { m -> guarded { m() } }; members.clear()
+        for ((t, d) in parts) guarded { fill(t, d) }
+        for (t in parts.map { it.first }.distinct()) if (t.kind != "protocol") infer(t)
         for (t in fresh) finish(t)
         extensions.clear()
+        if (problems.isNotEmpty() && problems[0].pos.file in PRELUDE) throw problems[0]
     }
-    private fun plain(g: Generic): T? = (g.bounds.singleOrNull() as? NameRef)?.name?.takeIf { it in setOf("View", "Shape", "ShapeStyle", "ButtonStyle") && types[it]?.library == true }?.let { Nom(types[it]!!, emptyList()) }
+    /** A type within a generic one may speak of the types which that is given; for Java it has to have them itself. */
+    private fun capture(t: TypeInfo) {
+        val o = t.outer ?: return
+        if (o.library || o.kind == "protocol" || t.kind == "protocol" || o.generics.isEmpty()) return
+        val own = t.generics.filter { it !in t.captured }; val names = HashSet(o.generics.map { it.name }); generateSequence(o) { it.outer }.filter { it.generics.isNotEmpty() }.forEach { names += it.name }
+        fun words(x: TypeInfo): Set<String> = x.parts.flatMap { it.words }.toSet()
+        do { val n = o.types.values.filter { it.name !in names && words(it).any { w -> w in names } }; names += n.map { it.name } } while (n.isNotEmpty())
+        t.captured = if (t.name in names) o.generics.filter { g -> own.none { it.name == g.name } } else emptyList()
+        t.generics = own + t.captured
+    }
+
+    // ---- types which belong to a protocol ----
+
+    private val shaped = HashSet<TypeInfo>()
+
+    /** A protocol with associated types is one with generics for Java: those it names and those of the protocols above. */
+    private fun shape(t: TypeInfo) {
+        if (!shaped.add(t) || t.library) return
+        val names = LinkedHashSet(t.generics.map { it.name }) + t.assocs.keys
+        val all = ArrayList(names.map { n -> t.generics.firstOrNull { it.name == n } ?: Par(n) }); t.generics = all; t.visible = 0
+        val at = Place(t, all.associateBy { it.name }, t.outer?.let { around(it) })
+        val d = t.parts[0]
+        val ups = d.supers.mapNotNull { s -> if (s is NameRef && s.outer == null) types[s.name] ?: aliases[s.name]?.to?.let { (it as? NameRef)?.name }?.let { types[it] } else null }
+        for (u in ups) { if (!u.library) shape(u); if (u.kind == "protocol" || u.name == "Seq") for (g in u.generics) if (all.none { it.name == g.name } && t.aliases[g.name] == null) all += Par(g.name).also { it.bounds += g.bounds; it.assoc += g.assoc } }
+        val place = Place(t, all.associateBy { it.name }, at.up)
+        // what the types above say holds here with the names from here
+        val w = ups.flatMap { u -> u.generics.mapNotNull { g -> all.firstOrNull { it.name == g.name }?.let { g to it } } }.toMap()
+        all.forEach { p -> for (i in p.bounds.indices) p.bounds[i] = p.bounds[i].with(w); p.assoc.keys.toList().forEach { k -> p.assoc[k] = p.assoc[k]!!.with(w) } }
+        t.generics = all
+        for (a in t.assocs.values) a.bound?.let { b -> val p = all.first { it.name == a.name }; if (!(b is NameRef && b.name == t.name)) p.bounds += bound(bounded { resolve(b, place) }, p, all) }
+        for (a in t.assocs.values) wheres(a.where, all, place)
+        wheres(d.where.filter { !(it.left is NameRef && it.left.name == "Self" && it.left.outer == null) }, all, place)
+        t.generics = all.filter { it.same == null }
+    }
+
+    /** `extension Int: Named` */
+    private fun befriend(p: T, t: TypeInfo) { val n = p.real() as? Nom ?: return; if (n.decl.kind != "protocol" || n.decl.library) return; n.decl.loose = true; if (t !in n.decl.friends) n.decl.friends += t; for (s in n.decl.supers) befriend(s, t) }
+
+    /** The types which a type has for its protocols: named by a typealias, by a type within it or by its own generic one. */
+    private fun explicit(t: TypeInfo) = open(t) { n, g, h -> val at = around(t); (t.generics.firstOrNull { it.name == g.name } ?: t.types[g.name]?.self ?: t.aliases[g.name]?.let { a -> a.to?.let { resolve(it, at) } })?.let { fits(h, it) } }
+
+    private fun open(t: TypeInfo, f: (Nom, Par, Hole) -> Unit) {
+        val seen = HashSet<TypeInfo>()
+        fun go(s: T) { val n = s.real() as? Nom ?: return; if (n.decl.kind != "protocol" && n.decl.name != "Seq" || !seen.add(n.decl)) return; n.decl.generics.zip(n.args).forEach { (g, a) -> (a.real() as? Hole)?.let { f(n, g, it) } }; supers(n).forEach(::go) }
+        t.supers.toList().forEach(::go)
+    }
+
+    /** … or by what its functions take and give back. */
+    private fun infer(t: TypeInfo) {
+        fun ofIterator(x: T): T? { val h = Hole(); return if (fits(x, lib2("IteratorProtocol", h)) >= 0) h.real() else null }
+        repeat(2) { open(t) { n, g, h ->
+            if (n.decl.library) {
+                val e = if (n.decl.name == "Seq") t.members["makeIterator"]?.firstOrNull()?.let { ofIterator(it.type) } ?: t.members["subscript"]?.firstOrNull { it.params.size == 1 && !it.fixed }?.type ?: ofIterator(t.self) else t.members["next"]?.firstOrNull()?.type?.real()?.let { (it as? Opt)?.of }
+                if (e != null && e.real() !== h) fits(h, e)
+            } else {
+                val w = n.decl.generics.zip(n.args).toMap() + (n.decl.selfPar to t.self)
+                for (r in n.decl.members.values.flatten()) if (r.requirement && h.to == null) {
+                    if (!r.type.has { it === g } && r.params.none { it.type.has { x -> x === g } }) continue
+                    val m = lookup(t.self, r.name).map { it.member }.firstOrNull { m -> !m.requirement && !m.outside && m.function == r.function && m.fixed == r.fixed && m.params.map { it.label } == r.params.map { it.label } } ?: t.members[r.name]?.firstOrNull { it.enumCase } ?: continue
+                    m.params.zip(r.params).forEach { (a, b) -> fits(b.type.with(w), a.type) }; if (h.to == null) fits(m.type, r.type.with(w))
+                }
+                if (h.to == null) n.decl.assocs[g.name]?.to?.let { fits(h, resolve(it, around(t))) }
+            }
+        } }
+        // a function which stands for one of a protocol gives Long where that has a type of its own
+        for (s in t.supers) mark(t, s, HashSet())
+    }
+    private fun mark(t: TypeInfo, s: T, seen: HashSet<TypeInfo>) {
+        val n = s.real() as? Nom ?: return
+        if (n.decl.kind != "protocol" || n.decl.library || !seen.add(n.decl)) return
+        for (r in n.decl.members.values.flatten()) if (r.requirement && !r.fixed && r.type.real() is Par) t.members[r.name]?.filter { it.function == r.function && !it.outside && it.params.map { p -> p.label } == r.params.map { p -> p.label } }?.forEach { it.boxes = true }
+        supers(n).forEach { mark(t, it, seen) }
+    }
+
+    private fun plain(g: Generic): T? = (g.bounds.singleOrNull() as? NameRef)?.name?.takeIf { it in setOf("View", "Shape", "ShapeStyle", "ButtonStyle") && types[it]?.library == true }?.let { Nom(types[it]!!, emptyList()) } ?: STRING.takeIf { (g.bounds.firstOrNull() as? NameRef)?.name == "StringProtocol" }
     private fun library(d: TypeD) = d.pos.file in PRELUDE
 
     private fun around(t: TypeInfo, d: TypeD? = null): Place {
-        val same = d?.where?.filter { it.same }?.associate { (it.left as NameRef).name to it.right } ?: emptyMap()
+        val same = d?.where?.filter { it.same && it.left is NameRef && ((it.left as NameRef).outer == null || ((it.left as NameRef).outer as? NameRef)?.name == "Self") && (it.right as? NameRef)?.name != "Self" }?.associate { (it.left as NameRef).name to it.right } ?: emptyMap()
         var p = t.outer?.let { around(it) }
         p = Place(t, t.generics.associate { it.name to it } + t.plain, p)
         if (same.isNotEmpty()) p = Place(t, same.mapValues { resolve(it.value, p!!) }, p)
@@ -116,13 +224,14 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
     private fun fill(t: TypeInfo, d: TypeD) {
         val at = around(t, d)
         for (m in d.members) {
-            if (m is ManyD) m.all.forEach { x -> member(x, t, d, t.library && library(d), at)?.forEach(t::add) }
-            else member(m, t, d, library(d), at)?.forEach(t::add)
+            guarded {
+                if (m is ManyD) m.all.forEach { x -> member(x, t, d, t.library && library(d), at)?.forEach(t::add) }
+                else member(m, t, d, library(d), at)?.forEach(t::add)
+            }
         }
     }
 
     private fun views(m: Member) = (m.decl as? FuncD)?.generics?.mapNotNull { g -> plain(g)?.let { g.name to it } }?.toMap() ?: emptyMap()
-    private fun needs(w: List<Where>, at: Place) = w.map { resolve(it.left, at) to resolve(it.right, at) }
 
     private fun member(d: Decl, t: TypeInfo, part: TypeD?, library: Boolean, place: Place? = null): List<Member>? {
         val global = t === globals || t === libraryGlobals
@@ -133,7 +242,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
             m.decl = d; m.unit = part
             m.fixed = global || "static" in d.mods || "class" in d.mods
             m.code = code?.get(0); m.setCode = code?.getOrNull(1)
-            if (ext) { m.needs = part!!.where.map { w -> val p = Place(t, t.generics.associateBy { it.name }, t.outer?.let { around(it) }); resolve(w.left, p) to resolve(w.right, p) } }
+            if (ext) { m.needs = part!!.where.map { w -> val p = Place(t, t.generics.associateBy { it.name }, t.outer?.let { around(it) }); resolve(w.left, p) to bounded { resolve(w.right, p) } } }
             m.outside = !library && ext && (t.library || t.kind == "protocol")
             if (m.outside) m.holder = t.name + "Ext"
             m.requirement = t.kind == "protocol" && !ext
@@ -143,7 +252,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
             is VarD -> {
                 val m = new(d.name); if (d.name.isEmpty()) { if (global) return null; fail(d.pos, "a pattern does not belong here") }
                 val w = d.marks.firstOrNull { it.name in WRAPPERS }?.name
-                d.marks.firstOrNull { it.name !in WRAPPERS && it.name !in SILENT }?.let { fail(it.pos, "@${it.name} is not supported") }
+                d.marks.firstOrNull { it.name !in WRAPPERS && it.name !in SILENT && it.name[0] != '_' }?.let { fail(it.pos, "@${it.name} is not supported") }
                 m.computed = d.get != null; m.observed = d.didSet != null || d.willSet != null
                 m.settable = if (d.get != null || (t.library && library)) d.set != null else d.mutable
                 m.wrapper = when (w) { "StateObject" -> "StateObject"; "ObservationIgnored", null -> if (w == null && t.observable && d.mutable && !m.computed && !m.fixed) "Published" else null; "ObservedObject", "Bindable" -> null; else -> w }
@@ -159,15 +268,12 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
                 val plain = if (library) emptyMap() else d.generics.mapNotNull { g -> plain(g)?.let { g.name to it } }.toMap()
                 m.generics = d.generics.filter { it.name !in plain }.map { Par(it.name) }
                 val p = Place(at.type, m.generics.associateBy { it.name } + plain, at)
-                d.generics.filter { it.name !in plain }.forEachIndexed { i, g -> g.bounds.forEach { m.generics[i].bounds += resolve(it, p) } }
-                val same = d.where.filter { it.same }
-                m.needs = m.needs + needs(d.where, p)
-                if (d.where.isNotEmpty()) d.where.filter { !it.same }.forEach { w -> val l = resolve(w.left, p); if (l is Par && l in m.generics) l.bounds += resolve(w.right, p) }
+                asked(m, d.generics.filter { it.name !in plain }, d.where, p)
                 m.changes = "mutating" in d.mods
                 m.params = d.params.map { x ->
                     val b = x.marks.any { it.name == "ViewBuilder" }
                     val ty = resolve(x.type!!, p).let { r -> if (b && r is Fn) Fn(r.params, CONTENT, r.shares, true) else r }
-                    ParamInfo(x.label, x.name, ty, x.default, x.many, x.shared, b)
+                    ParamInfo(x.label.takeIf { m.name[0].isLetter() || m.name[0] == '_' }, x.name, ty, x.default, x.many, x.shared, b, x.marks.any { it.name == "autoclosure" })
                 }
                 m.type = d.ret?.let { resolve(it, p) } ?: VOID
                 if (m.outside && !ext) m.outside = false
@@ -175,6 +281,8 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
             }
             is IndexD -> {
                 val m = new("subscript"); m.function = true; m.settable = d.set != null
+                m.generics = d.generics.map { Par(it.name) }
+                val at = Place(at.type, m.generics.associateBy { it.name }, at); asked(m, d.generics, d.where, at)
                 m.params = d.params.map { ParamInfo(it.label, it.name, resolve(it.type!!, at), it.default, it.many, false, false) }
                 m.type = resolve(d.ret, at)
                 return listOf(m)
@@ -184,6 +292,13 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
             }
             else -> return null
         }
+    }
+
+    private fun asked(m: Member, g: List<Generic>, w: List<Where>, p: Place) {
+        val mine = ArrayList(m.generics); val own = m.generics
+        g.forEachIndexed { i, x -> x.bounds.forEach { own[i].bounds += bound(bounded { resolve(it, p) }, own[i], mine) } }
+        m.needs = m.needs + wheres(w, mine, p)
+        m.generics = mine.filter { it.same == null }; m.generics.forEach { it.of = m }
     }
 
     /** Members of the library without @code go by the kind of their type. */
@@ -227,6 +342,12 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
             if (from.isEmpty()) add("init") { fixed = true; function = true; type = VOID }
             else from.forEach { u -> add("init") { fixed = true; function = true; type = VOID; params = u.params; failable = u.failable; observed = true } }
         }
+        // a class which has all the main ones of the class above gets the others from it
+        if (t.kind == "class") above(t)?.let { u ->
+            finishClass(u); val from = u.members["init"].orEmpty(); fun side(m: Member) = "convenience" in (m.decl?.mods ?: emptySet())
+            val own = t.members["init"].orEmpty()
+            if (own.isNotEmpty() && own.none { it.decl == null } && from.any(::side) && from.filter { !side(it) }.all { f -> own.any { it.java == f.java } }) from.filter { side(it) && own.none { o -> o.java == it.java } }.forEach { f -> add("init") { fixed = true; function = true; type = VOID; params = f.params; failable = f.failable; observed = true } }
+        }
         if (t.kind == "enum") {
             val cases = t.members.values.flatten().filter { it.enumCase }
             if (t.raw != null) {
@@ -254,29 +375,30 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
         try { return apart(f) } finally { at = a; me = s; used = u; locals = l; result = r; building = b; meMutable = m; meRef = e; inMethod = i }
     }
 
-    private fun pars(p: List<Par>): String = if (p.isEmpty()) "" else p.joinToString(", ", "<", "> ") { g -> val b = g.bounds.filter { !(it is Nom && it.decl.library) }; g.name + if (b.isEmpty()) "" else " extends " + b.joinToString(" & ") { jt(it) } }
+    private fun pars(p: List<Par>): String = if (p.isEmpty()) "" else p.filter { it.same == null }.joinToString(", ", "<", "> ") { g -> val b = g.bounds.filter { !(it is Nom && (it.decl.library && it.decl.name !in setOf("Seq", "IteratorProtocol", "RandomNumberGenerator") || it.decl.loose)) }; g.name + if (b.isEmpty()) "" else " extends " + b.joinToString(" & ") { jt(it) } }
 
     private fun type(t: TypeInfo): List<String> = into {
         val g = pars(t.generics).trim()
-        val own = t.supers.filter { it is Nom && (!it.decl.library || it.decl.name in setOf("View", "ViewModifier", "ButtonStyle")) }
-        val face = own.filter { (it as Nom).decl.kind == "protocol" }.map { val n = it as Nom; if (n.decl.name == "ButtonStyle" && n.decl.library) "ButtonStyle" else jt(n) }.toMutableList()
-        val up = own.firstOrNull { (it as Nom).decl.kind == "class" }
+        val own = t.supers.filter { it is Nom && (!it.decl.library || it.decl.name in setOf("View", "ViewModifier", "ButtonStyle", "Seq", "IteratorProtocol", "RandomNumberGenerator")) }
+        val face = own.filter { (it as Nom).decl.kind == "protocol" }.map { val n = it as Nom; if (n.decl.name == "ButtonStyle" && n.decl.library) "ButtonStyle" else if (n.decl.loose) n.decl.javaPath + n.args.joinToString(", ", "<", ">") { jt(it, true) }.removeSuffix("<>") else jt(n) }.toMutableList()
+        val up = own.firstOrNull { (it as Nom).decl.kind == "class" } ?: own.firstOrNull { (it as Nom).decl.name == "Seq" && t.kind != "protocol" }
         val self = t.self
         val nested = if (t.outer != null) "static " else ""
         if (t.kind == "protocol") {
             line("public ${nested}interface ${t.java}$g${if (face.isEmpty()) "" else " extends " + face.joinToString(", ")} {")
             for (m in t.members.values.flatten()) if (m.requirement) {
-                if (m.fixed && !(m.name[0].isLetter())) continue
-                if (m.fixed) fail(m.pos, "static requirements and init in a protocol are not supported")
+                if (m.fixed) continue // nobody can ask a type of Java for it; the types which have it are asked themselves
+                if (t.loose) spread(t, m)
                 if (m.function) line("${pars(m.generics)}${jt(m.type)} ${m.java}(${signature(m, m.params.map { javaWord(it.name) })});")
                 else { line("${jt(m.type)} ${getter(m)}();"); if (m.settable) line("void ${setter(m)}(${jt(m.type)} value);") }
             }
+            if (t.loose) line("static boolean is\$(Object o) { return o instanceof ${t.java}${t.friends.joinToString("") { " || o instanceof ${it.box.substringBefore('<')}" }}; }")
             t.types.values.forEach { lines.addAll(type(it)) }
             line("}")
             outsideOf(t)
             return@into
         }
-        if (t.kind == "struct") face += "Value<${jt(self)}>"
+        if (t.kind == "struct") face += "com.akezhan.swift.Value<${jt(self)}>"
         if (conforms(self, "Comparable") && t.members.containsKey("<")) face += "Ordered"
         val open = if (t.kind == "class" && "final" !in t.parts[0].mods || t.kind == "enum") "" else "final "
         line("public $nested$open" + "class ${t.java}$g${if (up == null) "" else " extends ${jt(up)}"}${if (face.isEmpty()) "" else " implements " + face.joinToString(", ")} {")
@@ -285,6 +407,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
         val fields = stored(t)
         for (m in fields) field(m)
         if (t.kind != "enum") line("${if (t.kind == "class") "protected " else ""}${t.java}() {}")
+        if (up != null && (up as Nom).decl.name == "Seq") walks(t, up.args[0])
         for (m in t.members.values.flatten().toList()) guarded { val keep = lines; try { if (!m.outside && !m.enumCase) member(t, m, place) } catch (p: SwiftProblem) { lines = keep; throw p } }
         if (t.kind != "enum") defaults(t, fields, place)
         if (t.kind == "struct") value(t, fields)
@@ -303,9 +426,39 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
         outsideOf(t)
     }.first
 
+    /** What a loop of Java asks a Sequence or Collection of Swift for. */
+    private fun walks(t: TypeInfo, e: T) {
+        val j = jt(e, true)
+        if (t.members["makeIterator"] != null || conforms(t.self, "IteratorProtocol")) line("@Override public java.util.Iterator<$j> iterator() { return Rt.walk(${if (t.members["makeIterator"] != null) "makeIterator()" else if (t.kind == "struct") "copy()" else "this"}); }")
+        else {
+            val i = jt(t.members["startIndex"]?.firstOrNull()?.type ?: fail(t.pos, "'${t.name}' does not say how it is gone through"))
+            line("@Override public java.util.Iterator<$j> iterator() {"); line("return Rt.walk(new Walker<$j>() {"); line("private $i i = getStartIndex();")
+            line("@Override public $j next() {"); line("if (Rt.eq(i, getEndIndex())) return null;"); line("final $j e = subscript(i);"); line("i = ${if (t.members["index"] != null) "indexAfter(i)" else "i + 1"};"); line("return e;"); line("}"); line("});"); line("}")
+        }
+    }
+
+    /** `Named.name$d(value)`: asks the interface or, for a value of the library, what the extension says. */
+    private fun spread(t: TypeInfo, m: Member) {
+        val names = m.params.map { javaWord(it.name) }; val void = m.type.void(); val args = pass(m, names)
+        fun give(c: String) = if (void) "{ $c; return; }" else "return ${if (m.type.has { it is Par }) "Rt.cast($c)" else c};"
+        val call = if (m.function) "${m.java}($args)" else "${getter(m)}()"
+        line("static ${pars(t.generics + m.generics)}${jt(m.type)} ${if (m.function) m.java else getter(m)}\$d(${(listOf("Object self") + signature(m, names).ifEmpty { null }).filterNotNull().joinToString(", ")}) {")
+        line("if (self instanceof ${t.java}) ${give("((${t.java}${if (t.generics.isEmpty()) "" else t.generics.joinToString(", ", "<", ">") { it.name }}) self).$call")}")
+        for (f in t.friends) {
+            val on = Nom(f, f.generics.map { ANY })
+            val own = lookup(Nom(f, f.generics.map { Hole() }), m.name).firstOrNull { !it.member.requirement && it.member.function == m.function && it.member.params.map { p -> p.label } == m.params.map { p -> p.label } } ?: continue
+            val b = V("(${if (f.box == "Object") "self" else "Rt.<${jt(on, true)}>cast(self)"})", on, boxed = true, calm = true)
+            val c = own.member.let { o -> if (m.changes) return@let null else if (o.function) emit(own, sub(own, null), names, b, null).code else read(own, b, null, m.pos).code } ?: continue
+            line("if (self instanceof ${f.box.substringBefore('<')}) ${give(c)}")
+        }
+        line("throw Rt.unreachable();"); line("}")
+    }
+
     private fun hasBrackets(s: String) = s.contains('<')
 
-    private fun signature(m: Member, names: List<String>) = m.params.mapIndexed { i, p -> (if (p.shared) "Ref<${jt(p.type, true)}>" else if (p.many) "SwiftArray<${jt(p.type, true)}>" else jt(p.type)) + " " + names[i] }.joinToString(", ")
+    private fun signature(m: Member, names: List<String>) = (kinds(m).map { "final Class<?> ${it.name}$" } + m.params.mapIndexed { i, p -> (if (p.shared) "Ref<${jt(p.type, true)}>" else if (p.many) "SwiftArray<${jt(p.type, true)}>" else jt(p.type)) + " " + names[i] }).joinToString(", ")
+    /** The same names for a call from one of its methods to another. */
+    private fun pass(m: Member, names: List<String>) = (kinds(m).map { it.name + "$" } + names).joinToString(", ")
 
     private fun boxOf(m: Member) = when (m.wrapper) { "Binding" -> "Binding<${jt(m.type, true)}>"; "State", "Published", "AppStorage", "StateObject" -> "State<${jt(m.type, true)}>"; else -> jt(m.type) }
 
@@ -317,12 +470,13 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
     }
 
     private fun member(t: TypeInfo, m: Member, place: Place) {
-        val d = m.decl
+        val d = m.decl; says = m.needs
+        if (kinds(m).isNotEmpty() && d is FuncD && "override" in d.mods) fail(m.pos, "'${m.name}' cannot ask for the types of its generics when it overrides another one")
         val at = if (m.unit != null && m.unit!!.where.any { it.same }) around(t, m.unit) else place
         val self = V("this", at.type!!.self, true, true, calm = true)
         when {
             d is VarD && m.fixed -> static(m, at, "${t.java}")
-            d is VarD && m.computed -> { inType(at, self) { getter(m, d, "public ${jt(m.type)} ${getter(m)}()") }; if (d.set != null) inType(at, self) { meMutable = true; setter(m, d, "public void ${setter(m)}") } }
+            d is VarD && m.computed -> { inType(at, self) { getter(m, d, "public ${jt(m.type, m.boxes)} ${getter(m)}()") }; if (d.set != null) inType(at, self) { meMutable = true; setter(m, d, "public void ${setter(m)}") } }
             d is VarD -> stored(t, m, d, at, self)
             m.name == "init" -> if (t.kind == "enum" && d == null) raws(t) else init(t, m, at)
             d is FuncD -> function(t, m, d, at)
@@ -379,7 +533,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
             line("public void ${setter(m)}($j value) { $f = value; ${m.java}Made$ = true; }"); return
         }
         val boxed = m.wrapper in setOf("State", "Binding", "Published", "AppStorage", "StateObject")
-        line("${over}public $j ${getter(m)}() { return $f${if (boxed) ".get()" else ""}; }")
+        line("${over}public ${jt(m.type, m.boxes)} ${getter(m)}() { return $f${if (boxed) ".get()" else ""}; }")
         if (!m.settable) return
         val set = if (boxed) "$f.set(%s);" else "$f = %s;"
         if (m.observed) inType(at, self) { observed(m, d, "public void ${setter(m)}($j value)", if (boxed) "$f.get()" else f, set) }
@@ -408,29 +562,31 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
             val (l, done) = into { code(d.body ?: fail(d.pos, "'${d.name}' has no body"), m.type, d.marks.any { it.name == "ViewBuilder" }, d.params) }
             if (!done && !m.type.void()) fail(d.pos, "'${d.name}' does not always return a value")
             val g = if (apart) t.generics + m.generics else if (m.fixed && t.generics.isNotEmpty()) t.generics + m.generics else m.generics
-            line("public ${if (m.fixed || apart) "static " else ""}${pars(g)}${jt(m.type)} ${m.java}(${(if (apart) listOf("final Ref<${jt(t.self)}> self") else emptyList()).plus(signature(m, n).ifEmpty { null }).filterNotNull().joinToString(", ")}) {")
+            line("public ${if (m.fixed || apart) "static " else ""}${pars(g)}${jt(m.type, m.boxes)} ${m.java}(${(if (apart) listOf("final Ref<${jt(t.self)}> self") else emptyList()).plus(signature(m, n).ifEmpty { null }).filterNotNull().joinToString(", ")}) {")
             lines.addAll(l); line("}")
         }
     }
 
-    private fun index(m: Member, d: IndexD, at: Place, self: V) {
+    private fun index(m: Member, d: IndexD, place: Place, me: V) {
+        val at = Place(place.type, m.generics.associateBy { it.name }, place); val self = if (m.fixed) null else me
         inType(at, self) {
             result = Result(m.type); val n = params(m, d.params)
             val (l, done) = into { code(d.get!!.body!!, m.type, false, d.params) }
             if (!done) fail(d.pos, "this subscript does not always return a value")
-            line("public ${jt(m.type)} ${m.java}(${signature(m, n)}) {"); lines.addAll(l); line("}")
+            line("public ${if (m.fixed) "static " else ""}${pars(m.generics)}${jt(m.type, m.boxes)} ${m.java}(${signature(m, n)}) {"); lines.addAll(l); line("}")
         }
         if (d.set != null) inType(at, self) {
             meMutable = true; result = Result(VOID); val n = params(m, d.params)
             val v = fresh(d.set.param ?: "newValue"); locals.last()[d.set.param ?: "newValue"] = Local(v, m.type, false, false)
             Walk().body(d.params, d.set.body!!)
-            line("public void set${m.java.cap()}(${signature(m, n)}, ${jt(m.type)} $v) {"); body(d.set.body); line("}")
+            line("public ${if (m.fixed) "static " else ""}${pars(m.generics)}void set${m.java.cap()}(${signature(m, n)}, ${jt(m.type)} $v) {"); body(d.set.body); line("}")
         }
     }
 
     private fun init(t: TypeInfo, m: Member, place: Place) {
         val d = m.decl as? FuncD
         val p = Place(place.type, m.generics.associateBy { it.name } + views(m), place)
+        if (t.kind == "enum") return whole(t, m, p, t.self)
         val g = t.generics + m.generics
         inType(p, V("this", t.self, true, true, calm = true)) {
             val n = params(m, d?.params)
@@ -439,12 +595,12 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
             val pub = "public"
             line("$pub static ${pars(g)}$self ${maker(m)}(${signature(m, n)}) {")
             line("final $self self = new ${self}();")
-            if (m.failable) line("return self.${m.java}(${n.joinToString(", ")}) ? self : null;") else { line("self.${m.java}(${n.joinToString(", ")});"); line("return self;") }
+            if (m.failable) line("return self.${m.java}(${pass(m, n)}) ? self : null;") else { line("self.${m.java}(${pass(m, n)});"); line("return self;") }
             line("}")
             line("$back ${m.java}(${signature(m, n)}) {")
             val up = above(t)
             if (d == null) {
-                line("defaults$${t.java}();")
+                if (!(m.observed && (t.members["init"]?.any { it.decl != null } == true))) line("defaults$${t.java}();")
                 if (t.kind == "struct") m.params.forEachIndexed { i, x -> val f = t.members[x.name]!![0]; line("${f.java}$ = ${if (f.wrapper in setOf("State", "Published", "StateObject")) "State.of(${n[i]})" else n[i]};") }
                 else if (m.observed) line("${if (m.failable) "return " else ""}super.${m.java}(${n.joinToString(", ")});")
                 line("}")
@@ -463,6 +619,24 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
             if (!done && !again && !above && up != null) line("super.init();")
             if (!done && m.failable) line("return true;")
             line("}")
+        }
+    }
+
+    /** An init which gives self as a whole: `self = .red`, `self.init(…)`. */
+    private fun whole(t: TypeInfo, m: Member, p: Place, on: T) {
+        val d = m.decl as FuncD
+        inType(p, V("self.value", on, true, true, calm = true)) {
+            used += "self"; meRef = "self"; meMutable = true; making = true; result = Result(VOID)
+            try {
+                val n = params(m, d.params); val free = t.generics.filter { on.has { x -> x === it } }
+                line("public static ${pars(free + m.generics)}${jt(on, m.failable)} ${maker(m)}(${signature(m, n)}) {")
+                line("final Ref<${jt(on, true)}> self = new Ref<>(${if (t.library && lookup(on, "init").any { it.member.params.isEmpty() }) construct(on, emptyList(), null, d.pos).code else "null"});")
+                Walk().body(d.params, d.body!!)
+                val (l, done) = into { body(d.body) }
+                l.forEach { line(if (it == "return;") "return self.value;" else it) }
+                if (!done) line("return self.value;")
+                line("}")
+            } finally { making = false }
         }
     }
 
@@ -491,7 +665,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
         line("void assign$(final $self o) {"); f.forEach { m -> line("${m.java}$ = ${dup(m, "o")};"); if ("lazy" in (m.decl as VarD).mods) line("${m.java}Made$ = o.${m.java}Made$;") }; line("}")
         equal(t, f, any)
         if (conforms(t.self, "CustomStringConvertible") && t.members.containsKey("description")) line("@Override public String toString() { return getDescription(); }")
-        else line("@Override public String toString() { return \"${t.name}(\"${f.withIndex().joinToString("") { (i, m) -> " + \"${if (i > 0) ", " else ""}${if (lazy(m)) "\$__lazy_storage_\$_" else ""}${m.name}: \" + ${if (lazy(m)) "Rt.debugOptional(${m.java}Made$ ? ${m.java}$ : null)" else "${if (m.type.real() is Opt) "Rt.debugOptional" else "Rt.debug"}(${m.java}$)"}" }} + \")\"; }")
+        else line("@Override public String toString() { return \"${t.name.substringBefore('$')}(\"${f.withIndex().joinToString("") { (i, m) -> " + \"${if (i > 0) ", " else ""}${if (lazy(m)) "\$__lazy_storage_\$_" else ""}${m.name}: \" + ${if (lazy(m)) "Rt.debugOptional(${m.java}Made$ ? ${m.java}$ : null)" else "${if (m.type.real() is Opt) "Rt.debugOptional" else "Rt.debug"}(${m.java}$)"}" }} + \")\"; }")
     }
     private fun lazy(m: Member) = "lazy" in (m.decl as VarD).mods
 
@@ -510,7 +684,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
     private fun same(t: TypeInfo, f: List<Member>) {
         if (t.members["=="] != null) equal(t, f, t.java)
         if (t.members.containsKey("description") && conforms(t.self, "CustomStringConvertible")) line("@Override public String toString() { return getDescription(); }")
-        else if (above(t) == null || true) line("@Override public String toString() { return \"$main.${t.path}\"; }")
+        else if (above(t) == null || true) line("@Override public String toString() { return \"$main.${t.path.replace(Regex("\\$\\d+"), "")}\"; }")
     }
 
     // ---- enums ----
@@ -563,6 +737,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
     private fun outsideOf(t: TypeInfo) {}
 
     private fun extension(t: TypeInfo, m: Member) {
+        says = m.needs
         val place = around(t, m.unit); val g = if (t.kind == "protocol") t.generics else t.generics
         val on = if (place.named.any { it.value !is Par }) t.self.map { if (it is Par) place.find(it.name).takeIf { x -> x !== it } else null } else t.self
         val p = Place(t, m.generics.associateBy { it.name } + views(m), place)
@@ -578,15 +753,21 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
                     inType(p, if (m.fixed) null else self) { getter(m, d, "public static ${pars(free)}${jt(m.type)} get${m.name.cap()}(${if (m.fixed) "" else arg})") }
                     if (d.set != null) inType(p, if (m.fixed) null else self) { setter(m, d, "public static ${pars(free)}void ${setter(m)}", if (m.fixed) "" else "$arg, ") }
                 }
-                is FuncD -> inType(p, if (m.fixed) null else self) {
-                    if (d.name == "init") fail(d.pos, "an init in an extension of the library is not supported; use a static function")
+                is FuncD -> if (d.name == "init") { if (t.kind == "protocol") fail(d.pos, "an init in an extension of a protocol is not supported"); whole(t, m, p, on) } else inType(p, if (m.fixed) null else self) {
                     if (ref) { meRef = "self"; meMutable = true }
                     result = Result(m.type); val n = params(m, d.params)
                     val (b, done) = into { code(d.body!!, m.type, d.marks.any { it.name == "ViewBuilder" }, d.params) }
                     if (!done && !m.type.void()) fail(d.pos, "'${d.name}' does not always return a value")
                     line("public static ${pars(free + m.generics)}${jt(m.type)} ${m.java}(${(if (m.fixed) emptyList() else listOf(arg)).plus(signature(m, n).ifEmpty { null }).filterNotNull().joinToString(", ")}) {"); lines.addAll(b); line("}")
                 }
-                else -> fail(m.pos, "a subscript in an extension of the library is not supported")
+                is IndexD -> {
+                    inType(p, self) { result = Result(m.type); val n = params(m, d.params); val (b, _) = into { code(d.get!!.body!!, m.type, false, d.params) }; line("public static ${pars(free + m.generics)}${jt(m.type)} ${m.java}(${(listOf(arg) + signature(m, n)).joinToString(", ")}) {"); lines.addAll(b); line("}") }
+                    if (d.set != null) inType(p, V("self.value", on, true, true, calm = true)) {
+                        meRef = "self"; meMutable = true; result = Result(VOID); val n = params(m, d.params); val v = fresh(d.set.param ?: "newValue"); locals.last()[d.set.param ?: "newValue"] = Local(v, m.type, false, false)
+                        Walk().body(d.params, d.set.body!!); line("public static ${pars(free + m.generics)}void set${m.java.cap()}(final Ref<${jt(on, true)}> self, ${signature(m, n)}, ${jt(m.type)} $v) {"); body(d.set.body); line("}")
+                    }
+                }
+                else -> fail(m.pos, "this in an extension of the library is not supported")
             }
         }
         to += l
@@ -598,15 +779,23 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
         fun go(p: T) {
             val n = p as? Nom ?: return
             if (n.decl.kind == "protocol" && !n.decl.library && seen.add(n.decl)) {
-                val w = n.decl.generics.zip(n.args).toMap()
+                val w = n.decl.generics.zip(n.args).toMap() + (n.decl.selfPar to t.self)
                 for (r in n.decl.members.values.flatten()) if (r.requirement && !(r.fixed)) {
                     val names = r.params.map { it.label }
-                    val own = lookup(t.self, r.name).firstOrNull { !it.member.requirement && it.member.function == r.function && it.member.params.map { p -> p.label } == names } ?: fail(t.pos, "'${t.name}' does not have '${r.name}', which '${n.decl.name}' asks for")
-                    if (r.function && !own.member.outside && r.params.indices.any { fits(own.member.params[it].type.with(own.with), r.params[it].type.with(w).map { x -> if (x is Nom && x.decl === n.decl) t.self else null }) != 0 }) fail(own.member.pos, "'${r.name}' takes other types than '${n.decl.name}' asks for")
-                    if (!own.member.outside) continue
+                    val c = lookup(t.self, r.name).filter { !it.member.requirement && it.member.function == r.function && it.member.params.map { p -> p.label } == names }
+                    fun same(f: Found) = r.params.indices.all { trial { fits(f.member.params[it].type.with(sub(f, null)), r.params[it].type.with(w)) >= 0 } == true }
+                    val own = c.firstOrNull { !r.function || same(it) } ?: c.firstOrNull { it.member.generics.isNotEmpty() } ?: if (c.isNotEmpty()) fail(c[0].member.pos, "'${r.name}' takes other types than '${n.decl.name}' asks for") else fail(t.pos, "'${t.name}' does not have '${r.name}', which '${n.decl.name}' asks for")
                     val m = own.member; val args = r.params.map { javaWord(it.name) }
-                    if (r.function) line("@Override public ${pars(r.generics)}${jt(r.type.with(w))} ${r.java}(${signature(r, args)}) { ${if (r.type.void()) "" else "return "}${m.holder}.${m.java}(${(listOf(if (m.changes) "new Ref<>(this)" else "this") + args).joinToString(", ")}); }")
-                    else line("@Override public ${jt(r.type.with(w))} ${getter(r)}() { return ${m.holder}.get${m.name.cap()}(this); }")
+                    if (m.owner!!.kind == "protocol" && !m.outside) continue
+                    if (kinds(r).size != kinds(m).size) fail(m.pos, "'${m.name}' asks for the types of its generics, '${n.decl.name}' does not")
+                    if (r.function) {
+                        fun shape(x: Member, v: Map<Par, T>) = x.params.map { (if (it.shared) "Ref" else "") + jt(it.type.with(v)) }
+                        if (!m.outside && shape(r, w - n.decl.selfPar).map { it } == m.params.map { (if (it.shared) "Ref" else "") + jt(it.type) } && r.params.none { it.type.real() is Par && jt(it.type.with(w)) != jt(it.type.with(w), true) }) continue
+                        val sig = r.params.mapIndexed { i, p -> val x = p.type.with(w - n.decl.selfPar); (if (p.shared) "Ref<${jt(x, true)}>" else if (p.many) "SwiftArray<${jt(x, true)}>" else jt(x, p.type.real() is Par)) + " " + args[i] }.joinToString(", ")
+                        val given = r.params.mapIndexed { i, p -> val to = p.type.with(w); if (p.type.has { it is Par && it.selfOf != null }) "Rt.<${jt(to, true)}>cast(${args[i]})" else args[i] }
+                        val back = jt(r.type.with(w - n.decl.selfPar), r.type.real() is Par)
+                        line("@Override public ${pars(r.generics)}${if (m.outside) back else jt(m.type, m.boxes)} ${r.java}($sig) { ${if (r.type.void()) "" else "return "}${if (m.outside) "${m.holder}.${m.java}(${(listOf(if (m.changes) "new Ref<>(this)" else "this") + given).joinToString(", ")})" else "${m.java}(${given.joinToString(", ")})"}; }")
+                    } else if (m.outside) line("@Override public ${jt(r.type.with(w), r.type.real() is Par)} ${getter(r)}() { return ${m.holder}.get${m.name.cap()}(this); }")
                 }
             }
             supers(n).forEach(::go)
@@ -618,6 +807,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
 
     private fun mainClass(loose: List<Unit_>) {
         for (t in all.toList()) for (m in t.members.values.flatten()) if (m.outside) guarded { extension(t, m) }
+        says = emptyList()
         val g = globals.members.values.flatten(); val place = Place(null, emptyMap())
         if (g.isEmpty() && script.isEmpty()) return
         val inOrder = loose.flatMap { u -> u.stmts.filterIsInstance<DeclS>().flatMap { s -> (s.decl as? ManyD)?.all ?: listOf(s.decl) } }.toSet()
@@ -666,6 +856,6 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
         private val PRELUDE = listOf("swift.swift", "swiftui.swift", "phone.swift")
         private val WRAPPERS = setOf("State", "Binding", "Published", "StateObject", "ObservedObject", "EnvironmentObject", "Environment", "AppStorage", "Bindable", "ObservationIgnored")
         private val STATES = setOf("State", "StateObject", "EnvironmentObject", "Environment", "AppStorage")
-        private val SILENT = setOf("ViewBuilder", "MainActor", "objc", "discardableResult", "available", "code", "mod", "inlinable", "FocusState")
+        private val SILENT = setOf("ViewBuilder", "MainActor", "objc", "discardableResult", "available", "code", "mod", "inlinable", "FocusState", "preconcurrency", "usableFromInline", "frozen", "nonobjc", "inline", "autoclosure", "escaping", "Sendable", "Test", "Suite", "_silgen_name", "_optimize", "_semantics", "_transparent", "backDeployed", "warn_unqualified_access", "resultBuilder", "dynamicMemberLookup", "objcMembers", "unchecked", "_specialize", "_effects", "exclusivity", "safe", "unsafe")
     }
 }

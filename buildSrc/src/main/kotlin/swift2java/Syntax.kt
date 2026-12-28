@@ -42,7 +42,7 @@ class Lexer(private val file: String, private val s: String, private var line: I
                 c.isDigit() -> number()
                 c == '"' || (c == '#' && (at(1) == '"' || at(1) == '#')) -> string()
                 c == '$' -> { val p = pos(); step(); val b = StringBuilder(); while (at().isLetterOrDigit() || at() == '_') b.append(step()); add(K.Dollar, b.toString(), p) }
-                c == '#' -> { val p = pos(); step(); val b = StringBuilder(); while (at().isLetter()) b.append(step()); add(K.Hash, b.toString(), p) }
+                c == '#' -> { val p = pos(); step(); val b = StringBuilder(); while (at().isLetter() || at() == '_') b.append(step()); add(K.Hash, b.toString(), p) }
                 c == '@' -> { val p = pos(); step(); val b = StringBuilder(); while (at().isLetterOrDigit() || at() == '_') b.append(step()); add(K.At, b.toString(), p) }
                 c in "(){}[],;:\\" -> { val p = pos(); add(K.Mark, step().toString(), p) }
                 c == '.' && at(1) != '.' -> { val p = pos(); step(); add(K.Mark, ".", p) }
@@ -52,6 +52,7 @@ class Lexer(private val file: String, private val s: String, private var line: I
         }
         space = true
         add(K.End, "", pos())
+        if (out.any { it.kind == K.Hash && it.text == "if" }) { val l = Choice(out).read(); out.clear(); out += l }
         for (n in 0 until out.size - 1) out[n].spaceAfter = out[n + 1].spaceBefore || out[n + 1].fresh
         return out
     }
@@ -79,7 +80,7 @@ class Lexer(private val file: String, private val s: String, private var line: I
         if (base != 10) {
             step(); step()
             while (at() == '_' || Character.digit(at(), base) >= 0) { val c = step(); if (c != '_') b.append(c) }
-            add(K.Int, java.lang.Long.parseUnsignedLong(b.toString(), base).toString(), p); return
+            add(K.Int, java.math.BigInteger(b.toString().ifEmpty { "0" }, base).toString(), p); return
         }
         fun digits() { while (at().isDigit() || at() == '_') { val c = step(); if (c != '_') b.append(c) } }
         digits()
@@ -156,12 +157,68 @@ class Lexer(private val file: String, private val s: String, private var line: I
     private companion object { const val OPS = "+-*/%=<>!&|^~?." }
 }
 
+/** `#if`: only what holds for this translation stays. */
+class Choice(private val all: List<Token>) {
+    private var i = 0
+    private val out = ArrayList<Token>()
+    private fun fail(why: String, at: Token): Nothing = throw SwiftProblem(at.pos, why)
+    fun read(): List<Token> { while (i < all.size) if (all[i].hash("if")) choose(true) else out += all[i++]; return out }
+    private fun Token.hash(s: String) = kind == K.Hash && text == s
+
+    private fun choose(on: Boolean) {
+        val start = all[i]; var taken = false
+        while (true) {
+            val head = all[i++]
+            val ok = if (head.hash("else")) true else { val from = i; while (!all[i].fresh && all[i].kind != K.End) i++; Test(all.subList(from, i)).any() }
+            val here = on && !taken && ok
+            if (ok) taken = true
+            while (!(all[i].hash("else") || all[i].hash("elseif") || all[i].hash("endif"))) {
+                if (all[i].kind == K.End) fail("this #if has no #endif", start)
+                if (all[i].hash("if")) choose(here) else if (here) out += all[i++] else i++
+            }
+            if (all[i].hash("endif")) { i++; return }
+        }
+    }
+
+    /** os(Android) && !DEBUG */
+    private class Test(private val t: List<Token>) {
+        private var n = 0
+        private fun op(s: String) = (n < t.size && t[n].kind == K.Op && t[n].text == s).also { if (it) n++ }
+        private fun mark(s: String) = (n < t.size && t[n].kind == K.Mark && t[n].text == s).also { if (it) n++ }
+        fun any(): Boolean { var r = every(); while (op("||")) { val x = every(); r = r || x }; return r }
+        private fun every(): Boolean { var r = one(); while (op("&&")) { val x = one(); r = r && x }; return r }
+        private fun one(): Boolean {
+            if (n < t.size && t[n].kind == K.Op && t[n].text.all { it == '!' }) { val k = t[n++].text.length; return one() != (k % 2 == 1) }
+            if (mark("(")) return any().also { mark(")") }
+            val name = t.getOrNull(n++)?.text ?: return false
+            if (!mark("(")) return name == "true"
+            val a = StringBuilder(); var deep = 1; var op = ""
+            while (n < t.size) { val x = t[n++]; if (x.text == "(") deep++; if (x.text == ")" && --deep == 0) break; if (x.kind == K.Op) op = x.text else a.append(x.text) }
+            return when (name) {
+                "os" -> a.toString() == "Android"
+                "arch" -> a.toString() == "arm64"
+                "canImport" -> a.toString() in MODULES
+                "swift", "compiler", "_compiler_version" -> version(a.toString()).let { v -> val c = compare(HERE, v); if (op == "<") c < 0 else c >= 0 }
+                "_endian" -> a.toString() == "little"
+                "_pointerBitWidth" -> a.toString() == "_64"
+                "_runtime" -> a.toString() == "_Native"
+                else -> false
+            }
+        }
+        private fun version(s: String) = s.split('.').map { it.toIntOrNull() ?: 0 }
+        private fun compare(a: List<Int>, b: List<Int>): Int { for (k in 0 until maxOf(a.size, b.size)) { val c = a.getOrElse(k) { 0 }.compareTo(b.getOrElse(k) { 0 }); if (c != 0) return c }; return 0 }
+    }
+    private companion object { val HERE = listOf(6, 2); val MODULES = setOf("Android", "Bionic", "Foundation", "SwiftUI", "StdlibUnittest", "_Concurrency", "Observation") }
+}
+
 // ---- what the parser makes of it ----
 
 sealed class TypeRef { abstract val pos: Pos }
 class NameRef(override val pos: Pos, val name: String, val args: List<TypeRef>, val outer: TypeRef? = null) : TypeRef()
 class OptRef(override val pos: Pos, val of: TypeRef) : TypeRef()
 class FnRef(override val pos: Pos, val params: List<TypeRef>, val ret: TypeRef, val shares: List<Boolean>) : TypeRef()
+/** `T.Type` */
+class MetaRef(override val pos: Pos, val of: TypeRef) : TypeRef()
 class TupRef(override val pos: Pos, val parts: List<Pair<String?, TypeRef>>) : TypeRef()
 
 class Mark(val name: String, val args: List<Arg>, val pos: Pos)
@@ -190,7 +247,8 @@ class CastE(override val pos: Pos, val of: Expr, val how: String, val type: Type
 class ListE(override val pos: Pos, val items: List<Expr>) : Expr()
 class MapE(override val pos: Pos, val items: List<Pair<Expr, Expr>>) : Expr()
 class TupE(override val pos: Pos, val items: List<Arg>) : Expr()
-class FuncE(override val pos: Pos, val params: List<Param>?, val ret: TypeRef?, val body: List<Stmt>, val holds: List<Pair<String, Expr?>>) : Expr()
+/** [auto]: nobody wrote the brackets, the parameter is an @autoclosure. */
+class FuncE(override val pos: Pos, val params: List<Param>?, val ret: TypeRef?, val body: List<Stmt>, val holds: List<Pair<String, Expr?>>, val auto: Boolean = false) : Expr()
 class TryE(override val pos: Pos, val how: String, val of: Expr) : Expr()
 class PathE(override val pos: Pos, val type: TypeRef?, val steps: List<String>) : Expr()
 class InoutE(override val pos: Pos, val of: Expr) : Expr()
@@ -238,11 +296,11 @@ sealed class Decl { abstract val pos: Pos; abstract val name: String; abstract v
 class Accessor(val param: String?, val body: List<Stmt>?)
 class VarD(override val pos: Pos, override val name: String, val pat: Pat, val mutable: Boolean, val type: TypeRef?, val init: Expr?, val get: Accessor?, val set: Accessor?, val willSet: Accessor?, val didSet: Accessor?, override val marks: List<Mark>, override val mods: Set<String>) : Decl()
 class FuncD(override val pos: Pos, override val name: String, val generics: List<Generic>, val params: List<Param>, val ret: TypeRef?, val throws: Boolean, val where: List<Where>, val body: List<Stmt>?, override val marks: List<Mark>, override val mods: Set<String>, val failable: Boolean = false) : Decl()
-class IndexD(override val pos: Pos, val params: List<Param>, val ret: TypeRef, val get: Accessor?, val set: Accessor?, override val marks: List<Mark>, override val mods: Set<String>) : Decl() { override val name get() = "subscript" }
+class IndexD(override val pos: Pos, val generics: List<Generic>, val where: List<Where>, val params: List<Param>, val ret: TypeRef, val get: Accessor?, val set: Accessor?, override val marks: List<Mark>, override val mods: Set<String>) : Decl() { override val name get() = "subscript" }
 class EnumCase(val pos: Pos, val name: String, val parts: List<Param>, val raw: Expr?)
 class CaseD(override val pos: Pos, val cases: List<EnumCase>) : Decl() { override val name get() = "case"; override val marks get() = emptyList<Mark>(); override val mods get() = emptySet<String>() }
 /** struct, class, enum, protocol, actor or extension */
-class TypeD(override val pos: Pos, val kind: String, override val name: String, val generics: List<Generic>, val supers: List<TypeRef>, val where: List<Where>, val members: List<Decl>, override val marks: List<Mark>, override val mods: Set<String>, val on: TypeRef? = null) : Decl()
-class AliasD(override val pos: Pos, override val name: String, val generics: List<Generic>, val to: TypeRef?, override val marks: List<Mark>, override val mods: Set<String>) : Decl()
+class TypeD(override val pos: Pos, val kind: String, override val name: String, val generics: List<Generic>, val supers: List<TypeRef>, val where: List<Where>, val members: List<Decl>, override val marks: List<Mark>, override val mods: Set<String>, val on: TypeRef? = null, val words: Set<String> = emptySet()) : Decl()
+class AliasD(override val pos: Pos, override val name: String, val generics: List<Generic>, val to: TypeRef?, override val marks: List<Mark>, override val mods: Set<String>, val bound: TypeRef? = null, val where: List<Where> = emptyList()) : Decl()
 
 class Unit_(val file: String, val stmts: List<Stmt>)

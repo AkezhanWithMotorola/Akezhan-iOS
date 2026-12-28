@@ -15,6 +15,7 @@ public final class Rt {
     public static String str(Object o) {
         if (o == null) return "nil";
         if (o instanceof Double || o instanceof Float) return real(((Number) o).doubleValue(), o.toString());
+        if (o instanceof Class) return name((Class<?>) o);
         if (o instanceof java.util.UUID) return o.toString().toUpperCase(java.util.Locale.ROOT);
         return o.toString();
     }
@@ -70,6 +71,12 @@ public final class Rt {
         return to.isInstance(x) ? to.cast(x) : null;
     }
 
+    /** The same for a protocol which numbers and strings have, too. */
+    public static Object as(Object o, java.util.function.Predicate<Object> to) { final Object x = o instanceof Optional ? ((Optional) o).of : o; return to.test(x) ? x : null; }
+    public static Object must(Object o, java.util.function.Predicate<Object> to) { final Object x = as(o, to); if (x == null) throw new ClassCastException("Could not cast " + kind(o)); return x; }
+
+    public static long hash(Object o) { return o == null ? 0 : o.hashCode(); }
+
     public static <T> T must(Object o, Class<T> to) {
         final T t = as(o, to);
         if (t == null) throw new ClassCastException("Could not cast " + kind(o) + " to " + to.getSimpleName());
@@ -86,6 +93,7 @@ public final class Rt {
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static int compare(Object a, Object b) {
         if (a instanceof Ordered) return ((Ordered) a).isLess(b) ? -1 : ((Ordered) b).isLess(a) ? 1 : 0;
+        if (a instanceof Tup) { final Object[] x = ((Tup) a).parts(), y = ((Tup) b).parts(); for (int i = 0; i < x.length; i++) { final int c = compare(x[i], y[i]); if (c != 0) return c; } return 0; }
         if (a instanceof String) return Str.compare((String) a, (String) b);
         return ((Comparable) a).compareTo(b);
     }
@@ -110,16 +118,57 @@ public final class Rt {
     public static void ignore(Object o) { }
 
     public static String kind(Object o) {
-        if (o == null) return "nil";
-        if (o instanceof Long) return "Int";
-        if (o instanceof Integer) return "Int32";
-        if (o instanceof Boolean) return "Bool";
-        if (o instanceof SwiftArray) return "Array";
-        if (o instanceof SwiftDictionary) return "Dictionary";
-        if (o instanceof SwiftSet) return "Set";
-        final Class<?> c = o.getClass(); // the class of a case lies in its enum
+        return o == null ? "nil" : o instanceof Class ? name((Class<?>) o) + ".Type" : name(o.getClass());
+    }
+
+    private static String name(Class<?> c) {
+        if (c == Long.class || c == long.class) return "Int";
+        if (c == Integer.class || c == int.class) return "Int32";
+        if (c == boolean.class) return "Bool";
+        if (c == SwiftArray.class) return "Array";
+        if (c == SwiftDictionary.class) return "Dictionary";
+        if (c == SwiftSet.class) return "Set";
+        // the class of a case lies in its enum
         return c.getSuperclass() != null && c.getSuperclass() == c.getEnclosingClass() ? c.getSuperclass().getSimpleName() : c.getSimpleName();
     }
+
+    // ---- types which are only known now ----
+
+    /** Calls the static method [name] of a class: `T.make()` within a function which is given T. */
+    public static <R> R statics(Class<?> on, String name, Object... args) {
+        java.lang.reflect.Method best = null;
+        for (Class<?> c = on; c != null && best == null; c = c.getSuperclass()) for (final java.lang.reflect.Method m : c.getDeclaredMethods()) {
+            if (!java.lang.reflect.Modifier.isStatic(m.getModifiers()) || m.getParameterCount() != args.length || !(m.getName().equals(name) || m.getName().equals(name + "$" + c.getSimpleName()))) continue;
+            boolean fits = true; final Class<?>[] p = m.getParameterTypes();
+            for (int i = 0; i < p.length; i++) if (args[i] != null && !p[i].isPrimitive() && !p[i].isInstance(args[i])) fits = false;
+            if (fits) { best = m; break; }
+        }
+        if (best == null) throw new IllegalStateException(name(on) + " has no " + name);
+        try { best.setAccessible(true); return cast(best.invoke(null, args)); }
+        catch (java.lang.reflect.InvocationTargetException e) { if (e.getTargetException() instanceof RuntimeException) throw (RuntimeException) e.getTargetException(); if (e.getTargetException() instanceof Error) throw (Error) e.getTargetException(); throw new IllegalStateException(e.getTargetException()); }
+        catch (IllegalAccessException e) { throw new IllegalStateException(e); }
+    }
+
+    // ---- one after the other ----
+
+    public static <E> java.util.Iterator<E> walk(Walker<E> w) {
+        return new java.util.Iterator<E>() {
+            private E next; private boolean read;
+            @Override public boolean hasNext() { if (!read) { next = w.next(); read = true; } return next != null; }
+            @Override public E next() { if (!hasNext()) throw new java.util.NoSuchElementException(); read = false; return next; }
+        };
+    }
+    public static <E> Steps<E> steps(Iterable<E> all) { return Steps.of(all); }
+    public static <E> Steps<E> steps(Walker<E> w) { return w instanceof Steps ? (Steps<E>) w : new Steps<>(w); }
+    public static <E> Steps<E> steps(Steps<E> w) { return w; }
+    public static <E> Steps<E> walker(F0<E> f) { return new Steps<>(f::call); }
+    public static <E> SwiftArray<E> joined(Seq<? extends Seq<E>> all) { final java.util.ArrayList<E> l = new java.util.ArrayList<>(); for (final Seq<E> s : all) for (final E e : s) l.add(e); return SwiftArray.wrap(l); }
+    public static <E> SwiftArray<E> joined(Seq<? extends Seq<E>> all, Seq<E> between) { final java.util.ArrayList<E> l = new java.util.ArrayList<>(); boolean first = true; for (final Seq<E> s : all) { if (!first) for (final E e : between) l.add(e); first = false; for (final E e : s) l.add(e); } return SwiftArray.wrap(l); }
+    public static <E> Seq<E> series(E first, F1<E, E> next) {
+        return new Seq<E>() { @Override public java.util.Iterator<E> iterator() { final Ref<E> r = new Ref<>(first); return walk(() -> { final E e = r.value; if (e != null) r.value = next.call(e); return e; }); } };
+    }
+
+    public static void printTo(SwiftArray<Object> all, Ref<String> to) { final StringBuilder b = new StringBuilder(); for (final Object o : all) b.append(b.length() > 0 ? " " : "").append(str(o)); to.value += b.append('\n'); }
 
     // ---- the end ----
 

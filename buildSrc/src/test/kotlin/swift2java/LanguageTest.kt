@@ -274,4 +274,48 @@ class LanguageTest {
         class Sub: Page { init() { super.init(3) } }
         let page = Sub(); let before = page.size; page.setTitle(page.title); print(before, page.title)
     """)
+
+    /** What swift-driver and the tests of Swift asked for. */
+    @Test fun whatSwiftDriverNeeded() = prints("""
+        3 [1, 2, 3]
+        200 44 true
+        7 seven
+        [.read] true false
+        ok 4 bad
+        4 -1 made
+        2 5
+        true false
+        1 9 Box(n: 9)
+        name
+        b 2
+    """, """
+        protocol Holder { associatedtype Item; var items: [Item] { get }; func first() -> Item }
+        extension Holder { var count: Int { items.count } }
+        struct Ints: Holder { let items: [Int]; func first() -> Int { items[0] } }
+        func all<H: Holder>(_ h: H) -> [H.Item] where H.Item == Int { h.items }
+        print(Ints(items: [1, 2, 3]).count, all(Ints(items: [1, 2, 3])))
+        let u: UInt8 = 200; print(u, u &+ 100, (0x0300...0x036F).contains(UInt32(0x310)))
+        struct Name: ExpressibleByStringLiteral, ExpressibleByIntegerLiteral { let s: String; init(stringLiteral s: String) { self.s = s }; init(integerLiteral i: Int) { s = String(i) } }
+        let n1: Name = 7; let n2: Name = "seven"; print(n1.s, n2.s)
+        struct Rights: OptionSet { let rawValue: Int; static let read = Rights(rawValue: 1); static let write = Rights(rawValue: 2) }
+        let r: Rights = [.read]; print("[.read]", r.contains(.read), r.contains(.write))
+        struct Oops: Error {}
+        let good: Result<Int, Oops> = .success(4); let poor: Result<Int, Oops> = .failure(Oops())
+        if case .success(let v) = good { print("ok", v, terminator: " ") }; if case .failure = poor { print("bad") }
+        protocol Made { init(); static func word() -> String }
+        final class One: Made { let v = 4; init() {}; static func word() -> String { "made" } }
+        func make<T: Made>(_ t: T.Type) -> T { T() }
+        func ask<T: Made>(_ t: T.Type) -> String { T.word() }
+        func find<T>(_ l: [Any], _ t: T.Type) -> Int { l.firstIndex { ${'$'}0 is T } ?? -1 }
+        print(make(One.self).v, find([1, 2], String.self), ask(One.self))
+        class Trie<P> { final class Node { var data: P?; var kids: [Node] = []; init(_ d: P?) { data = d } }; let root = Node(nil); func add(_ p: P) { root.kids.append(Node(p)) } }
+        let trie = Trie<Int>(); trie.add(2); trie.add(5); print(trie.root.kids[0].data!, trie.root.kids[1].data!)
+        infix operator &&&; func &&& (a: Bool, b: @autoclosure () -> Bool) -> Bool { a ? b() : false }
+        print(true &&& true, false &&& (1 / 0 == 1))
+        struct Box { var n: Int }; var box = Box(n: 1); let p: WritableKeyPath<Box, Int> = \.n; print(box[keyPath: p], terminator: " "); box[keyPath: p] = 9; print(box.n, box)
+        @dynamicMemberLookup struct Any1 { subscript(dynamicMember s: String) -> String { s } }
+        print(Any1().name)
+        func two() -> String { enum K { case a, b }; return K.b == .b ? "b" : "a" }
+        print(two(), (1, "a") < (1, "b") ? 2 : 0)
+    """)
 }

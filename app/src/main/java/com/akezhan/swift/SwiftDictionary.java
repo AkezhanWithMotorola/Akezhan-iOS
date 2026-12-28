@@ -19,6 +19,7 @@ public final class SwiftDictionary<K, V> extends Seq<Tup.Two<K, V>> implements V
     @Override public SwiftDictionary<K, V> copy() { shared = true; return new SwiftDictionary<>(a, true); }
     private LinkedHashMap<K, V> mine() { if (shared) { a = new LinkedHashMap<>(a); shared = false; } return a; }
     @Override public long count() { return a.size(); }
+    @Override int hint() { return a.size(); }
     @Override public Iterator<Tup.Two<K, V>> iterator() {
         shared = true;
         final Iterator<Map.Entry<K, V>> i = a.entrySet().iterator();
@@ -32,6 +33,13 @@ public final class SwiftDictionary<K, V> extends Seq<Tup.Two<K, V>> implements V
     public SwiftArray<V> values() { return SwiftArray.from(a.values()); }
     public V get(K k) { return a.get(k); }
     public V get(K k, V otherwise) { final V v = a.get(k); return v == null ? otherwise : v; }
+    // an index is the place in the order; Swift has something quicker behind it, but nobody goes through a large one this way
+    public Tup.Two<K, V> at(long i) { long n = 0; for (final Map.Entry<K, V> e : a.entrySet()) if (n++ == i) return new Tup.Two<>(e.getKey(), e.getValue()); throw new IndexOutOfBoundsException("Index out of range"); }
+    public Long indexOf(K k) { long n = 0; for (final K x : a.keySet()) { if (Rt.eq(x, k)) return n; n++; } return null; }
+    public Long firstIndexWhere(F1<Tup.Two<K, V>, Boolean> f) { long n = 0; for (final Tup.Two<K, V> t : this) { if (f.call(t)) return n; n++; } return null; }
+    public Tup.Two<K, V> removeAt(long i) { final Tup.Two<K, V> t = at(i); mine().remove(t._0); return t; }
+    public Tup.Two<K, V> popFirst() { return a.isEmpty() ? null : removeAt(0); }
+    public void mergePairs(Seq<Tup.Two<K, V>> o, F2<V, V, V> f) { final LinkedHashMap<K, V> m = mine(); for (final Tup.Two<K, V> e : o) m.put(e._0, m.containsKey(e._0) ? f.call(m.get(e._0), e._1) : e._1); }
     /** nil takes the key away. */
     public void set(K k, V v) { if (v == null) mine().remove(k); else mine().put(k, v); }
     public V updateValueForKey(V v, K k) { return mine().put(k, v); }

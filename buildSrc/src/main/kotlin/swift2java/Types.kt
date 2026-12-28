@@ -15,7 +15,20 @@ class Tup(val parts: List<T>, val labels: List<String?>) : T() {
     override fun hashCode() = parts.size
 }
 /** A type which a generic function or type is given. */
-class Par(val name: String, val bounds: MutableList<T> = ArrayList()) : T()
+class Par(val name: String, val bounds: MutableList<T> = ArrayList()) : T() {
+    /** `where C.Item == Int`: it is only another name for this. */
+    var same: T? = null
+    /** `Item` of a `C: Holder`: a generic type of its own, C\$Item, which nobody has to write. */
+    val assoc = LinkedHashMap<String, T>()
+    /** Of a function within a function: Java does not know its name. */
+    var erased = false
+    /** Of several protocols at once: `A & B`. */
+    var both = false
+    /** The function which asks for it. */
+    var of: Member? = null
+    /** `Self` of this protocol. */
+    var selfOf: TypeInfo? = null
+}
 /** A type which is still to be found out. */
 class Hole(var to: T? = null) : T()
 /** The type itself as a value: `Color` in `Color.red`. */
@@ -23,7 +36,7 @@ data class Meta(val of: T) : T()
 
 val VOID = Tup(emptyList(), emptyList())
 
-fun T.real(): T = if (this is Hole) to?.real() ?: this else this
+fun T.real(): T = when (this) { is Hole -> to?.real() ?: this; is Par -> same?.let { if (it === this) this else it.real() } ?: this; else -> this }
 
 fun T.map(f: (T) -> T?): T {
     val a = real()
@@ -51,7 +64,7 @@ fun T.show(): String = when (val a = real()) {
     is Meta -> a.of.show() + ".Type"
 }
 
-class ParamInfo(val label: String?, val name: String, val type: T, val default: Expr?, val many: Boolean, val shared: Boolean, val builder: Boolean)
+class ParamInfo(val label: String?, val name: String, val type: T, val default: Expr?, val many: Boolean, val shared: Boolean, val builder: Boolean, val auto: Boolean = false)
 
 /** A property, function, initializer, subscript or case. */
 class Member(val name: String, val owner: TypeInfo?, val pos: Pos) {
@@ -66,6 +79,8 @@ class Member(val name: String, val owner: TypeInfo?, val pos: Pos) {
     var wrapper: String? = null
     var code: String? = null
     var setCode: String? = null
+    /** Gives Long and not long, because a protocol speaks of a type of its own there. */
+    var boxes = false
     /** Belongs to a type of the library or a protocol: a static method which is given `self`. */
     var outside = false
     var requirement = false
@@ -108,6 +123,15 @@ class TypeInfo(val name: String, val kind: String, val outer: TypeInfo?, val pos
     var observable = false
     val path: String get() = if (outer == null) name else outer.path + "." + name
     val javaPath: String get() = if (outer == null) java else outer.javaPath + "." + java
+    /** How many of [generics] are written; the others belong to them: `C.Item`. */
+    var visible = 0
+    /** Those of the type around it, which a type within it knows, too. */
+    var captured: List<Par> = emptyList()
+    val assocs = LinkedHashMap<String, AliasD>() // of a protocol
+    /** A protocol which types of the library have, too: Long is no Java interface, so its values are simply Objects. */
+    var loose = false
+    val friends = ArrayList<TypeInfo>() // those types
+    val selfPar by lazy { Par("Self", arrayListOf(Nom(this, generics))).also { it.selfOf = this } }
     val self: T by lazy { Nom(this, generics) }
     val isValue get() = kind == "struct" || kind == "enum"
     fun add(m: Member) { members.getOrPut(m.name) { ArrayList() } += m }

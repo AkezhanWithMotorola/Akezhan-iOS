@@ -1,6 +1,14 @@
 package swift2java
 
 class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int> = HashMap()) {
+    /** `@escaping`, `@convention(c)`; the brackets of `@escaping (Int) -> Void` belong to the type. */
+    private fun skipMarks() { while (t.kind == K.At) { val m = next(); if (t.mark("(") && (!t.spaceBefore || m.text in setOf("convention", "isolated", "_opaqueReturnTypeOf"))) brackets() } }
+    private fun brackets() { var d = 0; do { if (t.kind == K.End) fail("this bracket is not closed"); if (t.mark("(")) d++; if (t.mark(")")) d--; next() } while (d > 0) }
+    /** `borrowing Klass`, `sending T` */
+    private fun manners() { while (t.kind == K.Name && !t.quoted && t.text in MANNERS && (look(1).kind == K.Name || look(1).kind == K.At || look(1).mark("(") || look(1).mark("["))) { next(); if (t.mark("(") && look(1).word("nonsending")) brackets() } }
+    /** async, throws, throws(E), rethrows; whether one of them throws. */
+    private fun effects(): Boolean { var r = false; while (t.word("async") || t.word("throws") || t.word("rethrows") || t.word("reasync")) { val w = next(); if (w.text != "async" && w.text != "reasync") { r = true; if (w.text == "throws" && t.mark("(")) brackets() } }; return r }
+
     private val ts = ArrayList(tokens)
     private var i = 0
     /** In the condition of an `if` a brace opens its body and no closure. */
@@ -8,6 +16,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
 
     /** A type within a function cannot see what is around it: it may as well stand outside. */
     private var hoisted = ArrayList<Stmt>()
+    private val names = HashSet<String>()
     private var deep = 0
 
     private val t get() = ts[i]
@@ -59,10 +68,11 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
     // ---- types ----
 
     fun type(): TypeRef {
-        while (t.kind == K.At) next()
+        skipMarks(); manners(); skipMarks()
         val pos = t.pos
         if (eatWord("inout")) return type()
         if (t.word("some") || t.word("any")) next()
+        if (t.kind == K.Op && t.text == "~") { next(); type(); return NameRef(pos, "Sendable", emptyList()) }
         var r: TypeRef = when {
             eatMark("[") -> { val a = type(); val r = if (eatMark(":")) NameRef(pos, "Dictionary", listOf(a, type())) else NameRef(pos, "Array", listOf(a)); mark("]"); r }
             eatMark("(") -> {
@@ -70,7 +80,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
                 while (!t.mark(")")) {
                     var label: String? = null
                     if (t.kind == K.Name && look(1).mark(":")) { label = next().text; next() } else if (t.word("_") && look(1).kind == K.Name) { next(); next(); mark(":") }
-                    while (t.kind == K.At) next()
+                    skipMarks()
                     shares += t.word("inout"); parts += label to type(); if (!eatMark(",")) break
                 }
                 mark(")")
@@ -80,7 +90,8 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
         }
         while (true) {
             if (t.kind == K.Op && t.text[0] in "?!" && !t.spaceBefore) { eatHead(t.text[0]); r = OptRef(pos, r) }
-            else if (t.op("&")) { next(); type() } // P & Q: the first one counts, members of the others are not seen
+            else if (t.mark(".") && look(1).kind == K.Name && look(1).text in setOf("Type", "Protocol")) { next(); next(); r = MetaRef(pos, r) }
+            else if (t.op("&")) { next(); val b = type(); r = NameRef(pos, "&", ((r as? NameRef)?.takeIf { it.name == "&" }?.args ?: listOf(r)) + ((b as? NameRef)?.takeIf { it.name == "&" }?.args ?: listOf(b))) }
             else break
         }
         return r
@@ -88,7 +99,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
 
     private fun arrow(pos: Pos, parts: List<Pair<String?, TypeRef>>, shares: List<Boolean>): TypeRef? {
         var n = 0
-        while (look(n).word("async") || look(n).word("throws") || look(n).word("rethrows")) n++
+        while (look(n).word("async") || look(n).word("throws") || look(n).word("rethrows")) { val e = look(n).word("throws"); n++; if (e && look(n).mark("(")) { var d = 0; do { if (look(n).mark("(")) d++; if (look(n).mark(")")) d--; n++ } while (d > 0 && look(n).kind != K.End) } }
         if (!look(n).op("->")) return null
         i += n + 1
         return FnRef(pos, parts.map { it.second }, type(), shares)
@@ -97,7 +108,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
     private fun named(): TypeRef {
         val pos = t.pos
         var r = NameRef(pos, name(), typeArgs())
-        while (t.mark(".") && look(1).kind == K.Name) { next(); val n = anyName(); if (n == "Type" || n == "self") return r; r = NameRef(pos, n, typeArgs(), r) }
+        while (t.mark(".") && look(1).kind == K.Name) { if (look(1).text == "Type" || look(1).text == "Protocol") { next(); next(); return MetaRef(pos, r) }; next(); val n = anyName(); if (n == "self") return r; r = NameRef(pos, n, typeArgs(), r) }
         return r
     }
 
@@ -134,6 +145,8 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
         return a
     }
 
+    private fun group(g: String): Int = operators["group $g"] ?: when { g.startsWith("Mult") -> 80; g.startsWith("Add") -> 70; g.startsWith("Compar") -> 40; g.startsWith("Bitwise") -> 90; g.startsWith("Range") -> RANGE; g.startsWith("NilCo") -> 50; g.startsWith("LogicalC") -> 30; g.startsWith("LogicalD") -> 20; g.startsWith("Ternary") -> 15; g.startsWith("Assign") -> 5; else -> 55 }
+
     private fun power(o: Token): Int = operators[o.text] ?: POWERS[o.text] ?: -1
 
     private fun binary(least: Int): Expr {
@@ -146,7 +159,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
                 val how = if (o.text == "is") "is" else if (t.op("?")) { next(); "as?" } else if (t.op("!")) { next(); "as!" } else "as"
                 a = CastE(o.pos, a, how, type()); continue
             }
-            if (o.kind != K.Op || o.text in SETS || (o.text == "?" && o.spaceBefore)) return a
+            if (o.kind != K.Op || o.text in SETS || o.text == "?") return a
             if ((o.spaceBefore || o.fresh) && !o.spaceAfter) return a
             val p = power(o)
             if (p < 0) { if (o.text == "->" || o.text == ">") return a; fail("the operator '${o.text}' is not known") }
@@ -154,7 +167,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
             next()
             // x... and ...x have only one side
             if ((o.text == "...") && (t.mark("]") || t.mark(")") || t.mark(":") || t.mark(",") || t.fresh)) { a = PrefixE(o.pos, "from...", a); continue }
-            a = InfixE(o.pos, o.text, a, binary(if (o.text == "??") p else p + 1))
+            a = InfixE(o.pos, o.text, a, binary(if (o.text == "??" || operators["right ${o.text}"] != null) p else p + 1))
         }
     }
 
@@ -166,9 +179,11 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
         }
         if (o.kind == K.Op) {
             if (o.text == "&") { next(); return InoutE(o.pos, unary()) }
+            if (o.text == "..." && (look(1).mark("]") || look(1).mark(")"))) { next(); return PrefixE(o.pos, "all", NilE(o.pos)) }
             if (o.text == "..." || o.text == "..<") { next(); return PrefixE(o.pos, o.text, binary(RANGE + 1)) }
-            if (o.text.all { it in "-!~+" } || operators["prefix ${o.text}"] != null) {
+            if (o.text in setOf("-", "+", "!", "~", "!!", "--") && operators["prefix ${o.text}"] == null || operators["prefix ${o.text}"] != null) {
                 next()
+                if (o.text == "!!" || o.text == "--") return PrefixE(o.pos, o.text.take(1), PrefixE(o.pos, o.text.take(1), unary()))
                 val of = unary()
                 if (o.text == "-" && of is IntE) return IntE(o.pos, "-" + of.value)
                 if (o.text == "-" && of is RealE) return RealE(o.pos, "-" + of.value)
@@ -221,6 +236,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
                 o.mark("{") && !o.fresh && !noBrace && canCall(a) && !observers() -> trailing(CallE(o.pos, a, emptyList()))
                 o.kind == K.Op && o.text[0] == '?' && !o.spaceBefore && !o.fresh && (o.text == "?") && (look(1).mark(".") || look(1).mark("[") || look(1).mark("(") || look(1).op("!") || (look(1).kind == K.Op && look(1).text in SETS)) -> { next(); ChainE(o.pos, a) }
                 o.kind == K.Op && o.text[0] == '!' && !o.spaceBefore && !o.fresh && (o.text == "!" || o.text.all { it == '!' }) -> { eatHead('!'); ForceE(o.pos, a) }
+                o.kind == K.Op && !o.spaceBefore && !o.fresh && operators["postfix ${o.text}"] != null && (o.spaceAfter || look(1).kind == K.Mark || look(1).kind == K.End) -> { next(); CallE(o.pos, NameE(o.pos, o.text), listOf(Arg(null, a))) }
                 else -> return a
             }
         }
@@ -252,7 +268,11 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
             K.Text -> { next(); return TextE(o.pos, o.parts.map { if (it is String) it else @Suppress("UNCHECKED_CAST") Parser(it as List<Token>, operators).interpolation() }) }
             K.Dollar -> { next(); return DollarE(o.pos, o.text) }
             K.Hash -> when (next().text) {
-                "available" -> { mark("("); while (!eatMark(")")) next(); return BoolE(o.pos, true) }
+                "available", "unavailable" -> { mark("("); while (!eatMark(")")) next(); return BoolE(o.pos, o.text == "available") }
+                "expect", "require" -> { if (!eatMark("(")) return CallE(o.pos, NameE(o.pos, t.pos.let { "expect" }), emptyList())
+                    return CallE(o.pos, NameE(o.pos, o.text), args(")")) } // of the package Testing
+                "_sourceLocation" -> return CallE(o.pos, NameE(o.pos, "SourceLocation"), emptyList())
+                "column" -> return IntE(o.pos, o.pos.column.toString())
                 "line" -> return IntE(o.pos, o.pos.line.toString())
                 "file", "fileID", "filePath" -> return TextE(o.pos, listOf(o.pos.file))
                 "function" -> return TextE(o.pos, listOf(""))
@@ -270,11 +290,13 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
                 "." -> { next(); val n = anyName(); return DotE(o.pos, null, n, exprTypeArgs(), labels()) }
                 "\\" -> {
                     next()
-                    val type = if (t.mark(".")) null else named()
-                    if (type != null) return PathE(o.pos, (type as NameRef).let { it.outer ?: it }, if (type.outer != null) listOf(type.name) else emptyList())
-                    val steps = ArrayList<String>()
-                    while (eatMark(".")) { steps += anyName(); if (t.op("?") || t.op("!")) fail("optional steps in a key path are not supported") }
-                    return PathE(o.pos, null, steps)
+                    val type = if (t.mark(".")) null else if (t.mark("[")) type() else named()
+                    val steps = ArrayList<String>(); var root = type
+                    // the first small letter ends the type: \Song.artist.name
+                    if (type is NameRef) { val names = ArrayList<NameRef>(); var x: TypeRef? = type; while (x is NameRef) { names.add(0, x); x = x.outer }; val k = names.indexOfFirst { it.name[0].isLowerCase() }; if (k > 0) { root = names[k - 1]; names.drop(k).forEach { steps += it.name } } }
+                    if (t.kind == K.Op && t.text.startsWith(".")) fail("this key path is not supported")
+                    while (eatMark(".")) { if (t.kind == K.Int) steps += next().text else if (t.op("?") || t.op("!")) { } else steps += anyName(); while (t.kind == K.Op && !t.spaceBefore && t.text[0] in "?!") { steps += t.text[0].toString(); eatHead(t.text[0]) } }
+                    return PathE(o.pos, root, steps)
                 }
                 else -> fail("an expression is expected here, not $o")
             }
@@ -282,6 +304,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
                 if (!o.quoted) when (o.text) {
                     "true", "false" -> { next(); return BoolE(o.pos, o.text == "true") }
                     "nil" -> { next(); return NilE(o.pos) }
+                    "any", "some" -> if (look(1).kind == K.Name && !look(1).fresh) return TypeE(o.pos, type())
                     "if" -> return IfE(o.pos, ifStatement())
                     "switch" -> return IfE(o.pos, switchStatement(null))
                     "self", "super", "Self", "init", "_" -> { next(); return NameE(o.pos, o.text) }
@@ -329,17 +352,17 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
                 mark("]")
             }
             var params: List<Param>? = null; var ret: TypeRef? = null
-            if (t.kind == K.At) next()
+            while (t.kind == K.At) next()
             if (eatMark("(")) {
                 val all = ArrayList<Param>()
                 while (!t.mark(")")) { val at = t.pos; val n = anyName(); val n2 = if (t.kind == K.Name) anyName() else n; var ty: TypeRef? = null; var shared = false; if (eatMark(":")) { shared = t.word("inout"); ty = type() }; all += Param(null, n2, ty, null, emptyList(), shared, false, at); if (!eatMark(",")) break }
                 mark(")"); params = all
-                while (t.word("async") || t.word("throws")) next()
+                effects()
                 if (eatOp("->")) ret = type()
             } else if (t.kind == K.Name && !t.word("in")) {
                 val all = ArrayList<Param>()
                 while (true) { val at = t.pos; all += Param(null, anyName(), null, null, emptyList(), false, false, at); if (!eatMark(",")) break }
-                params = all
+                params = all; effects()
                 if (eatOp("->")) ret = type()
             }
             if (!eatWord("in")) null else Head(params, ret, holds)
@@ -464,9 +487,15 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
             when (o.text) {
                 "Preview" -> { next(); if (t.mark("(")) { next(); args(")") }; closure(); return null }
                 "if", "else", "endif", "elseif" -> fail("#${o.text} is not supported")
+                "warning", "sourceLocation" -> { next(); if (t.mark("(")) brackets(); return null }
+                "error" -> { next(); mark("("); fail((t.parts.firstOrNull() as? String) ?: "#error", o.pos) }
             }
         }
+        // @testable import Driver, import struct Foundation.URL
+        if (o.kind == K.At || o.kind == K.Name && o.text in MODS) { var n = 0; while (look(n).kind == K.At || look(n).kind == K.Name && look(n).text in MODS || look(n).mark("(") && n > 0) { if (look(n).mark("(")) { while (!look(n).mark(")") && look(n).kind != K.End) n++ }; n++ }; if (look(n).word("import")) i += n }
+        if (t.word("import")) { next(); if (look(1).kind == K.Name && !look(1).fresh) next(); anyName(); while (eatMark(".")) next(); return null }
         if (o.kind == K.Name && !o.quoted) {
+            if (o.text == "async" && look(1).word("let")) next()
             if (look(1).mark(":") && (look(2).word("for") || look(2).word("while") || look(2).word("repeat") || look(2).word("switch") || look(2).word("do"))) { next(); next(); return labelled(o.text) }
             when (o.text) {
                 "if" -> return ifStatement()
@@ -477,16 +506,27 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
                 "break", "continue" -> { next(); return JumpS(o.pos, o.text, if (!t.fresh && t.kind == K.Name) name() else null) }
                 "fallthrough" -> { next(); return JumpS(o.pos, o.text, null) }
                 "defer" -> { next(); return DeferS(o.pos, block()) }
-                "import" -> { next(); anyName(); while (eatMark(".")) anyName(); return null }
+"precedencegroup" -> if (look(1).kind == K.Name) {
+                    next(); val n = name(); mark("{"); var p = 55
+                    while (!eatMark("}")) { val k = next().text; if (t.mark(":")) { next(); val v = next().text; while (eatMark(",")) next(); if (k == "higherThan") p = group(v) + 2; if (k == "lowerThan") p = group(v) - 2; if (k == "associativity" && v == "right") operators["right $n"] = 1 } }
+                    operators["group $n"] = p; return null
+                }
                 "infix", "prefix", "postfix" -> if (look(1).word("operator")) {
                     next(); next(); val sign = next().text
-                    if (o.text == "infix") { val g = if (eatMark(":")) name() else ""; operators[sign] = when { g.startsWith("Mult") -> 80; g.startsWith("Add") -> 70; g.startsWith("Compar") -> 40; g.startsWith("Bitwise") -> 90; g.startsWith("Range") -> RANGE; g.startsWith("NilCo") -> 50; g.startsWith("LogicalC") -> 30; g.startsWith("LogicalD") -> 20; else -> 55 } }
-                    else if (o.text == "prefix") operators["prefix $sign"] = 1 else fail("postfix operators are not supported", o.pos)
+                    if (o.text == "infix") { val g = if (eatMark(":")) name() else ""; operators[sign] = group(g); if (operators["right $g"] != null) operators["right $sign"] = 1 }
+                    else { operators["${o.text} $sign"] = 1; if (eatMark(":")) name() }
                     return null
                 }
             }
         }
-        if (startsDecl()) { val d = decl(); if (d is TypeD && deep > 0) { hoisted += DeclS(o.pos, d); return null }; return DeclS(o.pos, d) }
+        if (startsDecl()) { val d = decl(); if (d is TypeD && deep > 0) {
+            if (d.kind == "extension" || names.add(d.name)) { hoisted += DeclS(o.pos, d); return null }
+            // the second one with this name: both the function around it and the type itself know it by its old one
+            var n = 2; while (!names.add("${d.name}$$n")) n++
+            val other = AliasD(d.pos, d.name, emptyList(), NameRef(d.pos, "${d.name}$$n", emptyList()), emptyList(), emptySet())
+            hoisted += DeclS(o.pos, TypeD(d.pos, d.kind, "${d.name}$$n", d.generics, d.supers, d.where, d.members + other, d.marks, d.mods, d.on, d.words))
+            return DeclS(o.pos, other)
+        }; if (d is TypeD && d.kind != "extension") names.add(d.name); return DeclS(o.pos, d) }
         return ExprS(o.pos, expr())
     }
 
@@ -507,7 +547,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
             "while" -> { next(); val c = conditions(); return WhileS(o.pos, label, c, block()) }
             "repeat" -> { next(); val b = block(); word("while"); return RepeatS(o.pos, label, b, expr()) }
             else -> {
-                next(); val b = block(); val catches = ArrayList<Case>()
+                next(); effects(); val b = block(); val catches = ArrayList<Case>()
                 while (t.word("catch")) {
                     val p = next().pos
                     val pats = ArrayList<Pair<Pat, Expr?>>()
@@ -528,7 +568,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
             if (x.kind == K.At) { n++; if (look(n).mark("(") && !look(n).spaceBefore) { var d = 0; do { if (look(n).mark("(")) d++; if (look(n).mark(")")) d--; n++ } while (d > 0 && look(n).kind != K.End) }; continue }
             if (x.kind != K.Name || x.quoted) return false
             if (x.text in DECLS) return x.text != "actor" || look(n + 1).kind == K.Name
-            if (x.text == "init") return look(n + 1).mark("(") || look(n + 1).op("?") || look(n + 1).op("<")
+            if (x.text == "init") return look(n + 1).mark("(") || look(n + 1).kind == K.Op && look(n + 1).text[0] in "?!<"
             if (x.text !in MODS) return false
             n++
             if (look(n).mark("(") && look(n + 1).kind == K.Name && look(n + 2).mark(")")) n += 3
@@ -538,8 +578,8 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
     private fun decl(): Decl {
         val marks = ArrayList<Mark>(); val mods = LinkedHashSet<String>()
         while (true) {
-            if (t.kind == K.At) { val a = next(); marks += Mark(a.text, if (t.mark("(") && !t.spaceBefore) { next(); args(")") } else emptyList(), a.pos); continue }
-            if (t.kind == K.Name && t.text in MODS && !(t.text == "class" && !(look(1).kind == K.Name && (look(1).text == "func" || look(1).text == "var" || look(1).text in MODS)))) {
+            if (t.kind == K.At) { val a = next(); marks += Mark(a.text, if (t.mark("(") && !t.spaceBefore) { if (a.text in setOf("available", "backDeployed", "_silgen_name", "_opaqueReturnTypeOf", "convention")) { brackets(); emptyList() } else { next(); args(")") } } else emptyList(), a.pos); continue }
+            if (t.kind == K.Name && !t.quoted && t.text in MODS && !(t.text == "class" && !(look(1).kind == K.Name && (look(1).text in setOf("func", "var", "let", "subscript") || look(1).text in MODS)))) {
                 var m = next().text
                 if (t.mark("(") && look(2).mark(")")) { next(); m += "(" + anyName() + ")"; next() }
                 mods += m; continue
@@ -549,30 +589,31 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
         val o = t
         return when (if (o.kind == K.Name) o.text else "") {
             "let", "var" -> variable(marks, mods)
-            "func" -> { next(); val n = if (t.kind == K.Op) next().text else anyName(); function(o.pos, n, marks, mods) }
-            "init" -> { next(); val failable = if (t.kind == K.Op && t.text[0] in "?!") { next(); true } else false; function(o.pos, "init", marks, mods, failable) }
+            "func" -> { next(); if (t.kind == K.Op && t.text.length > 1 && t.text.endsWith("<") && look(1).kind == K.Name) { val a = t; ts[i] = Token(K.Op, "<", a.pos, false, false); ts.add(i, Token(K.Op, a.text.dropLast(1), a.pos, a.fresh, a.spaceBefore)) }; val n = if (t.kind == K.Op) next().text else anyName(); function(o.pos, n, marks, mods) }
+            "init" -> { next(); val failable = if (t.kind == K.Op && t.text[0] in "?!") { eatHead(t.text[0]); true } else false; function(o.pos, "init", marks, mods, failable) }
             "deinit" -> { next(); block(); AliasD(o.pos, "", emptyList(), null, marks, mods) }
             "subscript" -> {
-                next(); val ps = params(true); op("->"); val r = type()
+                next(); val g = generics(); val ps = params(true); effects(); op("->"); val r = type(); val w = where()
                 var get: Accessor? = null; var set: Accessor? = null
                 if (t.mark("{")) accessors(false).let { get = it[0]; set = it[1] }
-                IndexD(o.pos, ps, r, get, set, marks, mods)
+                IndexD(o.pos, g, w, ps, r, get, set, marks, mods)
             }
             "case" -> {
                 next(); val all = ArrayList<EnumCase>()
                 do {
                     val p = t.pos; val n = anyName(); val parts = ArrayList<Param>()
-                    if (eatMark("(")) { while (!t.mark(")")) { val at = t.pos; var l: String? = null; if (t.kind == K.Name && look(1).mark(":")) { l = next().text; next(); if (l == "_") l = null }; parts += Param(l, l ?: "_${parts.size}", type(), if (eatOp("=")) expr() else null, emptyList(), false, false, at); if (!eatMark(",")) break }; mark(")") }
+                    if (eatMark("(")) { while (!t.mark(")")) { val at = t.pos; var l: String? = null; if (t.kind == K.Name && look(1).kind == K.Name && look(2).mark(":")) next(); if (t.kind == K.Name && look(1).mark(":")) { l = next().text; next(); if (l == "_") l = null }; parts += Param(l, l ?: "_${parts.size}", type(), if (eatOp("=")) expr() else null, emptyList(), false, false, at); if (!eatMark(",")) break }; mark(")") }
                     all += EnumCase(p, n, parts, if (eatOp("=")) expr() else null)
                 } while (eatMark(","))
                 CaseD(o.pos, all)
             }
             "typealias", "associatedtype" -> {
                 next(); val n = name(); val g = generics()
-                if (o.text == "associatedtype" && eatMark(":")) type()
-                AliasD(o.pos, n, g, if (eatOp("=")) type() else null, marks, mods + o.text)
+                val b = if (o.text == "associatedtype" && eatMark(":")) type() else null
+                AliasD(o.pos, n, g, if (eatOp("=")) type() else null, marks, mods + o.text, b, where())
             }
             "struct", "class", "enum", "protocol", "extension", "actor" -> {
+                val from = i
                 next()
                 val on = if (o.text == "extension") type() else null
                 val n = on?.let { (it as? NameRef)?.name ?: "Optional" } ?: name()
@@ -583,7 +624,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
                 mark("{")
                 val members = ArrayList<Decl>()
                 plain(false) { while (!eatMark("}")) { if (eatMark(";")) continue; if (!startsDecl()) fail("a declaration is expected here, not $t"); members += decl() } }
-                TypeD(o.pos, if (o.text == "actor") "class" else o.text, n, g, supers, w, members, marks, mods, on)
+                TypeD(o.pos, if (o.text == "actor") "class" else o.text, n, g, supers, w, members, marks, mods, on, (from until i).mapNotNull { x -> ts[x].takeIf { it.kind == K.Name }?.text }.toSet())
             }
             else -> fail("a declaration is expected here, not $o")
         }
@@ -592,15 +633,18 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
     private fun generics(): List<Generic> {
         if (!eatOp("<")) return emptyList()
         val all = ArrayList<Generic>()
-        while (true) { val p = t.pos; val n = name(); val b = ArrayList<TypeRef>(); if (eatMark(":")) { b += type() }; all += Generic(n, b, p); if (!eatMark(",")) break }
+        while (true) { val p = t.pos; val n = name(); val b = ArrayList<TypeRef>(); if (eatMark(":")) { b += bounds() }; all += Generic(n, b, p); if (!eatMark(",")) break }
         if (!eatHead('>')) fail("'>' is expected here, not $t")
         return all
     }
 
+    /** P & Q: both of them */
+    private fun bounds(): List<TypeRef> { val all = ArrayList<TypeRef>(); do { val a = ArrayList<TypeRef>(); if (t.word("AnyObject") || t.kind == K.Name && look(1).op("&")) { a += named() } else a += type(); all += a } while (eatOp("&")); return all.filterNot { it is NameRef && it.name == "Sendable" && all.size > 1 } }
+
     private fun where(): List<Where> {
         if (!eatWord("where")) return emptyList()
         val all = ArrayList<Where>()
-        do { val a = type(); val same = if (eatOp("==")) true else { mark(":"); false }; all += Where(a, same, type()) } while (eatMark(","))
+        do { val a = type(); if (eatOp("==")) all += Where(a, true, type()) else { mark(":"); bounds().forEach { all += Where(a, false, it) } } } while (eatMark(","))
         return all
     }
 
@@ -612,8 +656,8 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
             while (t.kind == K.At) { val a = next(); marks += Mark(a.text, emptyList(), a.pos) }
             val p = t.pos; val a = anyName(); val b = if (t.kind == K.Name) anyName() else null
             mark(":")
-            while (t.kind == K.At) { val m = next(); marks += Mark(m.text, emptyList(), m.pos) }
-            val shared = t.word("inout"); val ty = type()
+            while (t.kind == K.At) { val m = next(); marks += Mark(m.text, emptyList(), m.pos); if (t.mark("(") && (!t.spaceBefore || m.text == "convention")) brackets() }
+            manners(); val shared = t.word("inout"); val ty = type()
             val many = if (t.op("...")) { next(); true } else false
             all += Param(if (a == "_") null else if (bare && b == null) null else a, b ?: a, ty, if (eatOp("=")) expr() else null, marks, shared, many, p)
             if (!eatMark(",")) break
@@ -623,8 +667,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
 
     private fun function(p: Pos, name: String, marks: List<Mark>, mods: Set<String>, failable: Boolean = false): FuncD {
         val g = generics(); val ps = params()
-        var throws = false
-        while (t.word("async") || t.word("throws") || t.word("rethrows")) { if (next().text != "async") throws = true }
+        val throws = effects()
         val r = if (eatOp("->")) type() else null
         val w = where()
         return FuncD(p, name, g, ps, r, throws, w, if (t.mark("{")) block() else null, marks, mods, failable)
@@ -642,7 +685,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
                 if (at < 0 || t.kind != K.Name || !(look(1).mark("{") || look(1).mark("(") || look(1).mark("}") || look(1).word("set") || look(1).word("nonmutating") || look(1).word("throws") || look(1).word("async"))) return@attempt null
                 next(); any = true
                 val param = if (eatMark("(")) name().also { mark(")") } else null
-                while (t.word("async") || t.word("throws")) next()
+                effects()
                 r[at] = Accessor(param, if (t.mark("{")) block() else null)
             }
             next(); if (any) true else null
@@ -673,8 +716,9 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
         const val CAST = 60
         private val POWERS = mapOf("<<" to 90, ">>" to 90, "&<<" to 90, "&>>" to 90, "*" to 80, "/" to 80, "%" to 80, "&*" to 80, "&" to 80, "+" to 70, "-" to 70, "&+" to 70, "&-" to 70, "|" to 70, "^" to 70, "..." to RANGE, "..<" to RANGE, "??" to 50, "<" to 40, "<=" to 40, ">" to 40, ">=" to 40, "==" to 40, "!=" to 40, "===" to 40, "!==" to 40, "~=" to 40, "&&" to 30, "||" to 20)
         val SETS = setOf("=", "+=", "-=", "*=", "/=", "%=", "|=", "&=", "^=", "<<=", ">>=", "&+=", "&-=", "&*=")
+        private val MANNERS = setOf("borrowing", "consuming", "sending", "isolated", "__owned", "__shared", "nonisolated", "_const")
         private val DECLS = setOf("let", "var", "func", "struct", "class", "enum", "protocol", "extension", "typealias", "associatedtype", "subscript", "case", "deinit", "actor")
-        private val MODS = setOf("public", "private", "fileprivate", "internal", "open", "static", "class", "final", "override", "mutating", "nonmutating", "lazy", "weak", "unowned", "required", "convenience", "dynamic", "indirect", "prefix", "postfix", "infix", "nonisolated", "isolated")
+        private val MODS = setOf("public", "private", "fileprivate", "internal", "open", "static", "class", "final", "override", "mutating", "nonmutating", "lazy", "weak", "unowned", "required", "convenience", "dynamic", "indirect", "prefix", "postfix", "infix", "nonisolated", "isolated", "package", "consuming", "borrowing", "__consuming", "distributed", "_resultDependsOnSelf")
         private val RESERVED = setOf("let", "var", "func", "struct", "class", "enum", "protocol", "extension", "if", "else", "guard", "switch", "case", "default", "for", "in", "while", "repeat", "return", "break", "continue", "fallthrough", "throw", "try", "do", "catch", "defer", "where", "is", "as", "import", "nil", "true", "false")
     }
 }
