@@ -292,7 +292,7 @@ struct EnvironmentValues {
     @code("Node.of(\"Grid\", $0, $1, $2)") init(columns: [GridItem], spacing: Double? = nil, @ViewBuilder content: () -> Content)
 }
 @node struct ScrollView: View {
-    @code("Node.of(\"ScrollView\", $0, $2)") init(_ axis: Axis = .vertical, showsIndicators: Bool = true, @ViewBuilder content: () -> Content)
+    @code("Node.of(\"ScrollView\", $0, $2, $1)") init(_ axis: Axis = .vertical, showsIndicators: Bool = true, @ViewBuilder content: () -> Content)
 }
 @node struct List: View {
     @code("Node.of(\"List\", $0)") init(@ViewBuilder content: () -> Content)
@@ -468,8 +468,8 @@ extension View {
     @mod func opacity(_ v: Double) -> some View
     @code("Node.mod($self, \"offset\", $0, $1)") func offset(x: Double = 0, y: Double = 0) -> some View
     @code("Node.mod($self, \"offset\", $0.width, $0.height)") func offset(_ s: CGSize) -> some View
-    @mod func scaleEffect(_ v: Double) -> some View
-    @mod func rotationEffect(_ a: Angle) -> some View
+    @code("Node.mod($self, \"scaleEffect\", $0, $1)") func scaleEffect(_ v: Double, anchor: UnitPoint = .center) -> some View
+    @code("Node.mod($self, \"rotationEffect\", $0, $1)") func rotationEffect(_ a: Angle, anchor: UnitPoint = .center) -> some View
     @mod func blur(radius: Double) -> some View
     @mod func saturation(_ v: Double) -> some View
     @mod func brightness(_ v: Double) -> some View
@@ -486,6 +486,7 @@ extension View {
     @mod func disabled(_ off: Bool) -> some View
     @mod func hidden() -> some View
     @mod func labelsHidden() -> some View
+    @mod func sliderThumbVisibility(_ v: Visibility) -> some View
     @mod func id(_ v: AnyHashable) -> some View
     @mod func tag(_ v: AnyHashable) -> some View
     @mod func badge(_ n: Int) -> some View

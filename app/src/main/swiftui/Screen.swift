@@ -115,8 +115,10 @@ final class Screen {
     }
 
     private func paintAll(_ p: Paper) {
-        root?.draw(p)
-        for l in layers { l.draw(p) }
+        // What a page over the whole window hides need not be drawn.
+        let from = layers.lastIndex { $0.hides } ?? -1
+        if from < 0 { root?.draw(p) }
+        for (i, l) in layers.enumerated() where i >= from { l.draw(p) }
     }
 
     /// Paints what lies behind a piece into its points. False: it is being looked through itself.
@@ -226,7 +228,9 @@ final class BodyPiece: Piece {
 
     override func read() {
         let l = look
-        hold(keeper.read(view!, l.objects) { l.value($0) }, l)
+        let s = Slots(keeper.read(view!, l.objects) { l.value($0) })
+        // A view made of several views lays them out as the stack does in which it stands.
+        fit(s.all.count < 2 ? s.all : [Slot("pack", Node.one(l.stack.isEmpty ? "Pack" : l.stack, s), 0)], l)
     }
 
     override func arrange() {
@@ -281,8 +285,19 @@ final class EventPiece: Wrap {
         known = true
     }
 
+    private var away = false
+    override func seen(_ on: Bool) {
+        super.seen(on)
+        if away != on { return }
+        away = !on
+        if node.kind == (on ? "onAppearperform" : "onDisappearperform") {
+            let f = node.act(0)
+            screen.then { f?() }
+        }
+    }
+
     override func left() {
-        if node.kind == "onDisappearperform" { node.act(0)?() }
+        if node.kind == "onDisappearperform" && !away { node.act(0)?() }
         job?.cancel()
     }
 }

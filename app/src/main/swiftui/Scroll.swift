@@ -182,7 +182,7 @@ final class ScrollPiece: Piece {
         p.move(flat ? -rolling.at : 0, flat ? 0 : -rolling.at)
         paintKids(p)
         p.restore()
-        if !flat && !p.small { rolling.bar(p, look, w) }
+        if !flat && !p.small && node.flag(2) { rolling.bar(p, look, w) }
     }
 
     override var wants: Bool { true }
@@ -237,6 +237,7 @@ final class Row {
     var tall = 56.0
     var known = false
     var y = 0.0
+    var there = true
     var piece: RowPiece?
 
     init(_ key: String, _ kind: Int, _ slot: Slot?, _ text: String?, _ seat: Seat?) {
@@ -282,6 +283,7 @@ final class ListPiece: Piece {
             if let o = before[r.key], o.kind == r.kind {
                 r.tall = o.tall
                 r.known = o.known
+                r.there = o.there
                 r.piece = o.piece
                 before.removeValue(forKey: r.key)
                 r.piece?.give(r, look)
@@ -365,7 +367,14 @@ final class ListPiece: Piece {
                 p.end()
                 r.piece = nil
                 gone = true
-            } else { p.put(0, r.y, w, r.tall) }
+            } else {
+                p.put(0, r.y, w, r.tall)
+                let there = r.y + r.tall > roller1.at + roller1.top && r.y < roller1.at + h
+                if there != r.there {
+                    r.there = there
+                    p.seen(there)
+                }
+            }
         }
         if gone { place() }
         fits = true
@@ -635,6 +644,8 @@ final class RowPiece: Piece {
     }
 
     override func tell(_ to: Telling, _ px: Double, _ py: Double) {
-        if let m = main { tellAsOne(self, "button", to, px, py) { m.go() } } else { super.tell(to, px, py) }
+        let inner = Telling()
+        super.tell(inner, px, py)
+        if let m = main, inner.all.filter({ $0.act != nil }).count < 2 { tellAsOne(self, "button", to, px, py) { m.go() } } else { to.all.append(contentsOf: inner.all) }
     }
 }

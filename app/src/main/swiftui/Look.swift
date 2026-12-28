@@ -22,6 +22,7 @@ final class Look {
     var between = 0.0
     var on = true
     var noLabels = false
+    var noThumb = false
     var button: Any? = "automatic"
     var picker = "menu"
     var field = "plain"
@@ -38,6 +39,10 @@ final class Look {
     var layer: LayerPiece?
     /// The row of a list this stands in.
     var row: RowPiece?
+    /// The stack it stands in, upright or not, and its gap: a view made of several views lays them out as that does.
+    var stack = ""
+    var side = "center"
+    var gap = 8.0
     /// `.tabViewBottomAccessory`
     var extra: Seat?
     /// What bars cover above and below.
@@ -64,10 +69,14 @@ final class Look {
         l.through = through
         l.icon = icon
         l.align = align
+        l.stack = stack
+        l.side = side
+        l.gap = gap
         l.lines = lines
         l.between = between
         l.on = on
         l.noLabels = noLabels
+        l.noThumb = noThumb
         l.button = button
         l.picker = picker
         l.field = field
@@ -94,6 +103,16 @@ final class Look {
         let l = Look(screen)
         l.scheme(dark ? "dark" : "light")
         l.objects = objects
+        return l
+    }
+
+    /// For the views in a stack.
+    func within(_ stack: String, _ side: String, _ gap: Double) -> Look {
+        if stack == self.stack && (stack.isEmpty || side == self.side && gap == self.gap) { return self }
+        let l = copy()
+        l.stack = stack
+        l.side = side
+        l.gap = gap
         return l
     }
 
@@ -205,6 +224,7 @@ final class Peeled {
             mine().icon = s == "small" ? 0.8 : s == "large" ? 1.28 : 1
         case "disabled": if n.flag(0) { mine().on = false }
         case "labelsHidden": mine().noLabels = true
+        case "sliderThumbVisibility": mine().noThumb = n.text(0) == "hidden"
         case "listStyle": mine().list = n.text(0) ?? "insetGrouped"
         case "scrollContentBackground": mine().bare = n.text(0) == "hidden"
         case "buttonStyle": mine().button = n.any(0)

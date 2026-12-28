@@ -53,7 +53,7 @@ abstract class Names(protected val pkg: String, protected val main: String) {
 
     protected fun resolve(r: TypeRef, at: Place): T = when (r) {
         is MetaRef -> Meta(resolve(r.of, at))
-        is OptRef -> resolve(r.of, at).let { if (it.real() is Opt) fail(r.pos, "an optional of an optional is not supported") else Opt(it) }
+        is OptRef -> resolve(r.of, at).let { if (it.real() is Opt) fail(r.pos, "an optional of an optional is not supported") else Opt(it).also { o -> o.sure = r.sure } }
         is FnRef -> Fn(r.params.map { resolve(it, at) }, resolve(r.ret, at), r.shares)
         is TupRef -> Tup(r.parts.map { resolve(it.second, at) }, r.parts.map { it.first }).let { if (it.parts.size > 6) fail(r.pos, "a tuple may have six parts at most") else it }
         is NameRef -> resolveName(r, at)

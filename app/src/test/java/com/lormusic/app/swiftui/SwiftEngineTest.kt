@@ -2,6 +2,7 @@ package com.lormusic.app.swiftui
 
 import com.akezhan.screens.AkeHookApp
 import com.akezhan.screens.Line
+import com.akezhan.screens.Main
 import com.akezhan.screens.Music
 import com.akezhan.screens.Shelf
 import com.akezhan.screens.Track
@@ -69,12 +70,18 @@ class SwiftEngineTest {
     }
 
     private class Tape : Music {
-        val all: SwiftArray<Track> = SwiftArray.from(List(30) { Track.makeIdTitleArtistAlbumSeconds("$it", "Song $it", "Artist $it", "", 100.0 + it) })
+        val all: SwiftArray<Track> = SwiftArray.from(List(30) { Track.makeIdTitleArtistAlbumSeconds("$it", "Song $it", "Artist $it", "Album ${it / 10}", 100.0 + it) })
         var song: Track? = all.get(0); var plays = false; var mixes = false; var pace = 1.0; var naps = 0L; val done = ArrayList<String>(); var ask = ""
         override fun getSongs() = all
         override fun getLoved() = SwiftArray<Track>()
         override fun getRecent() = all
         override fun getShelves() = SwiftArray<Shelf>()
+        override fun getPlaylists() = SwiftArray.of(Shelf.makeIdTitleTracks("p", "Road", all))
+        override fun getAlbums() = Main.gatherAlbums(all)
+        override fun getArtists() = Main.gatherArtists(all)
+        override fun makePlaylistWith(name: String, t: Track?) { done += "list $name ${t?.id}" }
+        override fun addTo(t: Track, list: Shelf) { done += "add ${t.id} ${list.id}" }
+        override fun removeFrom(t: Track, list: Shelf) {}
         override fun getQueue() = all
         override fun getNow() = song
         override fun getIsPlaying() = plays
@@ -131,12 +138,12 @@ class SwiftEngineTest {
     }
 
     @Test fun `a spacer takes only what the words leave`() {
-        press("Library"); go(50); val row = find("Song 3"); assertTrue(row.label.contains("Artist 3")); assertTrue("Artist 3" in sheet.words)
-        assertTrue("the length stands on the right", sheet.places["1:43"]!!.first > 330)
+        press("Library"); go(50); press("Albums"); go(60); val row = find("Album 1"); assertTrue(row.label.contains("Artist 10")); assertTrue("Artist 10" in sheet.words)
+        press("Library"); go(50); screen.back(); go(60); assertTrue("the number stands on the right", sheet.places["30"]!!.first > 300)
     }
 
     @Test fun `a song is played from the list and the list rolls`() {
-        press("Library"); go(50); press("Song 3"); assertEquals(listOf("play Song 3"), tape.done)
+        press("Library"); go(50); press("Songs"); go(60); press("Song 3"); assertEquals(listOf("play Song 3"), tape.done)
         val before = find("Song 5").y; touch(200.0, 600.0, 0.0, -300.0); go(90); assertTrue(all().none { it.label.startsWith("Song 5,") && it.y >= before })
     }
 
@@ -154,7 +161,7 @@ class SwiftEngineTest {
     }
 
     @Test fun `back closes a page, then says that there is nothing left`() {
-        press("Recently played"); go(60); assertTrue("Shuffle" in sheet.words); assertTrue(screen.back()); go(80); assertFalse("Shuffle" in sheet.words); assertFalse(screen.back())
+        touch(100.0, 141.0); go(60); assertTrue("Shuffle" in sheet.words); assertTrue(screen.back()); go(80); assertFalse("Shuffle" in sheet.words); assertFalse(screen.back())
     }
 
     @Test fun `back closes the player once`() {
@@ -167,7 +174,38 @@ class SwiftEngineTest {
     }
 
     @Test fun `leaving the interface is asked for first`() {
-        press("Settings"); go(50); press("Back to the usual"); go(40); assertEquals(0, shut); press("Close"); go(40)
+        press("Settings"); go(50); touch(200.0, 600.0, 0.0, -300.0); go(90); press("Back to the usual"); go(40); assertEquals(0, shut); press("Close"); go(40)
         assertEquals(1, shut)
+    }
+
+    @Test fun `the dots of a song open a menu, and a menu within it reaches the playlists`() {
+        press("Library"); go(50); press("Songs"); go(60); val dots = all().filter { it.label == "More" }; touch(dots[2].x + 10, dots[2].y + 10); go(40)
+        assertTrue(tape.done.isEmpty()); press("Add to playlist"); go(40); press("Road"); go(60); assertEquals(listOf("add 2 p"), tape.done); assertFalse("both menus are closed", "Play next" in sheet.words)
+    }
+
+    @Test fun `a menu leads to the album, whose title comes up once its head has rolled away`() {
+        press("Library"); go(50); press("Songs"); go(60); all().first { it.label == "More" }.let { touch(it.x + 10, it.y + 10) }; go(40); press("Go to album"); go(80)
+        assertTrue("10 songs · 17 min" in sheet.words); touch(200.0, 600.0, 0.0, -400.0); go(120); assertTrue(sheet.places["Album 0"]!!.second < 80)
+    }
+
+    @Test fun `a new playlist is given a name`() {
+        press("Library"); go(50); press("New playlist"); go(50); val f = all().first { it.role == "field" }; touch(f.x + 40, f.y + 10); go(10); desk.typing!!.call("Night", 5L, 5L); go(10)
+        press("Create"); go(40); assertEquals(listOf("list Night null"), tape.done)
+    }
+
+    @Test fun `the queue holds what comes after the song which plays`() {
+        tape.song = tape.all.get(4); touch(120.0, 748.0); go(60); press("Queue"); go(60); assertFalse("Song 3" in sheet.words); assertTrue("25 songs" in sheet.words)
+        val row = find("Song 6"); touch(300.0, row.y + 20, -90.0); go(40); touch(370.0, row.y + 25); go(40); assertEquals(listOf("leave 6"), tape.done)
+    }
+
+    @Test fun `the bar of the song follows the finger from where it is touched`() {
+        touch(120.0, 748.0); go(60); val bar = all().first { it.role == "slider" }; touch(bar.x + bar.w * .8, bar.y + bar.h / 2, -bar.w * .05); go(5)
+        assertEquals(7.0, tape.done.single().removePrefix("seek ").toDouble(), .5)
+    }
+
+    @Test fun `songs are gathered into albums and artists`() {
+        fun song(n: Int, by: String, on: String) = Track.makeIdTitleArtistAlbumSeconds("$n", "S$n", by, on, 60.0)
+        val all = SwiftArray.of(song(1, "B, A", "One"), song(2, "b", "ONE "), song(3, "A", ""), song(4, "", "<unknown>"))
+        assertEquals(listOf("One" to 2L), Main.gatherAlbums(all).toList().map { it.title to it.tracks.count() }); assertEquals(listOf("A" to 1L, "B" to 2L), Main.gatherArtists(all).toList().map { it.title to it.tracks.count() })
     }
 }

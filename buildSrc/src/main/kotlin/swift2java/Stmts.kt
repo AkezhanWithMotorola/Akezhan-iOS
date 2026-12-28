@@ -69,8 +69,6 @@ abstract class Stmts(pkg: String, main: String) : Exprs(pkg, main) {
         return true
     }
 
-    /** A lambda gives back null for Void, a method nothing. */
-    protected var inMethod = false
     private fun void() = if (inMethod) "return;" else "return null;"
 
     // ---- declarations within a function ----
@@ -236,6 +234,9 @@ abstract class Stmts(pkg: String, main: String) : Exprs(pkg, main) {
 
     /** Conditions one after the other; [yes] stands where all of them hold. */
     private fun branch(all: List<Cond>, yes: () -> Boolean, no: (() -> Boolean)?): Boolean = scope {
+        // what the tests bind is known where they hold, not in `else`
+        val around = locals.dropLast(1)
+        fun other(f: () -> Boolean): Boolean { val l = locals; locals = around; try { return scope { f() } } finally { locals = l } }
         // simple ones are joined with &&
         val from = lines.size
         fun nest(i: Int, label: Way?): Boolean {
@@ -248,15 +249,16 @@ abstract class Stmts(pkg: String, main: String) : Exprs(pkg, main) {
             if (n < all.size) { nest(n, label); line("}"); return false }
             val y = yes()
             if (label != null) { if (!y) { label.left = true; line("break ${label.java};") }; line("}"); return y }
-            if (no != null) { line("} else {"); val z = scope { no() }; line("}"); return y && z }
+            if (no != null) { line("} else {"); val z = other(no); line("}"); return y && z }
             line("}")
             return false
         }
-        val deep = all.size > 1 && no != null && all.drop(1).let { r -> trial { r.any { val t = test(it); t.pre.isNotEmpty() || (t.take != null) } } ?: true }
+        // whatever takes something before the last test opens a block of its own: `else` belongs to all of them
+        val deep = all.size > 1 && no != null && (trial { all.dropLast(1).any { test(it).take != null } || all.drop(1).any { test(it).pre.isNotEmpty() } } ?: true)
         if (!deep) nest(0, null)
         else {
             val w = Way(null, fresh("if"), false)
-            line("${w.java}: {"); nest(0, w); val z = scope { no!!() }; line("}")
+            line("${w.java}: {"); nest(0, w); val z = other(no!!); line("}")
             z && !w.left
         }
     }

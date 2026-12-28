@@ -215,7 +215,7 @@ class Choice(private val all: List<Token>) {
 
 sealed class TypeRef { abstract val pos: Pos }
 class NameRef(override val pos: Pos, val name: String, val args: List<TypeRef>, val outer: TypeRef? = null) : TypeRef()
-class OptRef(override val pos: Pos, val of: TypeRef) : TypeRef()
+class OptRef(override val pos: Pos, val of: TypeRef, val sure: Boolean = false) : TypeRef()
 class FnRef(override val pos: Pos, val params: List<TypeRef>, val ret: TypeRef, val shares: List<Boolean>) : TypeRef()
 /** `T.Type` */
 class MetaRef(override val pos: Pos, val of: TypeRef) : TypeRef()

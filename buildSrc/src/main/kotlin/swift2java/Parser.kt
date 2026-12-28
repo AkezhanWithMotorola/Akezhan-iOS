@@ -89,7 +89,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
             else -> named()
         }
         while (true) {
-            if (t.kind == K.Op && t.text[0] in "?!" && !t.spaceBefore) { eatHead(t.text[0]); r = OptRef(pos, r) }
+            if (t.kind == K.Op && t.text[0] in "?!" && !t.spaceBefore) { val sure = t.text[0] == '!'; eatHead(t.text[0]); r = OptRef(pos, r, sure) }
             else if (t.mark(".") && look(1).kind == K.Name && look(1).text in setOf("Type", "Protocol")) { next(); next(); r = MetaRef(pos, r) }
             else if (t.op("&")) { next(); val b = type(); r = NameRef(pos, "&", ((r as? NameRef)?.takeIf { it.name == "&" }?.args ?: listOf(r)) + ((b as? NameRef)?.takeIf { it.name == "&" }?.args ?: listOf(b))) }
             else break

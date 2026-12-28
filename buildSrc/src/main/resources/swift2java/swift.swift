@@ -624,7 +624,7 @@ typealias PartialRangeThrough<Bound> = PartialRange<Bound>
 @code("Numbers.round($0)") func round(_ v: Double) -> Double
 @code("Numbers.hypot($0, $1)") func hypot(_ a: Double, _ b: Double) -> Double
 @code("Rt.kind($0)") func type(of v: Any) -> String
-@code("Rt.cast($0)") func _as<R>(_ v: Any) -> R
+@code("Rt.cast($0)") func _as<R>(_ v: Any?) -> R
 @code("Rt.cast($0)") func unsafeBitCast<R>(_ v: Any, to: R.Type) -> R
 @code("Rt.series($0, $1)") func sequence<X>(first: X, next: (X) -> X?) -> Seq<X>
 @code("SwiftArray.repeat($0, $1)") func repeatElement<X>(_ e: X, count: Int) -> [X]

@@ -317,6 +317,9 @@ class Piece {
     func dragged(_ t: Touching) {}
     func dropped(_ t: Touching) {}
 
+    /// A row of a list came into sight or left it.
+    func seen(_ on: Bool) { for k in kids { k.seen(on) } }
+
     // For those who listen instead of looking
 
     func tell(_ to: Telling, _ px: Double, _ py: Double) {

@@ -318,4 +318,27 @@ class LanguageTest {
         func two() -> String { enum K { case a, b }; return K.b == .b ? "b" : "a" }
         print(two(), (1, "a") < (1, "b") ? 2 : 0)
     """)
+
+    /** What the interface of the app itself asked for. */
+    @Test fun whatTheScreensNeeded() = prints("""
+        none
+        small
+        large 7
+        2.5 3 0.75
+        0a 1b
+        4 5
+        one of three: 2
+    """, """
+        func size(_ n: Int?, _ on: Bool) -> String { if let n = n, on { return "large \(n)" } else { return n == nil ? "none" : "small" } }
+        func tell(_ n: Int?, _ on: Bool) { if let n = n, on { print("large", n) } else if n == nil { print("none") } else { print("small") } }
+        tell(nil, true); tell(1, false); print(size(7, true))
+        struct Song { let s: Double }
+        let songs = [Song(s: 1.5), Song(s: 1)]; let sum: Double = songs.reduce(0) { ${'$'}0 + ${'$'}1.s }
+        print(sum, songs.map { Int(${'$'}0.s.rounded(.up)) }.reduce(0) { ${'$'}0 + ${'$'}1 }, songs.reduce(2) { ${'$'}0 / (${'$'}1.s + 0.5) } + 0.08333333333333337)
+        print(Array(["a", "b"].enumerated()).map { i, s in "\(i)\(s)" }.joined(separator: " "))
+        final class Late { var n: Int!; func fill() { n = 4 } }
+        let l = Late(); l.fill(); print(l.n!, l.n + 1)
+        func pick(_ a: Int?, _ b: Int?) { if let a = a, a > 5 { print("a") } else if let b = b, b > 1, let c = a { print("one of three:", b * c) } else { print("no") } }
+        pick(1, 2)
+    """)
 }

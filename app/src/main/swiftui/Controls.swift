@@ -18,7 +18,8 @@ final class PressPiece: Piece {
         let l = look.copy()
         let row = look.row
         l.row = nil
-        if plainInRow || node.kind == "Menu", let r = row { r.main = self }
+        // A menu beside a button leaves the row to the button.
+        if let r = row, plainInRow || node.kind == "Menu" && (r.main == nil || r.main === self) { r.main = self }
         let dresser = look.button as? Dresser
         let red = role == "destructive"
         if red { l.ink = Ink(systemTone("red", l)) } else if style == "borderedProminent" { l.ink = Ink(Tone.white) } else if style == "menu" || plainInRow && !(node.any(0) is String && node.kind == "Button") {
@@ -194,9 +195,47 @@ struct SliderView: View {
     let step: Double?
     let editing: ((Bool) -> Void)?
     let on: Bool
+    /// `.sliderThumbVisibility(.hidden)`: a bar which swells under the finger and moves with it, from wherever it is touched.
+    let bare: Bool
     @State private var held = false
+    @State private var began = 0.0
 
-    var body: some View {
+    var body: some View { bare ? smooth : knob }
+
+    private var part: Double { high > low ? min(1, max(0, (value.wrappedValue - low) / (high - low))) : 0 }
+
+    private var smooth: some View {
+        GeometryReader { room in
+            let wide = room.size.width
+            let thick = held ? 14.0 : 7.0
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Color("fill"))
+                Rectangle().fill(.tint).opacity(held ? 1 : 0.7).frame(width: wide * part)
+            }
+            .frame(width: wide, height: thick)
+            .clipShape(Capsule())
+            .frame(width: wide, height: 32)
+            .scaleEffect(held ? 1.025 : 1)
+            .animation(.spring(response: 0.32, dampingFraction: 0.75), value: held)
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { g in
+                    if !held {
+                        held = true
+                        began = part
+                        editing?(true)
+                    }
+                    value.wrappedValue = low + (high - low) * min(1, max(0, began + g.translation.width / max(1, wide)))
+                }
+                .onEnded { _ in
+                    held = false
+                    editing?(false)
+                })
+        }
+        .frame(height: 32)
+        .opacity(on ? 1 : 0.35)
+    }
+
+    private var knob: some View {
         GeometryReader { room in
             let wide = room.size.width
             let part = high > low ? min(1, max(0, (value.wrappedValue - low) / (high - low))) : 0
@@ -432,7 +471,7 @@ final class ControlPiece: Piece {
         case "ToggleisOn":
             let own = look.tint.same(screen.tint(look.dark)) ? nil : colour(look.tint)
             return SwitchRow(label: title(0), isOn: n.bools(1)!, hidden: look.noLabels, tint: own)
-        case "Slider": return SliderView(value: n.numbers(0)!, low: n.low(1), high: n.high(1), step: n.number(2), editing: n.tells(3), on: look.on)
+        case "Slider": return SliderView(value: n.numbers(0)!, low: n.low(1), high: n.high(1), step: n.number(2), editing: n.tells(3), on: look.on, bare: look.noThumb)
         case "Stepper": return StepperView(title: title(0), value: counting(n, 1), low: n.any(2) == nil ? nil : Int(n.low(2)), high: n.any(2) == nil ? nil : Int(n.high(2)), step: n.whole(3) ?? 1)
         case "Picker": return PickerView(title: title(0), chosen: n.anys(1)!, all: Choice.all(n.views(2)), style: look.picker, hidden: look.noLabels)
         case "ProgressView":

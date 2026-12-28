@@ -487,7 +487,23 @@ final class TabsPiece: Piece {
         return false
     }
 
-    override func tell(_ to: Telling, _ px: Double, _ py: Double) { for k in kids where shows(k) { k.tell(to, px + k.x, py + k.y) } }
+    override func tell(_ to: Telling, _ px: Double, _ py: Double) {
+        for k in kids where shows(k) {
+            if k.key != "!bar" {
+                k.tell(to, px + k.x, py + k.y)
+                continue
+            }
+            // Its names are texts; what they do is choose a page.
+            let names = Telling()
+            k.tell(names, px + k.x, py + k.y)
+            for (i, t) in names.all.enumerated() {
+                t.role = "tab"
+                t.state = i == at ? "on" : ""
+                t.act = { self.choose(i) }
+                to.all.append(t)
+            }
+        }
+    }
 }
 
 extension Look {

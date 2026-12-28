@@ -106,8 +106,9 @@ struct SmallHead: View {
             .lineLimit(1)
             Spacer()
             LikeButton(music: music, track: track)
+            MoreButton(music: music, track: track)
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 20)
         .padding(.top, 8)
         .onTapGesture { open() }
     }
@@ -129,6 +130,29 @@ struct LikeButton: View {
     }
 }
 
+struct MoreButton: View {
+    let music: Music
+    let track: Track
+
+    var body: some View {
+        Menu {
+            TrackMenu(music: music, track: track, walks: false)
+            Menu {
+                ForEach([0.5, 0.75, 1, 1.25, 1.5, 2], id: \.self) { v in
+                    Button(String(format: "%.2f×", v), systemImage: abs(music.speed - v) < 0.01 ? "checkmark" : "") { music.speed = v }
+                }
+            } label: { Label(music.say("Скорость", "Speed", "Швидкість", "Tempo", "Szybkość"), systemImage: "speedometer") }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 16, weight: .semibold))
+                .frame(width: 34, height: 34)
+                .background(.white.opacity(0.16), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(music.say("Ещё", "More", "Ще", "Mehr", "Więcej"))
+    }
+}
+
 /// The words of the song: the line which is sung stands bright a little above the middle.
 struct WordsView: View {
     let music: Music
@@ -140,10 +164,10 @@ struct WordsView: View {
     var body: some View {
         let now = current
         return ScrollViewReader { reader in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 28) {
                     if music.lines.isEmpty {
-                        Text(music.say("Текста пока нет", "No lyrics yet", "Тексту поки немає", "Noch kein Text", "Nie ma jeszcze tekstu")).font(.title2.bold()).opacity(0.5)
+                        Nothing(icon: "quote.bubble", title: music.say("Текста пока нет", "No lyrics yet", "Тексту поки немає", "Noch kein Text", "Nie ma jeszcze tekstu"), text: music.say("Он появится сам, как только найдётся", "It will appear once it is found", "Він з'явиться сам, щойно знайдеться", "Er erscheint, sobald er gefunden ist", "Pojawi się, gdy tylko się znajdzie"))
                     }
                     ForEach(music.lines) { line in
                         WordLine(line: line, state: line.id - now) { music.seek(to: line.start) }
@@ -167,40 +191,83 @@ struct WordLine: View {
     let tap: () -> Void
 
     var body: some View {
-        Text(line.text.isEmpty ? "♪" : line.text)
-            .font(.system(size: 28, weight: .bold))
-            .opacity(state == 0 ? 1 : state < 0 ? 0.25 : 0.4)
-            .animation(.easeInOut(duration: 0.4), value: state)
+        Text(line.text.isEmpty ? "● ● ●" : line.text)
+            .font(.system(size: line.text.isEmpty ? 17 : 30, weight: .bold))
+            .scaleEffect(state == 0 ? 1 : 0.96, anchor: .leading)
+            .opacity(state == 0 ? 1 : state < 0 ? 0.2 : max(0.16, 0.46 - Double(state) * 0.07))
+            .animation(.spring(response: 0.55, dampingFraction: 0.85), value: state)
             .onTapGesture { tap() }
     }
 }
 
+/// What comes after the song which plays, and how it goes on.
 struct QueueView: View {
     let music: Music
 
     var body: some View {
-        List {
-            Section(music.say("Далее", "Up next", "Далі", "Als Nächstes", "Następnie")) {
-                ForEach(music.queue) { track in
+        let first = (music.queue.firstIndex { $0.id == music.now?.id } ?? -1) + 1
+        let next = Array(music.queue.dropFirst(first))
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                ModeButton(icon: "shuffle", name: music.say("Вперемешку", "Shuffle", "Упереміш", "Zufall", "Losowo"), on: music.shuffles) { music.shuffles = !music.shuffles }
+                ModeButton(icon: music.repeats == 1 ? "repeat.1" : "repeat", name: music.say("Повтор", "Repeat", "Повтор", "Wiederholen", "Powtarzanie"), on: music.repeats != 0) { music.turnRepeat() }
+                ModeButton(icon: "infinity", name: music.say("Продолжать похожим", "Go on with similar songs", "Продовжувати схожим", "Ähnlich weiter", "Kontynuuj podobnymi"), on: music.goesOn) { music.goesOn = !music.goesOn }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            HStack(alignment: .bottom) {
+                Text(music.say("Далее", "Up next", "Далі", "Als Nächstes", "Następnie")).font(.headline)
+                Spacer()
+                if !next.isEmpty { Text(music.count(next.count)).font(.footnote).foregroundStyle(.white.opacity(0.55)) }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            .padding(.bottom, 4)
+            List {
+                if next.isEmpty {
+                    Text(music.goesOn ? music.say("Дальше пойдёт похожее", "Something similar comes next", "Далі піде схоже", "Danach kommt Ähnliches", "Dalej coś podobnego") : music.say("Это последняя песня", "This is the last song", "Це остання пісня", "Das ist der letzte Titel", "To ostatni utwór"))
+                        .foregroundStyle(.white.opacity(0.6)).listRowBackground(.clear).listRowSeparator(.hidden)
+                }
+                ForEach(next) { track in
                     Button { music.play(track, from: music.queue) } label: {
                         HStack(spacing: 12) {
-                            Cover(track: track, size: 42, radius: 6)
-                            VStack(alignment: .leading, spacing: 1) {
+                            Cover(track: track, size: 46, radius: 7)
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text(track.title)
                                 Text(track.artist).font(.footnote).foregroundStyle(.white.opacity(0.6))
                             }
                             .lineLimit(1)
                             Spacer()
-                            if track.id == music.now?.id { Image(systemName: "waveform") }
+                            Text(clock(track.seconds)).font(.footnote).monospacedDigit().foregroundStyle(.white.opacity(0.5))
                         }
                     }
                     .listRowBackground(.clear)
+                    .listRowSeparator(.hidden)
                 }
-                .onDelete { places in if let i = places.first { music.leaveQueue(at: i) } }
+                .onDelete { places in if let i = places.first { music.leaveQueue(at: i + first) } }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
+    }
+}
+
+struct ModeButton: View {
+    let icon: String
+    let name: String
+    let on: Bool
+    let tap: () -> Void
+
+    var body: some View {
+        Button { tap() } label: {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(on ? .black.opacity(0.75) : .white)
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .background(on ? .white.opacity(0.85) : .white.opacity(0.14), in: Capsule())
+        }
+        .buttonStyle(Sinking())
+        .accessibilityLabel(name)
     }
 }
 
@@ -218,15 +285,11 @@ struct Controls: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(track.title).font(.title2.bold())
                         Text(track.artist).font(.title3).foregroundStyle(.white.opacity(0.65))
-                        if !music.formats.isEmpty {
-                            Text(music.formats.prefix(2).joined(separator: " · "))
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.5))
-                        }
                     }
                     .lineLimit(1)
                     Spacer()
                     LikeButton(music: music, track: track)
+                    MoreButton(music: music, track: track)
                 }
                 .padding(.bottom, 14)
             }
@@ -248,6 +311,7 @@ struct Controls: View {
             HStack(spacing: 12) {
                 Image(systemName: "speaker.fill").font(.footnote)
                 Slider(value: Binding(get: { music.volume }, set: { music.volume = $0 }))
+                    .sliderThumbVisibility(.hidden)
                     .accessibilityLabel(music.say("Громкость", "Volume", "Гучність", "Lautstärke", "Głośność"))
                 Image(systemName: "speaker.wave.3.fill").font(.footnote)
             }
@@ -255,9 +319,13 @@ struct Controls: View {
             HStack {
                 SideButton(icon: "quote.bubble", name: music.say("Текст", "Lyrics", "Текст", "Liedtext", "Tekst"), on: side == .words) { turn(.words) }
                 Spacer()
-                SideButton(icon: music.repeats == 1 ? "repeat.1" : "repeat", name: music.say("Повтор", "Repeat", "Повтор", "Wiederholen", "Powtarzanie"), on: music.repeats != 0) { music.turnRepeat() }
-                Spacer()
-                SideButton(icon: "shuffle", name: music.say("Вперемешку", "Shuffle", "Упереміш", "Zufall", "Losowo"), on: music.shuffles) { music.shuffles = !music.shuffles }
+                Menu {
+                    ForEach([0, 5, 15, 30, 45, 60], id: \.self) { m in
+                        Button(m == 0 ? music.say("Выкл.", "Off", "Вимк.", "Aus", "Wył.") : "\(m) " + music.say("мин", "min", "хв", "Min.", "min"), systemImage: m == music.sleep ? "checkmark" : "") { music.sleep = m }
+                    }
+                } label: { SideFace(icon: "moon.zzz.fill", on: music.sleep > 0) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(music.say("Таймер сна", "Sleep timer", "Таймер сну", "Schlaftimer", "Wyłącznik"))
                 Spacer()
                 SideButton(icon: "list.bullet", name: music.say("Очередь", "Queue", "Черга", "Warteschlange", "Kolejka"), on: side == .queue) { turn(.queue) }
             }
@@ -283,11 +351,22 @@ struct TimeLine: View {
                     held = nil
                 }
             }
+            .sliderThumbVisibility(.hidden)
             .accessibilityLabel(music.say("Место в песне", "Position", "Місце в пісні", "Position", "Pozycja"))
             HStack {
-                Text(clock(at))
+                Text(clock(at)).frame(width: 60, alignment: .leading)
                 Spacer()
-                Text("-" + clock(music.length - at))
+                if let best = music.formats.first {
+                    HStack(spacing: 4) {
+                        Image(systemName: "waveform").font(.system(size: 11))
+                        Text(best).font(.system(size: 11, weight: .semibold))
+                    }
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 5))
+                    Spacer()
+                }
+                Text("-" + clock(music.length - at)).frame(width: 60, alignment: .trailing)
             }
             .font(.caption)
             .monospacedDigit()
@@ -303,14 +382,21 @@ struct SideButton: View {
     let tap: () -> Void
 
     var body: some View {
-        Button { tap() } label: {
-            Image(systemName: icon)
-                .font(.system(size: 19))
-                .foregroundStyle(on ? .black : .white.opacity(0.75))
-                .frame(width: 44, height: 36)
-                .background(on ? .white : .clear, in: Capsule())
-        }
-        .buttonStyle(Sinking())
-        .accessibilityLabel(name)
+        Button { tap() } label: { SideFace(icon: icon, on: on) }
+            .buttonStyle(Sinking())
+            .accessibilityLabel(name)
+    }
+}
+
+struct SideFace: View {
+    let icon: String
+    let on: Bool
+
+    var body: some View {
+        Image(systemName: icon)
+            .font(.system(size: 20))
+            .foregroundStyle(on ? .black.opacity(0.75) : .white.opacity(0.75))
+            .frame(width: 50, height: 36)
+            .background(on ? .white.opacity(0.85) : .clear, in: Capsule())
     }
 }

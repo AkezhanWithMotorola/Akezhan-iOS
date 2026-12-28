@@ -198,11 +198,15 @@ final class DragPiece: Wrap {
 func tellAsOne(_ p: Piece, _ role: String, _ to: Telling, _ px: Double, _ py: Double, _ act: @escaping () -> Void) {
     let inner = Telling()
     for k in p.kids { k.tell(inner, px + k.x, py + k.y) }
-    let words = inner.all.map { $0.label }.filter { !$0.isEmpty }.joined(separator: ", ")
+    // A button within a button stands for itself.
+    let silent = inner.all.filter { $0.act == nil }
+    let apart = silent.isEmpty ? [] : inner.all.filter { $0.act != nil }
+    let words = (silent.isEmpty ? inner.all : silent).map { $0.label }.filter { !$0.isEmpty }.joined(separator: ", ")
     let t = Told(words, role, p, px, py)
     t.state = inner.all.map { $0.state }.filter { !$0.isEmpty }.joined(separator: ", ")
     t.act = act
     to.all.append(t)
+    to.all.append(contentsOf: apart)
 }
 
 /// `.accessibilityLabel`

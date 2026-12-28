@@ -20,10 +20,14 @@ final class StackPiece: Piece {
         if node.kind == "Column" { fit(node.views(0), look) } else if node.kind == "Pack2" {
             gap = 0
             fit((node.any(0) as! Slots).all, look)
+        } else if node.kind == "RunV" || node.kind == "RunH" {
+            align = look.side
+            gap = look.gap
+            fit((node.any(0) as! Slots).all, look)
         } else {
             align = node.text(0) ?? "center"
             gap = node.number(1) ?? 8
-            fit(node.views(2), look)
+            fit(node.views(2), look.within(upright ? "RunV" : "RunH", align, gap))
         }
         for k in kids {
             if let s = k as? SpacerPiece { s.upright = upright }
@@ -140,7 +144,7 @@ final class PilePiece: Piece {
             fit((node.any(0) as! Slots).all, look)
         } else {
             align = node.text(0) ?? "center"
-            fit(node.views(1), look)
+            fit(node.views(1), look.within("", "", 0))
         }
     }
 

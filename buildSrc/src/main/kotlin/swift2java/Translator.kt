@@ -20,10 +20,13 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
         try { return next.run(files) } finally { problems.clear(); problems += next.problems }
     }
 
-    private fun once(files: Map<String, String>): Map<String, String> {
+    private fun once(given: Map<String, String>): Map<String, String> {
         val signs = HashMap<String, Int>()
         for (n in PRELUDE) read(Parser(Lexer(n, kinds(javaClass.getResource("/swift2java/$n")!!.readText())).read()).file(n), true)
+        // what the app says about its own classes in Java and Kotlin
+        for ((n, x) in given) if (n.endsWith(".swiftinterface")) read(Parser(Lexer(n, x).read()).file(n), true)
         settle()
+        val files = given.filter { it.key.endsWith(".swift") }
         val units = (files + standard(files)).let { files -> files.map { (n, t) -> Lexer(n, t).read() }.let { l -> l.forEach { scan(it, signs) }; files.keys.zip(l).map { (n, t) -> Parser(t, signs).file(n) } } }
         val loose = units.filter { u -> u.stmts.any { it !is DeclS } }
         units.forEach { read(it, false) }
@@ -85,6 +88,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
                 val t = TypeInfo(d.name, d.kind, outer, d.pos, library)
                 t.java = javaWord(d.name); t.box = t.java
                 d.marks.firstOrNull { it.name == "java" }?.let { m -> val a = m.args.map { (it.value as TextE).parts[0] as String }; t.java = a[0]; t.box = a[1]; t.helper = a.getOrNull(2) }
+                t.face = d.marks.any { it.name == "face" }; t.base = d.marks.firstOrNull { it.name == "base" }?.args?.firstOrNull()?.let { (it.value as TextE).parts[0] as String }
                 if (d.marks.any { it.name == "node" }) { t.java = "Node"; t.box = "Node" }
                 t.observable = d.marks.any { it.name == "Observable" }
                 t.parts += d
@@ -379,7 +383,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
 
     private fun type(t: TypeInfo): List<String> = into {
         val g = pars(t.generics).trim()
-        val own = t.supers.filter { it is Nom && (!it.decl.library || it.decl.name in setOf("View", "ViewModifier", "ButtonStyle", "Seq", "IteratorProtocol", "RandomNumberGenerator")) }
+        val own = t.supers.filter { it is Nom && (!it.decl.library || it.decl.face || it.decl.base != null || it.decl.name in setOf("View", "ViewModifier", "ButtonStyle", "Seq", "IteratorProtocol", "RandomNumberGenerator")) }
         val face = own.filter { (it as Nom).decl.kind == "protocol" }.map { val n = it as Nom; if (n.decl.name == "ButtonStyle" && n.decl.library) "ButtonStyle" else if (n.decl.loose) n.decl.javaPath + n.args.joinToString(", ", "<", ">") { jt(it, true) }.removeSuffix("<>") else jt(n) }.toMutableList()
         val up = own.firstOrNull { (it as Nom).decl.kind == "class" } ?: own.firstOrNull { (it as Nom).decl.name == "Seq" && t.kind != "protocol" }
         val self = t.self
@@ -406,14 +410,14 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
         val place = around(t)
         val fields = stored(t)
         for (m in fields) field(m)
-        if (t.kind != "enum") line("${if (t.kind == "class") "protected " else ""}${t.java}() {}")
+        if (t.kind != "enum") line("${if (t.kind == "class") "protected " else ""}${t.java}() {${(up as? Nom)?.decl?.base?.let { " super($it); " } ?: ""}}")
         if (up != null && (up as Nom).decl.name == "Seq") walks(t, up.args[0])
         for (m in t.members.values.flatten().toList()) guarded { val keep = lines; try { if (!m.outside && !m.enumCase) member(t, m, place) } catch (p: SwiftProblem) { lines = keep; throw p } }
         if (t.kind != "enum") defaults(t, fields, place)
         if (t.kind == "struct") value(t, fields)
         if (t.kind == "class") same(t, fields)
         if (conforms(self, "View") && fields.any { it.wrapper in STATES }) {
-            line("@Override public void install$(Host h) {")
+            line("@Override public void install$(com.akezhan.swift.ui.Host h) {")
             fields.filter { it.wrapper in STATES }.forEachIndexed { i, m -> line(when (m.wrapper) {
                 "EnvironmentObject" -> "${m.java}$ = h.object(${raw(m.type)}.class);"
                 "Environment" -> { val key = ((m.decl as VarD).marks.first { it.name == "Environment" }.args[0].value as PathE).steps[0]; "${m.java}$ = ${if (hasBrackets(jt(m.type, true))) "Rt.<${jt(m.type, true)}>cast(h.environment(\"$key\"))" else "(${jt(m.type, true)}) h.environment(\"$key\")"};" }

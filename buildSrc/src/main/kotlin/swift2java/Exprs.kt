@@ -28,6 +28,8 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
     /** `where` of the member which is being translated. */
     protected var says: List<Pair<T, T>> = emptyList()
     override fun more(p: Par): List<T> = if (says.isEmpty()) emptyList() else says.filter { (a, b) -> a.real() === p && b.real().let { it is Nom && it.decl.kind != "struct" } }.map { it.second }
+    /** A lambda gives back null for Void, a method nothing. */
+    protected var inMethod = false
     protected var making = false // in an init of an enum or of a type of the library: self is made as a whole
     protected var result: Result? = null
     protected var dollars: List<V>? = null
@@ -134,6 +136,14 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
     protected fun ev(e: Expr, want: T? = null): V {
         if (chain == null && hasChain(e)) return inChain(want) { ev(e, want) }
         ownLiteral(e, want)?.let { return it }
+        return now(e, want).let { v -> if (want == null || want.real().let { it is Opt || it is Hole || it.isA("Any") }) v else v.sure() }
+    }
+
+    /** What a `T!` holds. */
+    private fun V.sure(): V { val o = type.real(); return if (o is Opt && o.sure) V("Rt.force($code)", o.of, stored, shifting, true) else this }
+    private fun Spot.sure(): Spot { val o = type.real(); return if (o is Opt && o.sure) Spot(o.of, "Rt.force($get)", direct, set) else this }
+
+    private fun now(e: Expr, want: T?): V {
         return when (e) {
             is IntE -> number(e.value, false, want)
             is RealE -> number(e.value, true, want)
@@ -336,7 +346,8 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
     /** nil and `.case` take the type of the other side as it is, a number the one within an optional. */
     private fun plainOf(e: Expr, t: T): T = if (e is NilE) t.real().let { if (it is Opt) it else Opt(it) } else t.real().let { if (it is Opt) it.of else it }
 
-    protected fun binary(op: String, a: V, b: V, pos: Pos, want: T? = null): V {
+    protected fun binary(op: String, x0: V, y0: V, pos: Pos, want: T? = null): V {
+        val a = if (op == "==" || op == "!=") x0 else x0.sure(); val b = if (op == "==" || op == "!=") y0 else y0.sure()
         val x = a.type.real(); val y = b.type.real()
         val own = userOperators(op, x, y)
         if (own.isNotEmpty()) return callWith(own, listOf(a, b), pos, op)
@@ -451,6 +462,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
 
     private fun cast(e: CastE): V {
         val t = resolve(e.type, at)
+        if (e.how == "as" && t.isA("AnyObject")) { val v = ev(e.of); return V(v.code, t, v.stored, v.shifting, true) } // whatever it is, it is an object
         if (e.how == "as") { val v = ev(e.of, t); return V(convert(v, t, e.pos, false), t, v.stored, v.shifting) }
         (t.real() as? Meta)?.let { fail(e.pos, "a cast to a type of types is not supported") }
         val v = ev(e.of)
@@ -547,7 +559,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         }
         if (e.base is DollarE && e.base.name.toIntOrNull() == null) return projectedMember(e)
         if (e.base is NameE && e.base.name in MODULES && local(e.base.name) == null && typeNamed(e.base.name, emptyList(), e.pos) == null) return name(NameE(e.pos, e.name, e.args, e.labels), want)
-        val b = ev(e.base, want.takeIf { implicit(e.base) })
+        val b = ev(e.base, want.takeIf { implicit(e.base) }).sure()
         val t = b.type.real()
         if (t is Meta) {
             if (e.name == "self") return b
@@ -731,7 +743,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         val n = e.params?.size ?: dollarsIn(e.body)
         val k = w.params.size
         if (e.params == null && n == 0) return k == 0 || false
-        return n == k || (e.params == null && n < k && n > 0) || (k == 1 && (w.params[0].real() as? Tup)?.parts?.size == n)
+        return n == k || (k == 1 && w.params[0].real().let { it is Hole || it is Par }) || (e.params == null && n < k && n > 0) || (k == 1 && (w.params[0].real() as? Tup)?.parts?.size == n)
     }
 
     private fun closure(e: FuncE, want: T?): V {
@@ -750,7 +762,8 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         types.forEach { if (it.real() is Hole) fail(e.pos, "the types of this closure are not known here; write them down") }
 
         val sLocals = locals; val sResult = result; val sDollars = dollars; val sChain = chain; val sPost = post; val sMe = me; val sBuilding = building
-        locals = locals + HashMap(); chain = null; post = ArrayList(); building = false
+        val sIn = inMethod
+        locals = locals + HashMap(); chain = null; post = ArrayList(); building = false; inMethod = false
         if (e.auto) { val seen = HashSet<String>(); Reader { x -> if (x is NameE && seen.add(x.name)) local(x.name)?.takeIf { it.mutable && !it.ref && it.function == null }?.let { l -> val n = fresh(x.name); line("final ${jt(l.type)} $n = ${own(V(l.java, l.type, true), true)};"); locals.last()[x.name] = Local(n, l.type, false, false) } }.all(e.body) }
         try {
             val pre = ArrayList<String>()
@@ -797,7 +810,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
             if (ret.real() is Hole) fits(VOID, ret)
             if (!done && !ret.void()) fail(e.pos, "this closure does not always give back '${ret.show()}'")
             return V("$sig -> {\n" + (head + l + if (done) emptyList() else listOf("return null;")).joinToString("\n") + "\n}", t)
-        } finally { locals = sLocals; result = sResult; dollars = sDollars; chain = sChain; post = sPost; me = sMe; building = sBuilding }
+        } finally { locals = sLocals; result = sResult; dollars = sDollars; chain = sChain; post = sPost; me = sMe; building = sBuilding; inMethod = sIn }
     }
 
     /** Java keeps no cycles alive, so a weak self is simply self: `guard let self else { return }` is always true. */
@@ -891,7 +904,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
                 return method(b, f, e.args, want, e.pos)
             }
         }
-        return invoke(ev(f), e.args, e.pos)
+        return invoke(ev(f).sure(), e.args, e.pos)
     }
 
     private fun own(name: String) = lookup(at.type!!.self, name).filter { it.member.owner === at.type }
@@ -910,12 +923,12 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
     private fun method(base: Expr, f: DotE, args: List<Arg>, want: T?, pos: Pos): V {
         // the type is looked at first: a method which changes its owner needs the place where that lies
         val hint = if (args.size == 1 && f.name == "contains" && fixedRange(base) && !literal(args[0].value)) trial { ev(args[0].value).type }?.takeIf { it.number() }?.let { lib2("ClosedRange", it) } else want.takeIf { implicit(base) }
-        val quick = trial { ev(base, hint).type.real() }
+        val quick = trial { ev(base, hint).sure().type.real() }
         if (quick != null && quick !is Opt && quick !is Tup && quick !is Fn) {
             var c = lookup(quick, f.name).filter { !it.member.fixed && it.member.function }
             if (c.isNotEmpty() && labelled(c, args).isNotEmpty() && labelled(c, args).all { it.member.changes } && !quick.let { it is Nom && it.decl.kind == "class" }) return changing(base, c, args, want, pos)
         }
-        val b = ev(base, hint); val t = b.type.real()
+        val b = ev(base, hint).sure(); val t = b.type.real()
         if (t is Opt) {
             if (f.name == "map" || f.name == "flatMap") {
                 val h = hold(b); val r = Hole(); val to = if (f.name == "map") r else Opt(r)
@@ -939,7 +952,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
     private fun fixedRange(e: Expr): Boolean = when (e) { is TupE -> e.items.size == 1 && fixedRange(e.items[0].value); is InfixE -> (e.op == "..." || e.op == "..<") && literal(e.a) && literal(e.b); else -> false }
 
     private fun changing(base: Expr, c: List<Found>, args: List<Arg>, want: T?, pos: Pos): V = changed {
-        val s = spot(base)
+        val s = spot(base).sure()
         val m = labelled(c, args)[0].member
         val ref = m.outside || s.type.solid()
         if (ref) {
@@ -1052,12 +1065,23 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         return if (new) l else args
     }
 
+    /** The kind of the literals in this call is settled. */
+    private var whole = false
+
     private fun callNow(c: List<Found>, given0: List<Arg>, want: T?, pos: Pos, base: V?, name: String, of: T?, again: Boolean, through: String?): V {
         if (c.any { f -> f.member.params.any { it.auto } }) {
             // each of them wants its arguments dressed in its own way
             val l = labelled(c, given0)
             if (l.isNotEmpty()) { val f = l.firstOrNull { x -> l.size == 1 || trial { callNow(listOf(x), dressed(x, given0), want, pos, base, name, of, again, through) } != null } ?: l[0]; if (dressed(f, given0) !== given0) return callNow(listOf(f), dressed(f, given0), want, pos, base, name, of, again, through) }
         }
+        // reduce(0) { $0 + $1.seconds }: a whole number is a Double where only that fits
+        if (!whole && given0.any { it.value is FuncE } && given0.any { it.value is IntE } && labelled(c, given0).singleOrNull()?.member?.let { m -> match(m, given0)?.withIndex()?.any { (i, l) -> l.any { given0[it].value is IntE } && m.params[i].type.let { it is Par || it is Nom && !it.number() } } } == true) {
+            val real = given0.map { if (it.value is IntE) Arg(it.label, RealE(it.value.pos, it.value.value + ".0"), it.trailing) else it }
+            fun goes(a: List<Arg>) = trial { whole = true; val v = try { callNow(c, a, want, pos, base, name, of, again, through) } finally { whole = false }; if (want != null && fits(v.type, want) < 0) throw SwiftProblem(pos, ""); v } != null
+            val a = if (!goes(given0) && goes(real)) real else given0
+            whole = true; return callNow(c, a, want, pos, base, name, of, again, through)
+        }
+        whole = false
         val args = given0
         val fit = labelled(c, args)
         if (fit.isEmpty()) {
@@ -1229,10 +1253,10 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
             if (s == null && e.base !is DollarE) trial { ev(e.base).type.real() }?.let { t -> if (t is Nom && lookup(t, e.name).isEmpty()) dynamicMember(t, e.name, e.pos)?.let { (_, a) -> return spot(IndexE(e.pos, e.base, listOf(a))) } }
             if (s != null) part(lookup(s, e.name).firstOrNull { it.member.fixed } ?: fail(e.pos, "'${s.show()}' has no '${e.name}'"), null, null, e.pos)
             else {
-                val t = trial { ev(e.base).type.real() }
-                if (t is Nom && (t.decl.kind == "class" || t.isA("Binding")) || e.base is DollarE) part(find(ev(e.base), e.name, e.pos), hold(ev(e.base)).let { it }, null, e.pos)
+                val t = trial { ev(e.base).sure().type.real() }
+                if (t is Nom && (t.decl.kind == "class" || t.isA("Binding")) || e.base is DollarE) part(find(ev(e.base).sure(), e.name, e.pos), hold(ev(e.base).sure()).let { it }, null, e.pos)
                 else {
-                    val b = spot(e.base); val bt = b.type.real()
+                    val b = spot(e.base).sure(); val bt = b.type.real()
                     if (bt is Tup) {
                         val i = e.name.toIntOrNull() ?: bt.labels.indexOf(e.name)
                         if (i !in bt.parts.indices) fail(e.pos, "'${bt.show()}' has no '${e.name}'")
@@ -1248,8 +1272,8 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
             val p = hold(V(evTo(e.args[0].value, w), w), "p")
             Spot(w.args[1], "${p.code}.call(${b.get})", false) { x -> val r = fresh("r"); line("final Ref<${jt(b.type, true)}> $r = new Ref<>(${if (whole || !b.type.valued()) b.get else "Rt.copy(${b.get})"});"); line("${p.code}.set($r, ${bare(x)});"); if (!whole) b.set("$r.value") }
         } else {
-            val t = trial { ev(e.of).type.real() }
-            val b = if (t is Nom && t.decl.kind == "class") { val v = hold(ev(e.of)); Spot(v.type, v.code, true) {} } else spot(e.of)
+            val t = trial { ev(e.of).sure().type.real() }
+            val b = if (t is Nom && t.decl.kind == "class") { val v = hold(ev(e.of).sure()); Spot(v.type, v.code, true) {} } else spot(e.of).sure()
             val c = lookup(b.type, "subscript").filter { it.member.settable }
             if (c.isEmpty()) fail(e.pos, "'${b.type.show()}' has no subscript which can be changed")
             // the indexes are worked out once
@@ -1332,7 +1356,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
     }
 
     private fun index(e: IndexE): V {
-        val b = ev(e.of); val t = b.type.real()
+        val b = ev(e.of).sure(); val t = b.type.real()
         if (e.args.singleOrNull()?.label == "keyPath") {
             val r = Hole(); val p = ev(e.args[0].value, Fn(listOf(b.type), r)); val q = p.type.real()
             val to = if (q is Nom && q.isA("WritableKeyPath")) q.args[1] else (q as? Fn)?.ret ?: fail(e.pos, "a key path is expected here")

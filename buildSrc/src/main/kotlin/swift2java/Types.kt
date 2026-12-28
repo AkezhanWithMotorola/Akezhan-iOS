@@ -5,7 +5,10 @@ class Nom(val decl: TypeInfo, val args: List<T>) : T() {
     override fun equals(other: Any?) = other is Nom && other.decl === decl && other.args == args
     override fun hashCode() = decl.name.hashCode()
 }
-data class Opt(val of: T) : T()
+data class Opt(val of: T) : T() {
+    /** `T!`: whoever needs a T gets it without asking. */
+    var sure = false
+}
 data class Fn(val params: List<T>, val ret: T, val shares: List<Boolean> = params.map { false }, val builder: Boolean = false) : T() {
     override fun equals(other: Any?) = other is Fn && params == other.params && ret == other.ret
     override fun hashCode() = params.size
@@ -119,6 +122,9 @@ class TypeInfo(val name: String, val kind: String, val outer: TypeInfo?, val pos
     var java = name
     var box = name
     var helper: String? = null
+    /** @face: an interface of the library which Swift may fill in; @base("…"): a class which it may build on, and what that is made with. */
+    var face = false
+    var base: String? = null
     var raw: T? = null
     var observable = false
     val path: String get() = if (outer == null) name else outer.path + "." + name

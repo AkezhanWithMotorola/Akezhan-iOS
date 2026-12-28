@@ -66,6 +66,8 @@
     @code("$self.digits") var digits: Bool { get }
     @code("$self.under") var under: Bool { get }
     @code("$self.through") var through: Bool { get }
+    /** What the phone made of it. */
+    @code("$self.made", "$self.made = $value") var made: Any? { get set }
 }
 /** A line which is drawn: the canvas keeps what it made of it. */
 @java("Trace", "Trace") final class Trace {
@@ -74,6 +76,11 @@
     func line(_ x: Double, _ y: Double)
     func curve(_ ax: Double, _ ay: Double, _ bx: Double, _ by: Double, _ x: Double, _ y: Double)
     func close()
+    @code("$self.made", "$self.made = $value") var made: Any? { get set }
+    @code("(long) $self.count") var count: Int { get }
+    /** 0 move, 1 line, 2 curve, 3 close */
+    @code("(long) $self.steps[(int) ($0)]") func step(_ i: Int) -> Int
+    @code("$self.at[(int) ($0)]") func at(_ i: Int) -> Double
 }
 /** Points of 0xAABBGGRR, the alpha multiplied in. */
 @java("Pixels", "Pixels") final class Pixels {
@@ -81,6 +88,8 @@
     @code("$self.width") var width: Int { get }
     @code("$self.height") var height: Int { get }
     @code("$self.at[(int) (long) ($0)]", "$self.at[(int) (long) ($0)] = (int) (long) ($value)") subscript(i: Int) -> Int { get set }
+    @code("$self.made", "$self.made = $value") var made: Any? { get set }
+    @code("$self.fresh", "$self.fresh = $value") var isFresh: Bool { get set }
     /** What was drawn here has changed. */
     func changed()
     func wipe()
@@ -96,7 +105,7 @@
     @code("$self.at[(int) (long) ($0)]", "$self.at[(int) (long) ($0)] = (int) (long) ($value)") subscript(i: Int) -> Int { get set }
 }
 
-@java("Paper", "Paper") final class Paper {
+@face @java("Paper", "Paper") protocol Paper {
     func save()
     func restore()
     func move(_ x: Double, _ y: Double)
@@ -121,12 +130,12 @@
     @code("$self.x()") var x: Double { get }
     @code("$self.y()") var y: Double { get }
 }
-@java("Picture", "Picture") final class Picture {
+@face @java("Picture", "Picture") protocol Picture {
     @code("$self.width()") var width: Double { get }
     @code("$self.height()") var height: Double { get }
 }
 
-@java("Phone", "Phone") final class Phone {
+@face @java("Phone", "Phone") protocol Phone {
     func width(_ text: String, _ from: Int, _ to: Int, _ face: Face) -> Double
     /** How far the pen goes for every char, zero for those which belong to the one before. */
     func steps(_ text: String, _ face: Face) -> Reals
@@ -155,7 +164,7 @@
 @java("Element", "Element") final class Element {
     @code("new Element($0, $1, $2, $3, $4, $5, $6, $7)") init(_ id: Int, _ label: String, _ role: String, _ state: String, _ x: Double, _ y: Double, _ w: Double, _ h: Double)
 }
-@code("Phones.phone") var phone: Phone { get }
+@code("Phones.phone", "Phones.phone = $value") var phone: Phone { get set }
 @code("Phones.second()") func seconds() -> Double
 @code("Anim.now()") func animationNow() -> Node?
 @code("Views.sort($0)") func sort(of v: View) -> String

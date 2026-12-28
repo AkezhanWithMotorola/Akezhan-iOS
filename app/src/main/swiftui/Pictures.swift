@@ -297,9 +297,12 @@ final class TurnPiece: Wrap {
     override func paint(_ p: Paper) {
         p.save()
         if node.kind == "offset" { p.move(a.now, b.now) } else {
-            p.move(w / 2, h / 2)
+            let from = node.text(1) ?? "center"
+            let x = w * across(from)
+            let y = h * down(from)
+            p.move(x, y)
             if node.kind == "scaleEffect" { p.zoom(zoom.now, zoom.now) } else { p.turn(a.now) }
-            p.move(-w / 2, -h / 2)
+            p.move(-x, -y)
         }
         paintKids(p)
         p.restore()

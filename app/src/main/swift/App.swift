@@ -4,6 +4,7 @@ struct AkeHookApp: View {
     let music: Music
     @State private var tab = 0
     @State private var playerShown = false
+    @StateObject private var desk = Desk()
 
     var body: some View {
         TabView(selection: $tab) {
@@ -26,18 +27,31 @@ struct AkeHookApp: View {
             }
         }
         .fullScreenCover(isPresented: $playerShown) { PlayerScreen(music: music) }
+        .alert(music.say("Новый плейлист", "New playlist", "Новий плейлист", "Neue Playlist", "Nowa playlista"), isPresented: $desk.naming) {
+            TextField(music.say("Название", "Name", "Назва", "Name", "Nazwa"), text: $desk.name)
+            Button(music.say("Отмена", "Cancel", "Скасувати", "Abbrechen", "Anuluj"), role: .cancel) {}
+            Button(music.say("Создать", "Create", "Створити", "Anlegen", "Utwórz")) { desk.finish(music) }
+        }
+        .environmentObject(desk)
     }
 }
 
-struct Cover: View {
-    let track: Track
-    let size: Double
-    var radius: Double = 8
+/// What is asked for from anywhere and shown above everything: the name of a new playlist.
+final class Desk: ObservableObject {
+    @Published var naming = false
+    @Published var name = ""
+    private var track: Track?
 
-    var body: some View {
-        AsyncImage(url: track.id)
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: radius))
+    func ask(for track: Track?) {
+        self.track = track
+        name = ""
+        naming = true
+    }
+
+    func finish(_ music: Music) {
+        let clean = name.trimmingCharacters(in: .whitespaces)
+        if !clean.isEmpty { music.makePlaylist(clean, with: track) }
+        track = nil
     }
 }
 
@@ -47,7 +61,7 @@ struct MiniPlayer: View {
     let open: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 14) {
             HStack(spacing: 10) {
                 Cover(track: track, size: 32, radius: 7)
                 VStack(alignment: .leading, spacing: 0) {
@@ -57,45 +71,19 @@ struct MiniPlayer: View {
                 .lineLimit(1)
                 Spacer()
             }
+            .contentShape(Rectangle())
             .onTapGesture { open() }
-            Button { music.toggle() } label: { Image(systemName: music.isPlaying ? "pause.fill" : "play.fill").font(.title3) }
+            .gesture(DragGesture(minimumDistance: 12).onEnded { g in
+                if g.translation.height < -18 { open() } else if g.translation.width < -50 { music.next() } else if g.translation.width > 50 { music.back() }
+            })
+            Button { music.toggle() } label: { Image(systemName: music.isPlaying ? "pause.fill" : "play.fill").font(.title3).frame(width: 30, height: 40) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(music.isPlaying ? music.say("Пауза", "Pause", "Пауза", "Pause", "Pauza") : music.say("Играть", "Play", "Грати", "Spielen", "Graj"))
-            Button { music.next() } label: { Image(systemName: "forward.fill").font(.title3) }
+            Button { music.next() } label: { Image(systemName: "forward.fill").font(.title3).frame(width: 30, height: 40) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(music.say("Дальше", "Next", "Далі", "Weiter", "Dalej"))
         }
         .padding(.leading, 9)
-        .padding(.trailing, 16)
-    }
-}
-
-/// A song in a list: a tap plays it, a long press shows what else can be done.
-struct TrackRow: View {
-    let music: Music
-    let track: Track
-    let list: [Track]
-
-    var body: some View {
-        Button { music.play(track, from: list) } label: {
-            HStack(spacing: 12) {
-                Cover(track: track, size: 46)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(track.title).foregroundStyle(music.now?.id == track.id ? .tint : .primary)
-                    Text(track.artist).font(.subheadline).foregroundStyle(.secondary)
-                }
-                .lineLimit(1)
-                Spacer()
-                if music.likes(track) {
-                    Image(systemName: "heart.fill").font(.caption).foregroundStyle(.tint)
-                }
-                Text(clock(track.seconds)).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
-            }
-        }
-        .contextMenu {
-            Button(music.say("Играть следующей", "Play next", "Грати наступною", "Als Nächstes", "Odtwórz następnie"), systemImage: "list.bullet") { music.playNext(track) }
-            Button(music.likes(track) ? music.say("Убрать из любимых", "Remove from favourites", "Прибрати з улюблених", "Aus Favoriten", "Usuń z ulubionych") : music.say("В любимые", "Add to favourites", "До улюблених", "Zu Favoriten", "Do ulubionych"),
-                   systemImage: music.likes(track) ? "heart.fill" : "heart") { music.like(track) }
-        }
+        .padding(.trailing, 14)
     }
 }

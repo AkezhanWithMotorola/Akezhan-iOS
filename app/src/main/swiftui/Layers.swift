@@ -13,6 +13,8 @@ class LayerPiece: Piece {
 
     var gone: Bool { leaving && open.now < 0.004 }
     var covers: Bool { false }
+    /// Nothing below it can be seen now.
+    var hides: Bool { false }
     override var wants: Bool { true }
     override var solid: Bool { true }
 
@@ -48,6 +50,7 @@ final class SheetLayer: LayerPiece {
     }
 
     override var covers: Bool { full }
+    override var hides: Bool { full && !leaving && open.now > 0.9995 && pull.now < 0.5 }
 
     func give(_ s: Seat?, _ from: Look) {
         seat = s
@@ -131,7 +134,7 @@ final class AlertLayer: LayerPiece {
         for k in kids {
             let wide = min(w - 56, 320)
             k.size(wide, free)
-            k.put((w - wide) / 2, (h - k.sh) / 2, wide, k.sh)
+            k.put((w - wide) / 2, (h - screen.keys - k.sh) / 2, wide, k.sh)
         }
     }
 
@@ -159,15 +162,21 @@ struct AlertCard: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(.system(size: 17, weight: .semibold)).padding(.horizontal, 8)
             if let t = text { t.font(.system(size: 15)).foregroundStyle(.secondary).padding(.horizontal, 8).padding(.top, 8) }
+            ForEach(0..<fields.count) { i in
+                fields[i].view.font(.system(size: 16)).padding(.horizontal, 14).frame(height: 44).background(Color("fill"), in: Capsule()).padding(.top, 14)
+            }
             buttons.buttonStyle(AlertButton()).padding(.top, 22)
         }
         .padding(16)
         .glassEffect(.regular.tint(Color("card").opacity(0.84)), in: RoundedRectangle(cornerRadius: 34))
     }
 
+    private func isField(_ s: Slot) -> Bool { (s.view as? Node)?.kind == "TextField" }
+    private var fields: [Slot] { actions.filter { isField($0) } }
     private var buttons: View {
-        if actions.count == 2 { return HStack(spacing: 8) { ForEach(0..<2) { i in actions[i].view } } }
-        return VStack(spacing: 8) { ForEach(0..<actions.count) { i in actions[i].view } }
+        let all = actions.filter { !isField($0) }
+        if all.count == 2 { return HStack(spacing: 8) { ForEach(0..<2) { i in all[i].view } } }
+        return VStack(spacing: 8) { ForEach(0..<all.count) { i in all[i].view } }
     }
 }
 
@@ -195,7 +204,13 @@ final class MenuLayer: LayerPiece {
         self.lifts = lifts
         let l = look.fresh()
         super.init(l)
-        l.after = { self.dismiss() }
+        // A menu within a menu: what is chosen closes both.
+        let outer = look.after
+        l.after = {
+            self.dismiss()
+            outer?()
+        }
+        l.nav = look.nav
         l.button = "menu"
         fx = from.ax
         fy = from.ay
