@@ -1,0 +1,156 @@
+// What the player in Swift needs of Android, said in Swift. Only declarations: the classes themselves are in the phone. Files go through the calls of Linux (`import Darwin`).
+
+// ---- plain memory ----
+
+@java("float[]", "float[]") final class Samples {
+    @code("new float[(int) (long) ($0)]") init(_ count: Int)
+    @code("$self[(int) (long) ($0)]", "$self[(int) (long) ($0)] = $value") subscript(i: Int) -> Float { get set }
+    @code("(long) $self.length") var count: Int { get }
+    @code("System.arraycopy($self, (int) (long) ($0), $1, (int) (long) ($2), (int) (long) ($3))") func copy(_ from: Int, _ to: Samples, _ at: Int, _ count: Int)
+    @code("java.util.Arrays.fill($self, (int) (long) ($0), (int) (long) ($1), 0f)") func hush(_ from: Int, _ to: Int)
+}
+@java("short[]", "short[]") final class Shorts {
+    @code("new short[(int) (long) ($0)]") init(_ count: Int)
+    @code("(float) $self[(int) (long) ($0)]") subscript(i: Int) -> Float { get }
+    @code("(long) $self.length") var count: Int { get }
+}
+@java("long[]", "long[]") final class Wholes {
+    @code("new long[(int) (long) ($0)]") init(_ count: Int)
+    @code("$self[(int) (long) ($0)]", "$self[(int) (long) ($0)] = $value") subscript(i: Int) -> Int { get set }
+}
+@java("double[]", "double[]") final class Doubles {
+    @code("new double[(int) (long) ($0)]") init(_ count: Int)
+    @code("$self[(int) (long) ($0)]", "$self[(int) (long) ($0)] = $value") subscript(i: Int) -> Double { get set }
+}
+@java("byte[]", "byte[]") final class Bytes {
+    @code("new byte[(int) (long) ($0)]") init(_ count: Int)
+    @code("(long) $self.length") var count: Int { get }
+}
+@java("java.nio.ByteBuffer", "java.nio.ByteBuffer") final class Memory {
+    @code("com.akezhan.phone.Sounds.shorts($self, (int) (long) ($0), (int) (long) ($1), $2)") func shorts(_ from: Int, _ count: Int, _ into: Shorts)
+    @code("com.akezhan.phone.Sounds.floats($self, (int) (long) ($0), (int) (long) ($1), $2, (int) (long) ($3))") func floats(_ from: Int, _ count: Int, _ into: Samples, _ kind: Int)
+}
+@code("com.akezhan.swift.sys.Linux.pread($0, $1, $2, $3, $4)") func pread(_ fd: Int32, _ into: Bytes, _ from: Int, _ count: Int, _ at: Int) -> Int
+@code("com.akezhan.swift.sys.Linux.pwrite($0, $1, $2, $3, $4)") func pwrite(_ fd: Int32, _ data: Bytes, _ from: Int, _ count: Int, _ at: Int) -> Int
+
+/** Runs it. What goes wrong comes back; nil when nothing did. */
+@code("com.akezhan.phone.Sounds.tries($0)") func tries(_ f: () -> Void) -> Trouble?
+@java("Throwable", "Throwable") final class Trouble {
+    @code("new java.io.IOException($0)") init(_ what: String)
+    @code("String.valueOf($self)") var text: String { get }
+}
+@code("com.akezhan.phone.Sounds.fail($0)") func fail(_ what: String) -> Never
+
+// ---- the phone ----
+
+@java("android.content.Context", "android.content.Context") final class Context {
+    @code("$self.getApplicationContext()") var app: Context { get }
+    @code("$self.getCacheDir().getPath()") var cache: String { get }
+}
+/** A file of another app has a number for the kernel, too. */
+@code("com.akezhan.phone.Sounds.file($0, $1)") func openContent(_ c: Context, _ address: String) -> Int32
+
+// ---- MediaExtractor and MediaCodec: what is in a file, and what it sounds like ----
+
+@base("()") @java("android.media.MediaDataSource", "android.media.MediaDataSource") class MediaDataSource {
+    init()
+    func readAt(_ at: Int, _ into: Bytes, _ from: Int32, _ count: Int32) -> Int32
+    func getSize() -> Int
+    @code("com.akezhan.phone.Sounds.close($self)") func close()
+}
+@java("android.media.MediaFormat", "android.media.MediaFormat") final class MediaFormat {
+    @code("$self.getString(\"mime\")") var mime: String { get }
+    @code("$self.containsKey($0)") func has(_ key: String) -> Bool
+    @code("(long) $self.getInteger($0)") func whole(_ key: String) -> Int
+    @code("$self.getLong($0)") func long(_ key: String) -> Int
+    @code("$self.setInteger($0, (int) (long) ($1))") func put(_ key: String, _ v: Int)
+}
+@java("android.media.MediaExtractor", "android.media.MediaExtractor") final class MediaExtractor {
+    @code("new android.media.MediaExtractor()") init()
+    @code("com.akezhan.phone.Sounds.open($self, $0)") func open(_ s: MediaDataSource)
+    @code("(long) $self.getTrackCount()") var count: Int { get }
+    @code("$self.getTrackFormat((int) (long) ($0))") func format(_ i: Int) -> MediaFormat
+    @code("$self.selectTrack((int) (long) ($0))") func select(_ i: Int)
+    /** To the last place at or before this one where decoding may begin. */
+    @code("$self.seekTo($0, android.media.MediaExtractor.SEEK_TO_PREVIOUS_SYNC)") func seek(_ micros: Int)
+    @code("(long) $self.readSampleData($0, 0)") func read(_ into: Memory) -> Int
+    @code("$self.getSampleTime()") var time: Int { get }
+    @code("$self.advance()") func advance() -> Bool
+    @code("$self.release()") func release()
+}
+@java("android.media.MediaCodec.BufferInfo", "android.media.MediaCodec.BufferInfo") final class BufferInfo {
+    @code("new android.media.MediaCodec.BufferInfo()") init()
+    @code("(long) $self.offset") var offset: Int { get }
+    @code("(long) $self.size") var size: Int { get }
+    @code("$self.presentationTimeUs") var time: Int { get }
+    @code("(($self.flags & android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0)") var isLast: Bool { get }
+}
+@java("android.media.MediaCodec", "android.media.MediaCodec") final class MediaCodec {
+    @code("com.akezhan.phone.Sounds.decoder($0)") static func decoder(_ mime: String) -> MediaCodec
+    @code("$self.configure($0, $1, null, 0)") func configure(_ f: MediaFormat, _ s: Surface?)
+    @code("$self.start()") func start()
+    @code("$self.flush()") func flush()
+    @code("$self.stop()") func stop()
+    @code("$self.release()") func release()
+    @code("(long) $self.dequeueInputBuffer($0)") func wantsInput(_ micros: Int) -> Int
+    @code("$self.getInputBuffer((int) (long) ($0))") func input(_ i: Int) -> Memory
+    @code("$self.queueInputBuffer((int) (long) ($0), 0, (int) (long) ($1), $2, 0)") func give(_ i: Int, _ size: Int, _ time: Int)
+    @code("$self.queueInputBuffer((int) (long) ($0), 0, 0, 0L, android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM)") func end(_ i: Int)
+    @code("(long) $self.dequeueOutputBuffer($0, $1)") func hasOutput(_ info: BufferInfo, _ micros: Int) -> Int
+    @code("$self.getOutputBuffer((int) (long) ($0))") func output(_ i: Int) -> Memory
+    @code("$self.getOutputFormat()") var format: MediaFormat { get }
+    @code("$self.releaseOutputBuffer((int) (long) ($0), false)") func done(_ i: Int)
+    /** Shows the picture at that moment of System.nanoTime. */
+    @code("$self.releaseOutputBuffer((int) (long) ($0), $1)") func show(_ i: Int, _ nanos: Int)
+}
+@java("android.view.Surface", "android.view.Surface") final class Surface: Hashable {
+    @code("$self.isValid()") var isValid: Bool { get }
+}
+
+// ---- AudioTrack: the way to the speaker ----
+
+@java("android.media.AudioTimestamp", "android.media.AudioTimestamp") final class AudioTimestamp {
+    @code("new android.media.AudioTimestamp()") init()
+    @code("$self.framePosition") var frame: Int { get }
+    @code("$self.nanoTime") var nanos: Int { get }
+}
+@java("android.media.AudioTrack", "android.media.AudioTrack") final class AudioTrack {
+    @code("com.akezhan.phone.Sounds.track((int) (long) ($0), (int) (long) ($1), (int) (long) ($2))") static func open(_ rate: Int, _ frames: Int, _ session: Int) -> AudioTrack
+    @code("(long) $self.getBufferSizeInFrames()") var room: Int { get }
+    @code("$self.play()") func play()
+    @code("$self.pause()") func pause()
+    @code("$self.flush()") func flush()
+    @code("$self.release()") func release()
+    /** So many values were taken; less than nothing is an error. */
+    @code("(long) $self.write($0, (int) (long) ($1), (int) (long) ($2), android.media.AudioTrack.WRITE_BLOCKING)") func write(_ s: Samples, _ from: Int, _ count: Int) -> Int
+    @code("($self.getPlaybackHeadPosition() & 0xffffffffL)") var head: Int { get }
+    @code("$self.getTimestamp($0)") func stamp(_ t: AudioTimestamp) -> Bool
+    @code("$self.setPreferredDevice($0)") func prefer(_ d: AudioDevice?) -> Bool
+}
+@java("android.media.AudioDeviceInfo", "android.media.AudioDeviceInfo") final class AudioDevice {}
+@code("com.akezhan.phone.Sounds.session($0)") func newSession(_ c: Context) -> Int
+
+// ---- who may be heard ----
+
+@java("com.akezhan.phone.Focus", "com.akezhan.phone.Focus") final class Focus {
+    /** What the phone says: 1 play, 0 pause until told, -1 stop, -2 more quietly, -3 the headphones were pulled out. */
+    @code("new com.akezhan.phone.Focus($0, $1)") init(_ c: Context, _ told: (Int) -> Void)
+    @code("$self.ask()") func ask() -> Bool
+    @code("$self.leave()") func leave()
+    /** Keeps the processor, and with [net] the network, awake. */
+    @code("$self.awake($0, $1)") func awake(_ on: Bool, _ net: Bool)
+}
+
+// ---- the network ----
+
+@java("com.akezhan.phone.Web", "com.akezhan.phone.Web") final class Web {
+    /** Asks for everything from that byte on. */
+    @code("com.akezhan.phone.Web.open($0, $1, $2)") static func open(_ address: String, _ from: Int, _ agent: String) -> Web
+    @code("$self.status") var status: Int { get }
+    /** How long the whole is; -1 when nobody says so. */
+    @code("$self.whole") var whole: Int { get }
+    @code("$self.from") var from: Int { get }
+    @code("$self.kind") var kind: String { get }
+    @code("$self.read($0)") func read(_ into: Bytes) -> Int
+    @code("$self.close()") func close()
+}

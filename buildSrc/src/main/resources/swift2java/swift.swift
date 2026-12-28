@@ -566,6 +566,7 @@ typealias PartialRangeThrough<Bound> = PartialRange<Bound>
     @code("$self.has($0)") func contains(_ e: Bound) -> Bool
 }
 
+@java("Object", "Object") enum UTF8 {}
 @java("java.util.UUID", "java.util.UUID") struct UUID: Hashable {
     @code("java.util.UUID.randomUUID()") init()
     @code("$self.toString().toUpperCase(java.util.Locale.ROOT)") var uuidString: String { get }

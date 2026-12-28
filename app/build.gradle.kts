@@ -78,9 +78,9 @@ android {
     }
 }
 
-// The screens in src/main/swift and what draws them, in src/main/swiftui: buildSrc translates both to Java.
+// The screens in src/main/swift, what draws them, in src/main/swiftui, and the player in src/main/media: buildSrc translates all of it to Java.
 androidComponents.onVariants { variant ->
-    for ((name, folder, target) in listOf(Triple("Swift", "swift", "com.akezhan.screens"), Triple("SwiftUi", "swiftui", "com.akezhan.ui"))) {
+    for ((name, folder, target) in listOf(Triple("Swift", "swift", "com.akezhan.screens"), Triple("SwiftUi", "swiftui", "com.akezhan.ui"), Triple("Media", "media", "com.akezhan.media"))) {
         val translate = tasks.register<swift2java.TranslateSwift>("translate$name" + variant.name.replaceFirstChar { it.uppercase() }) {
             from = layout.projectDirectory.dir("src/main/$folder")
             packageName = target

@@ -22,7 +22,8 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
 
     private fun once(given: Map<String, String>): Map<String, String> {
         val signs = HashMap<String, Int>()
-        for (n in PRELUDE) read(Parser(Lexer(n, kinds(javaClass.getResource("/swift2java/$n")!!.readText())).read()).file(n), true)
+        val asked = given.values.flatMap { t -> IMPORT.findAll(t).map { it.groupValues[1] } }.toSet()
+        for (n in PRELUDE.filter { n -> ASKED[n].let { a -> a == null || a.any { it in asked } } }) read(Parser(Lexer(n, kinds(javaClass.getResource("/swift2java/$n")!!.readText())).read()).file(n), true)
         // what the app says about its own classes in Java and Kotlin
         for ((n, x) in given) if (n.endsWith(".swiftinterface")) read(Parser(Lexer(n, x).read()).file(n), true)
         settle()
@@ -88,7 +89,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
                 val t = TypeInfo(d.name, d.kind, outer, d.pos, library)
                 t.java = javaWord(d.name); t.box = t.java
                 d.marks.firstOrNull { it.name == "java" }?.let { m -> val a = m.args.map { (it.value as TextE).parts[0] as String }; t.java = a[0]; t.box = a[1]; t.helper = a.getOrNull(2) }
-                t.face = d.marks.any { it.name == "face" }; t.base = d.marks.firstOrNull { it.name == "base" }?.args?.firstOrNull()?.let { (it.value as TextE).parts[0] as String }
+                t.face = d.marks.any { it.name == "face" }; t.base = d.marks.firstOrNull { it.name == "base" }?.args?.firstOrNull()?.let { ((it.value as TextE).parts[0] as String).let { b -> if (b == "()") "" else b } }
                 if (d.marks.any { it.name == "node" }) { t.java = "Node"; t.box = "Node" }
                 t.observable = d.marks.any { it.name == "Observable" }
                 t.parts += d
@@ -857,7 +858,10 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
 
     companion object {
         /** What the translator knows from the start. */
-        private val PRELUDE = listOf("swift.swift", "swiftui.swift", "phone.swift")
+        private val PRELUDE = listOf("swift.swift", "swiftui.swift", "phone.swift", "darwin.swift")
+        /** Some of it only for those who import it: names like `open` and `read` are common. */
+        private val ASKED = mapOf("darwin.swift" to setOf("Darwin", "Glibc", "Musl", "Bionic", "Android", "Foundation", "Dispatch"))
+        private val IMPORT = Regex("^\\s*(?:@\\w+\\s+)?import\\s+(\\w+)", RegexOption.MULTILINE)
         private val WRAPPERS = setOf("State", "Binding", "Published", "StateObject", "ObservedObject", "EnvironmentObject", "Environment", "AppStorage", "Bindable", "ObservationIgnored")
         private val STATES = setOf("State", "StateObject", "EnvironmentObject", "Environment", "AppStorage")
         private val SILENT = setOf("ViewBuilder", "MainActor", "objc", "discardableResult", "available", "code", "mod", "inlinable", "FocusState", "preconcurrency", "usableFromInline", "frozen", "nonobjc", "inline", "autoclosure", "escaping", "Sendable", "Test", "Suite", "_silgen_name", "_optimize", "_semantics", "_transparent", "backDeployed", "warn_unqualified_access", "resultBuilder", "dynamicMemberLookup", "objcMembers", "unchecked", "_specialize", "_effects", "exclusivity", "safe", "unsafe")

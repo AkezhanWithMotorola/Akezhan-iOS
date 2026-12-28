@@ -305,7 +305,7 @@ abstract class Names(protected val pkg: String, protected val main: String) {
     }
 
     protected companion object {
-        val MODULES = setOf("Swift", "Foundation", "SwiftUI", "TSCBasic", "Combine")
+        val MODULES = setOf("Swift", "Foundation", "SwiftUI", "TSCBasic", "Combine", "Darwin", "Glibc", "Dispatch", "AVFoundation")
         val KINDS = mapOf("Int" to "", "Int64" to "", "Int32" to "", "UInt" to "", "UInt64" to "", "Int8" to "i8", "Int16" to "i16", "UInt8" to "u8", "UInt16" to "u16", "UInt32" to "u32")
         val COUNT = arrayOf("", "", "Two", "Three", "Four", "Five", "Six")
         val TRAITS = setOf("Equatable", "Hashable", "Comparable", "Numeric", "AdditiveArithmetic", "BinaryInteger", "FloatingPoint", "Identifiable", "CustomStringConvertible", "Sendable", "Codable", "AnyObject", "CaseIterable", "RawRepresentable", "FixedWidthInteger", "SignedNumeric", "SignedInteger", "UnsignedInteger", "BinaryFloatingPoint", "Strideable", "LosslessStringConvertible", "OptionSet", "SetAlgebra", "CustomDebugStringConvertible") + listOf("Nil", "Boolean", "Integer", "Float", "UnicodeScalar", "ExtendedGraphemeCluster", "String", "Array", "Dictionary").map { "ExpressibleBy${it}Literal" }

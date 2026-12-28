@@ -208,7 +208,7 @@ class Choice(private val all: List<Token>) {
         private fun version(s: String) = s.split('.').map { it.toIntOrNull() ?: 0 }
         private fun compare(a: List<Int>, b: List<Int>): Int { for (k in 0 until maxOf(a.size, b.size)) { val c = a.getOrElse(k) { 0 }.compareTo(b.getOrElse(k) { 0 }); if (c != 0) return c }; return 0 }
     }
-    private companion object { val HERE = listOf(6, 2); val MODULES = setOf("Android", "Bionic", "Foundation", "SwiftUI", "StdlibUnittest", "_Concurrency", "Observation") }
+    private companion object { val HERE = listOf(6, 2); val MODULES = setOf("Android", "Glibc", "Dispatch", "Bionic", "Foundation", "SwiftUI", "StdlibUnittest", "_Concurrency", "Observation") }
 }
 
 // ---- what the parser makes of it ----

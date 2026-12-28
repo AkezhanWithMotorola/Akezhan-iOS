@@ -333,7 +333,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         "..<", "..." -> range(e, want)
         "===", "!==" -> { val r = Row(); r.add { ev(e.a) }; r.add { ev(e.b, r.all[0].type) }; V("(${r.all[0].code} ${if (e.op == "===") "==" else "!="} ${r.all[1].code})", BOOL) }
         else -> {
-            val hint = want?.real()?.let { if (it is Opt) it.of.real() else it }?.takeIf { e.op in SUMS && (it.number() || it.isA("String") || it.isA("Array")) }
+            val hint = want?.real()?.let { if (it is Opt) it.of.real() else it }?.takeIf { e.op in SUMS && (it.number() || it.isA("String") || it.isA("Array") || implicit(e.a) && (it as? Nom)?.decl?.members?.get(e.op) != null) }
                 ?: DOUBLE.takeIf { e.op in SUMS && literal(e) && real(e) }
             val row = Row()
             if (e.op.endsWith("<<") || e.op.endsWith(">>")) { row.add { ev(e.a, want?.takeIf { literal(e.a) && it.number() }) }; row.add { ev(e.b, if (literal(e.b)) INT else null) } }
@@ -402,7 +402,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
 
     protected fun userOperators(op: String, x: T, y: T): List<Found> {
         val all = ArrayList<Found>()
-        for (t in listOf(x, y)) { val n = t.real().let { if (it is Opt) it.of.real() else it }; if (n is Par || (n is Nom && !n.decl.library) || (n is Nom && n.decl.kind == "struct")) lookup(n, op).filter { it.member.owner?.library != true && !it.member.requirement }.forEach { f -> if (all.none { it.member === f.member }) all += f } }
+        for (t in listOf(x, y)) { val n = t.real().let { if (it is Opt) it.of.real() else it }; if (n is Par || (n is Nom && !n.decl.library) || (n is Nom && (n.decl.kind == "struct" || n.decl.members[op] != null))) lookup(n, op).filter { (it.member.owner?.library != true || it.member.code != null) && !it.member.requirement }.forEach { f -> if (all.none { it.member === f.member }) all += f } }
         globals.members[op]?.forEach { all += Found(it, emptyMap()) }
         return all.filter { f -> f.member.params.size == 2 }.filter { f -> trial { val w = f.with + f.member.generics.associateWith { Hole() }; fits(x, f.member.params[0].type.with(w)) >= 0 && fits(y, f.member.params[1].type.with(w)) >= 0 } == true }
     }
@@ -869,6 +869,8 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
                         if (c.any { it.member.function }) {
                             c = c.filter { it.member.function }
                             val b = a[1] as V?
+                            // stat(path, &s) is a function of C, stat() makes the struct of the same name
+                            if (labelled(c, e.args).isEmpty() && types[f.name]?.library == true) typeNamed(f.name, f.args, f.pos)?.let { return construct(it, e.args, want, e.pos) }
                             // print of the library is still there when a type has its own one
                             if (labelled(c, e.args).isEmpty()) for (g in listOf(globals, libraryGlobals)) g.members[f.name]?.map { Found(it, emptyMap()) }?.let { if (labelled(it, e.args).isNotEmpty()) return call(it, e.args, want, e.pos, null, f.name) }
                             if (libraryGlobals.members[f.name] != null && c[0].member.owner?.library != true && labelled(libraryGlobals.members[f.name]!!.map { Found(it, emptyMap()) }, e.args).isNotEmpty() && trial { call(c, e.args, want, e.pos, b, f.name) } == null) return call(libraryGlobals.members[f.name]!!.map { Found(it, emptyMap()) }, e.args, want, e.pos, null, f.name)
@@ -891,6 +893,11 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
             }
             f is DotE -> {
                 if (f.base is DollarE && f.base.name.toIntOrNull() == null) return invoke(projectedMember(f), e.args, e.pos)
+                // Darwin.close(fd): the function of the module and not the one of this type
+                if (f.base is NameE && f.base.name in MODULES && local(f.base.name) == null && typeNamed(f.base.name, emptyList(), e.pos) == null) {
+                    val c = listOf(libraryGlobals, globals).flatMap { it.members[f.name].orEmpty() }.filter { it.function }.map { Found(it, emptyMap()) }
+                    return if (c.isEmpty()) call(CallE(e.pos, NameE(f.pos, f.name, f.args, f.labels), e.args), want) else call(c, e.args, want, e.pos, null, f.name)
+                }
                 val b = f.base!!
                 val type = staticType(b)
                 if (type != null) {
@@ -1100,7 +1107,9 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
                     val k = match(f.member, args)!!
                     for ((i, l) in k.withIndex()) for (x in l) {
                         val a = args[x].value; val p = f.member.params[i].type.with(s)
-                        if (a is FuncE || a is InoutE) continue
+                        if ((a is InoutE) != f.member.params[i].shared) throw SwiftProblem(pos, "")
+                        if (a is InoutE) { val v = trial { ev(a.of) }; if (v != null && fits(v.type, p) < 0) throw SwiftProblem(pos, ""); continue }
+                        if (a is FuncE) continue
                         val v = try { ev(a, p) } catch (z: SwiftProblem) { why = z; throw z }
                         val d = fits(v.type, p); if (d < 0) throw SwiftProblem(pos, "")
                         n += d * 2
@@ -1187,6 +1196,8 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         if (m.name == "init") {
             val n = maker(m)
             if (m.outside) return V("${m.holder}.${maker(m)}($list)", t, boxed = box)
+            // a class of Android has been made already when its fields are
+            if (again && base!!.code == "super" && o?.library == true && list.isEmpty()) return V("", VOID)
             if (again) return V("${if (base!!.code == "super") "super" else base.code}.${m.java}($list)", if (m.failable) BOOL else VOID)
             val w = o!!; val ty = (of ?: w.self).with(s)
             val g = (ty.real() as Nom).args
