@@ -3,20 +3,13 @@ package com.lormusic.app.ui.components
 import com.lormusic.app.model.betaText
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.lormusic.app.data.PreferencesRepository
+import com.lormusic.app.swiftui.Items
+import com.lormusic.app.swiftui.SwiftAlert
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,42 +80,39 @@ fun BackupDialogs(onExport: () -> String, onImport: (String) -> Boolean, onDismi
             loaded.onSuccess { validate(it) }.onFailure { message = strings.betaText("readError") }
         }
     }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        shape = RoundedCornerShape(28.dp),
-        icon = { Icon(Icons.Filled.Backup, null) },
-        title = { Text(if (textMode) strings.betaText("restoreText") else strings.betaText("backup")) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (textMode) {
-                    SmoothOutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("JSON") },
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp), enabled = !busy)
-                    TextButton(onClick = { clipboard.getText()?.text?.let { text = it } }, enabled = !busy) { Text(strings.betaText("paste")) }
-                    Button(onClick = { validate(text) }, enabled = !busy && text.isNotBlank()) { Text(strings.betaText("validate")) }
-                } else {
-                    TextButton(onClick = {
-                        scope.launch {
-                            busy = true
-                            runCatching { withContext(Dispatchers.IO) { onExport() } }
-                                .onSuccess {
-                                    pendingExport = it
-                                    create.launch("AkeHook_Backup_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm")) + ".json")
-                                }.onFailure { message = strings.betaText("exportError") }
-                            busy = false
-                        }
-                    }, enabled = !busy) { Text(strings.betaText("createBackup")) }
-                    TextButton(onClick = { open.launch(arrayOf("application/json", "text/json", "text/plain", "application/octet-stream")) }, enabled = !busy) { Text(strings.betaText("restoreFile")) }
-                    TextButton(onClick = { textMode = true; message = null }, enabled = !busy) { Text(strings.betaText("restoreText")) }
-                }
-                if (busy) Box(Modifier.fillMaxWidth(), androidx.compose.ui.Alignment.Center) { com.lormusic.app.ui.components.IosSpinner() }
-                message?.let { Text(it) }
+    SwiftAlert(
+        title = if (textMode) strings.betaText("restoreText") else strings.betaText("backup"),
+        confirmLabel = if (textMode) strings.betaText("validate") else strings.betaText("close"),
+        cancelLabel = if (textMode) strings.betaText("back") else null,
+        confirmEnabled = !textMode || text.isNotBlank(),
+        busy = busy,
+        onConfirm = { if (textMode) validate(text) else onDismiss() },
+        onDismiss = { if (textMode) textMode = false else onDismiss() },
+        items = buildList {
+            if (textMode) {
+                add(Items.field("JSON", text) { text = it })
+                add(Items.button(strings.betaText("paste")) { clipboard.getText()?.text?.let { text = it } })
+            } else {
+                add(Items.button(strings.betaText("createBackup"), strong = true) {
+                    scope.launch {
+                        busy = true
+                        runCatching { withContext(Dispatchers.IO) { onExport() } }
+                            .onSuccess {
+                                pendingExport = it
+                                create.launch("AkeHook_Backup_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm")) + ".json")
+                            }.onFailure { message = strings.betaText("exportError") }
+                        busy = false
+                    }
+                })
+                add(Items.button(strings.betaText("restoreFile")) { open.launch(arrayOf("application/json", "text/json", "text/plain", "application/octet-stream")) })
+                add(Items.button(strings.betaText("restoreText")) { textMode = true; message = null })
             }
+            if (busy) add(Items.busy())
+            message?.let { add(Items.note(it)) }
         },
-        confirmButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(strings.betaText("close")) } },
-        dismissButton = { if (textMode) TextButton(onClick = { textMode = false }, enabled = !busy) { Text(strings.betaText("back")) } }
     )
     validated?.let { payload ->
-        com.lormusic.app.ui.components.IosAlertDialog(
+        SwiftAlert(
             title = strings.betaText("restoreQuestion"),
             message = summary + "\n\n" + strings.betaText("restoreWarning"),
             confirmLabel = strings.betaText("restore"),

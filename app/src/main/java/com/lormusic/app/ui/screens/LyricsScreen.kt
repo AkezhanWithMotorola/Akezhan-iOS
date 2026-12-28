@@ -1,14 +1,11 @@
 package com.lormusic.app.ui.screens
 
-import com.lormusic.app.ui.components.SmoothOutlinedTextField
-import androidx.compose.material3.Slider
 
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import com.lormusic.app.Haptic
 import com.lormusic.app.haptic
-import androidx.collection.LruCache
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.basicMarquee
@@ -18,50 +15,28 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.unit.toSize
-import com.lormusic.app.ui.components.beneath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import com.lormusic.app.ui.components.LiveSpectrum
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import com.lormusic.app.ui.components.parallax
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.lormusic.app.data.SoundCloudRepository
-import com.lormusic.app.data.YouTubeMusicRepository
-import com.lormusic.app.model.AppStrings
 import com.lormusic.app.model.LyricLine
-import com.lormusic.app.model.PlaybackContext
-import com.lormusic.app.model.PlaybackContextType
-import com.lormusic.app.model.Playlist
-import com.lormusic.app.model.RepeatMode
 import com.lormusic.app.model.Song
 import com.lormusic.app.model.LocalStrings
 import com.lormusic.app.ui.components.*
@@ -71,7 +46,6 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.kyant.backdrop.backdrops.layerBackdrop as playerLayerBackdrop
 
-import io.github.ntvien.liquidglass.liquidGlass as modernLiquidGlass
 
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.drawscope.clipPath

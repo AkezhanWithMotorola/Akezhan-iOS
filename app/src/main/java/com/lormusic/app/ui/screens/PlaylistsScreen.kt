@@ -1,7 +1,8 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.swiftui.Items
+import com.lormusic.app.swiftui.SwiftAlert
 import com.lormusic.app.ui.components.SmoothTextField
-import com.lormusic.app.ui.components.SmoothOutlinedTextField
 import com.lormusic.app.ui.components.LocalDialogBottomInset
 import com.lormusic.app.ui.components.LocalDialogTopInset
 
@@ -44,17 +45,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.toSize
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.lormusic.app.R
-import androidx.compose.ui.graphics.SolidColor
 import com.lormusic.app.model.LocalStrings
 import com.lormusic.app.model.PlaybackContext
 import com.lormusic.app.model.PlaybackContextType
@@ -64,7 +62,6 @@ import com.lormusic.app.model.betaText
 import com.lormusic.app.ui.components.ExpressiveHeaderBackground
 import com.lormusic.app.ui.components.IosBackChevron
 import com.lormusic.app.ui.components.SongArtwork
-import com.lormusic.app.ui.components.SongRow
 import com.lormusic.app.ui.components.AlbumAction
 import com.lormusic.app.ui.components.AlbumHero
 import com.lormusic.app.ui.components.AlbumMenu
@@ -403,8 +400,9 @@ fun PlaylistsScreen(
         var name by remember { mutableStateOf("") }
         var isUnified by remember { mutableStateOf(false) }
         val selectedSongIds = remember { mutableStateListOf<String>() }
+        val choices = remember(allSongs) { com.akezhan.swift.SwiftArray.from(allSongs) }
 
-        com.lormusic.app.ui.components.IosPromptDialog(
+        SwiftAlert(
             title = strings.newPlaylistDialogTitle, confirmLabel = strings.create, cancelLabel = strings.cancel,
             confirmEnabled = name.isNotBlank(), onDismiss = { showCreateDialog = false },
             onConfirm = {
@@ -412,79 +410,18 @@ fun PlaylistsScreen(
                 if (isUnified && onCreateUnifiedPlaylist != null) onCreateUnifiedPlaylist(name.trim(), initial)
                 else onCreatePlaylist(name.trim(), initial)
                 showCreateDialog = false
-            }
-        ) {
-
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    SmoothOutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text(strings.playlistNameLabel) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { isUnified = !isUnified }
-                    ) {
-                        Checkbox(
-                            checked = isUnified,
-                            onCheckedChange = { isUnified = it }
-                        )
-                        Text(
-                            text = strings.createUnifiedPlaylist,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "${strings.addTracksButton} (${selectedSongIds.size}):",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
-                        itemsIndexed(allSongs, key = { _, s -> s.id }) { _, s ->
-                            val checked = selectedSongIds.contains(s.id)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        if (checked) selectedSongIds.remove(s.id)
-                                        else selectedSongIds.add(s.id)
-                                    }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(
-                                    checked = checked,
-                                    onCheckedChange = {
-                                        if (checked) selectedSongIds.remove(s.id)
-                                        else selectedSongIds.add(s.id)
-                                    }
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        s.artist,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-        }
+            },
+            songs = allSongs,
+            items = listOfNotNull(
+                Items.field(strings.playlistNameLabel, name) { name = it },
+                Items.turn(strings.createUnifiedPlaylist, isUnified) { isUnified = !isUnified },
+                if (choices.isEmpty()) null else Items.songs("${strings.addTracksButton} (${selectedSongIds.size})", choices, selectedSongIds) { if (!selectedSongIds.remove(it)) selectedSongIds.add(it) },
+            ),
+        )
     }
 
     if (showUnifiedInfoDialog) {
-        com.lormusic.app.ui.components.IosAlertDialog(
+        SwiftAlert(
             title = strings.unifiedPlaylistInfoTitle,
             message = strings.unifiedPlaylistInfoDesc,
             confirmLabel = strings.understood,
@@ -852,7 +789,7 @@ private fun PlaylistDetailContent(
     }
 
     pendingRemoval?.let { track ->
-        com.lormusic.app.ui.components.IosAlertDialog(
+        SwiftAlert(
             title = strings.betaText("removePlaylistTrackTitle"),
             message = strings.betaText("removePlaylistTrackDesc").format(track.title, playlist.name),
             confirmLabel = strings.removeFromPlaylist,
@@ -867,7 +804,7 @@ private fun PlaylistDetailContent(
     }
 
     if (showDeleteConfirmDialog) {
-        com.lormusic.app.ui.components.IosAlertDialog(
+        SwiftAlert(
             title = strings.deletePlaylistConfirmTitle,
             message = strings.deletePlaylistConfirmMessage.format(playlist.name),
             confirmLabel = strings.deletePlaylist,

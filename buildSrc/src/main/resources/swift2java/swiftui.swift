@@ -35,8 +35,23 @@
     init(hue: Double, saturation: Double, brightness: Double, opacity: Double = 1)
     init(white: Double)
     @code("Node.color($0)") init(_ name: String)
+    @code("Node.color($0)") init(_ system: UIColor)
     @code("Node.color(\"accent\")") static var accentColor: Color { get }
     @code("Node.of(\"Color+\", $self, $0)") func opacity(_ v: Double) -> Color
+}
+/// The colours which the system has for grounds and fills: `Color(.systemBackground)`.
+@java("String", "String") @words struct UIColor: Hashable {
+    static var systemBackground: UIColor { get }
+    static var secondarySystemBackground: UIColor { get }
+    static var systemGroupedBackground: UIColor { get }
+    static var secondarySystemGroupedBackground: UIColor { get }
+    static var tertiarySystemGroupedBackground: UIColor { get }
+    static var systemFill: UIColor { get }
+    static var secondarySystemFill: UIColor { get }
+    static var tertiarySystemFill: UIColor { get }
+    static var separator: UIColor { get }
+    static var label: UIColor { get }
+    static var secondaryLabel: UIColor { get }
 }
 @node struct LinearGradient: View, ShapeStyle {
     init(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint)
@@ -406,6 +421,11 @@ struct EnvironmentValues {
     static var inline: PickerStyle { get }
     static var wheel: PickerStyle { get }
 }
+@java("String", "String") @words struct ScrollBounceBehavior: Hashable {
+    static var automatic: ScrollBounceBehavior { get }
+    static var always: ScrollBounceBehavior { get }
+    static var basedOnSize: ScrollBounceBehavior { get }
+}
 @java("String", "String") @words struct TextFieldStyle: Hashable {
     static var roundedBorder: TextFieldStyle { get }
     static var plain: TextFieldStyle { get }
@@ -511,6 +531,8 @@ extension View {
     @code("Node.mod($self, \"swipeActions\", $0)") func swipeActions(@ViewBuilder content: () -> Content) -> some View
     @mod func contextMenu(@ViewBuilder menuItems: () -> Content) -> some View
     @mod func listStyle(_ s: ListStyle) -> some View
+    @mod func scrollBounceBehavior(_ b: ScrollBounceBehavior) -> some View
+    @mod func onSubmit(_ action: () -> Void) -> some View
     @mod func scrollContentBackground(_ v: Visibility) -> some View
     @mod func listRowBackground(_ c: Color?) -> some View
     @mod func listRowSeparator(_ v: Visibility) -> some View

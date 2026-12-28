@@ -16,7 +16,6 @@ import com.lormusic.app.ui.components.AnchoredBubbleMenu
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -24,17 +23,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.lormusic.app.Haptic
 import com.lormusic.app.haptic
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,7 +42,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -56,7 +51,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lormusic.app.ui.components.ExpressiveHeaderBackground
-import com.lormusic.app.ui.components.ExpressiveSearchTitle
 import com.lormusic.app.ui.components.expressiveColors
 import com.lormusic.app.data.AlphaNumericComparator
 import com.lormusic.app.model.LibraryFilter
@@ -65,16 +59,12 @@ import com.lormusic.app.model.Song
 import com.lormusic.app.model.PlaybackContext
 import com.lormusic.app.model.PlaybackContextType
 import com.lormusic.app.model.SortOption
-import com.lormusic.app.ui.components.ExpressiveLoadingIndicator
 import com.lormusic.app.ui.components.SongRow
 import com.lormusic.app.ui.components.appBackdropSource
 import com.lormusic.app.ui.components.isLiquidGlassSupported
-import com.lormusic.app.ui.components.liquidGlass
 import com.lormusic.app.ui.components.liquidGlassBubble
 import com.lormusic.app.ui.components.rememberSmoothFlingBehavior
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 
 private const val HIDDEN_FOLDER_NAME = "__hidden__"
@@ -125,6 +115,7 @@ fun LibraryScreen(
     var showMoreMenu by remember { mutableStateOf(false) }
     var converter by rememberSaveable { mutableStateOf(false) }
     if (converter) com.lormusic.app.ConverterDialog { converter = false }
+    val forYou = com.lormusic.app.swiftui.rememberForYou()
     var activeJoke by remember { mutableStateOf<BetaTesterJoke?>(null) }
     var showMathNotes by rememberSaveable { mutableStateOf(false) }
     val converterTitle = com.lormusic.app.beta190Text("Видео в аудио", "Video to audio", "Відео в аудіо", "Video zu Audio", "Wideo na audio")
@@ -344,7 +335,7 @@ fun LibraryScreen(
 
                     if (searchQuery.isBlank() && selectedFilter == LibraryFilter.ALL) item(key = "for_you") {
                         LaunchedEffect(Unit) { kotlinx.coroutines.delay(1200); onSuggestions(false) }
-                        com.lormusic.app.ui.components.SuggestionShelves(com.lormusic.app.service.Suggestions.shelves, com.lormusic.app.service.Suggestions.filling, currentSong,
+                        com.lormusic.app.swiftui.SwiftForYou(forYou, com.lormusic.app.service.Suggestions.shelves, com.lormusic.app.service.Suggestions.filling, currentSong, isPlaying, 12.dp,
                             { list, index, title -> onPlayQueue(list, index, false, PlaybackContext(PlaybackContextType.RADIO, title)) }, onSongMoreClick, { onSuggestions(true) }, Modifier.padding(bottom = 10.dp))
                     }
                     itemsIndexed(

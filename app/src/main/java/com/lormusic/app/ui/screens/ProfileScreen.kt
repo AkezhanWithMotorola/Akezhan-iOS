@@ -1,8 +1,9 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.swiftui.Items
+import com.lormusic.app.swiftui.SwiftAlert
 import kotlinx.coroutines.launch
 import com.lormusic.app.ui.components.meltAnchor
-import com.lormusic.app.ui.components.SmoothOutlinedTextField
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -10,7 +11,6 @@ import com.lormusic.app.ui.components.parallax
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.lormusic.app.ui.components.LocalDialogBottomInset
-import com.lormusic.app.ui.components.LocalDialogTopInset
 
 import com.lormusic.app.ui.components.LocalBottomControlsHeight
 
@@ -47,13 +47,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SpatialAudio
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -70,15 +66,10 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.lormusic.app.data.GlassStrength
@@ -92,8 +83,6 @@ import com.lormusic.app.ui.components.appBackdropSource
 import com.lormusic.app.ui.components.formatDurationShort
 import com.lormusic.app.ui.components.liquidGlassBubble
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 
 enum class SettingsCategory {
@@ -198,7 +187,6 @@ internal fun ProfileScreen(
     restoreSystemCategory: Boolean = false,
     onSystemCategoryRestored: () -> Unit = {},
     onOpenSystemDocument: (com.lormusic.app.ui.components.SystemDocument) -> Unit,
-    onOpenSwift: () -> Unit = {},
     onOpenTour: () -> Unit = {},
     onBackToLibrary: () -> Unit = {}
 ) {
@@ -210,8 +198,8 @@ internal fun ProfileScreen(
     var logoTaps by remember { mutableIntStateOf(0) }
     var developerMenu by remember { mutableStateOf(false) }
     var penguin by remember { mutableStateOf(false) }
-    if (developerMenu) AlertDialog(onDismissRequest = { developerMenu = false }, title = { Text("Меню разработчика") }, text = { Text("AkeHook " + com.lormusic.app.BuildConfig.VERSION_NAME) }, confirmButton = { TextButton(onClick = { developerMenu = false; penguin = true; awards.award(37) }) { Text("🐧") } }, dismissButton = { TextButton(onClick = { developerMenu = false }) { Text("Закрыть") } })
-    if (penguin) AlertDialog(onDismissRequest = { penguin = false }, title = { Text("Сочный пингвин 🐧") }, confirmButton = { TextButton(onClick = { penguin = false }) { Text("Закрыть") } })
+    if (developerMenu) SwiftAlert("Меню разработчика", "🐧", onConfirm = { developerMenu = false; penguin = true; awards.award(37) }, onDismiss = { developerMenu = false }, message = "AkeHook " + com.lormusic.app.BuildConfig.VERSION_NAME, cancelLabel = "Закрыть")
+    if (penguin) SwiftAlert("Сочный пингвин 🐧", "Закрыть", onConfirm = { penguin = false }, onDismiss = { penguin = false })
     var easterEggStage by remember { mutableIntStateOf(0) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showAccentColorDialog by remember { mutableStateOf(false) }
@@ -1162,7 +1150,7 @@ internal fun ProfileScreen(
                     val tint = androidx.compose.ui.graphics.lerp(scheme.primary, glow, .55f)
                     val card = androidx.compose.ui.graphics.lerp(scheme.surfaceContainer, glow, .10f).copy(alpha = .85f)
 
-                    if (confirmGithub) com.lormusic.app.ui.components.IosAlertDialog(
+                    if (confirmGithub) SwiftAlert(
                         title = systemLabels.openGithub,
                         message = repository,
                         confirmLabel = systemLabels.open,
@@ -1260,8 +1248,6 @@ internal fun ProfileScreen(
                                 var playing by rememberSaveable { mutableStateOf(false) }
                                 com.lormusic.app.checkers.CheckersCard { playing = true }
                                 if (playing) com.lormusic.app.checkers.CheckersDialog { playing = false }
-                                Spacer(Modifier.height(12.dp))
-                                com.lormusic.app.swiftui.SwiftCard(onOpenSwift)
                                 Spacer(Modifier.height(16.dp))
                                 Surface(
                                     shape = RoundedCornerShape(24.dp),
@@ -1598,7 +1584,7 @@ internal fun ProfileScreen(
         )
     }
     if (showLiquidGlassWarning != null) {
-        com.lormusic.app.ui.components.IosAlertDialog(
+        SwiftAlert(
             title = strings.liquidGlassUnavailableTitle,
             message = showLiquidGlassWarning.orEmpty(),
             confirmLabel = strings.understood,
@@ -1927,32 +1913,18 @@ private fun BetaTesterPasswordDialog(onUnlock: (String) -> Boolean, onDismiss: (
         if (onUnlock(password)) onDismiss() else rejected = true
     }
 
-    com.lormusic.app.ui.components.IosAlertDialog(
+    SwiftAlert(
         title = strings.betaText("betaJokesPasswordTitle"),
         confirmLabel = strings.betaText("betaJokesUnlock"),
         cancelLabel = strings.cancel,
         confirmEnabled = password.isNotEmpty(),
         onConfirm = { submit() },
         onDismiss = onDismiss,
-    ) {
-        SmoothOutlinedTextField(
-            value = password,
-            onValueChange = {
-                password = it
-                rejected = false
-            },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(strings.betaText("betaJokesPasswordLabel")) },
-            singleLine = true,
-            isError = rejected,
-            supportingText = {
-                if (rejected) Text(strings.betaText("betaJokesPasswordError"))
-            },
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
-        )
-    }
+        items = listOfNotNull(
+            Items.field(strings.betaText("betaJokesPasswordLabel"), password, secret = true, wrong = rejected) { password = it; rejected = false },
+            if (rejected) Items.wrong(strings.betaText("betaJokesPasswordError")) else null,
+        ),
+    )
 }
 
 private fun settingsCategoryIcon(category: SettingsCategory) = when (category) {

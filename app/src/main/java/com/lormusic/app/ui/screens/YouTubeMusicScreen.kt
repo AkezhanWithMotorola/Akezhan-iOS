@@ -1,5 +1,7 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.swiftui.Items
+import com.lormusic.app.swiftui.SwiftAlert
 import com.lormusic.app.ui.components.SmoothTextField
 import com.lormusic.app.ui.components.topBackdropBlur
 import com.lormusic.app.ui.components.LocalDialogBottomInset
@@ -10,23 +12,16 @@ import com.lormusic.app.ui.components.LocalBottomControlsHeight
 
 import com.lormusic.app.model.LocalStrings
 
-import android.annotation.SuppressLint
-import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import com.lormusic.app.Haptic
 import com.lormusic.app.haptic
-import android.view.ViewGroup
 import com.lormusic.app.data.mergeYouTubeSessionCookies
 import com.lormusic.app.data.isYouTubeMusicPage
 import com.lormusic.app.model.betaText
-import androidx.compose.ui.graphics.SolidColor
 import android.webkit.CookieManager
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -73,8 +68,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.lormusic.app.data.YouTubeMusicRepository
 import com.lormusic.app.model.GoogleAccountProfile
@@ -84,8 +77,6 @@ import com.lormusic.app.model.Playlist
 import com.lormusic.app.model.Song
 import com.lormusic.app.ui.components.*
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import org.json.JSONObject
 
@@ -2089,7 +2080,7 @@ private fun YtLibrariesTab(
     }
 
     if (showCreateDialog) {
-        com.lormusic.app.ui.components.IosPromptDialog(
+        SwiftAlert(
             title = strings.newPlaylistDialogTitle,
             confirmLabel = strings.create, cancelLabel = strings.cancel,
             confirmEnabled = newPlaylistName.isNotBlank(),
@@ -2100,20 +2091,9 @@ private fun YtLibrariesTab(
                     newPlaylistName = ""
                     showCreateDialog = false
                 }
-            }
-        ) {
-            SmoothTextField(value = newPlaylistName, onValueChange = { newPlaylistName = it }, singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 12.dp, vertical = 10.dp),
-                decorationBox = { inner ->
-                    Box {
-                        if (newPlaylistName.isEmpty()) Text(strings.playlistNameLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        inner()
-                    }
-                })
-        }
+            },
+            items = listOf(Items.field(strings.playlistNameLabel, newPlaylistName) { newPlaylistName = it }),
+        )
     }
 }
 

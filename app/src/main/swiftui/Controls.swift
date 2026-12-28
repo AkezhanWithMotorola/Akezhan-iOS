@@ -378,7 +378,7 @@ struct Segments: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Color("faintFill"))
                 if at >= 0 {
-                    Capsule().fill(Color("raised"))
+                    Capsule().fill(Color("thumb"))
                         .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
                         .frame(width: each, height: 32)
                         .offset(x: 2 + each * Double(at))

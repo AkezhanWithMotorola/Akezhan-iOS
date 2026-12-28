@@ -28,6 +28,7 @@
     @code("$self.setFocusable(true); $self.setFocusableInTouchMode(true); if (android.os.Build.VERSION.SDK_INT >= 26) $self.setDefaultFocusHighlightEnabled(false)") func takesFocus()
     func requestFocus() -> Bool
     func invalidate()
+    @code("if ($self.getParent() != null) $self.getParent().requestDisallowInterceptTouchEvent(true)") func keepFinger()
     func postInvalidateOnAnimation()
     @code("$self.postOnAnimationDelayed($0, $1)") func after(_ r: Work, _ milliseconds: Int)
     @code("$self.removeCallbacks($0)") func cancel(_ r: Work)

@@ -26,8 +26,8 @@ android {
         val verifySite = providers.gradleProperty("akehook.verify").orNull.orEmpty()
         require(verifySite.isEmpty() || Regex("https://[a-z0-9.-]+").matches(verifySite)) { "akehook.verify must be an address like https://name.vercel.app" }
         buildConfigField("String", "VERIFY_SITE", "\"$verifySite\"")
-        versionCode = 143
-        versionName = "2.13.0"
+        versionCode = 144
+        versionName = "2.14.0"
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")

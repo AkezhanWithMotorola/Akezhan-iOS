@@ -29,6 +29,10 @@ final class Look {
     var progress = "circular"
     var list = "insetGrouped"
     var bare = false
+    /// A page which fits as it is does not give way to the finger: `.scrollBounceBehavior(.basedOnSize)`.
+    var stiff = false
+    /// `.onSubmit`: what the last key of the keyboard does.
+    var submit: (() -> Void)?
     var objects: [Any] = []
     var page: PagePiece?
     var nav: NavPiece?
@@ -73,6 +77,8 @@ final class Look {
         l.side = side
         l.gap = gap
         l.lines = lines
+        l.stiff = stiff
+        l.submit = submit
         l.between = between
         l.on = on
         l.noLabels = noLabels
@@ -226,6 +232,8 @@ final class Peeled {
         case "labelsHidden": mine().noLabels = true
         case "sliderThumbVisibility": mine().noThumb = n.text(0) == "hidden"
         case "listStyle": mine().list = n.text(0) ?? "insetGrouped"
+        case "scrollBounceBehavior": mine().stiff = n.text(0) == "basedOnSize"
+        case "onSubmit": mine().submit = n.act(0)
         case "scrollContentBackground": mine().bare = n.text(0) == "hidden"
         case "buttonStyle": mine().button = n.any(0)
         case "pickerStyle": mine().picker = n.text(0) ?? "menu"

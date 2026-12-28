@@ -1,9 +1,17 @@
 # swift2java
 
 Translates Swift, SwiftUI screens included, into Java while the app is being built. No Swift code runs on the phone: `app/src/main/swift/*.swift` becomes
-`com.akezhan.screens.*` (Java). What draws them is Swift as well: `app/src/main/swiftui/*.swift`, an open SwiftUI of about 5 900 lines, becomes `com.akezhan.ui.*`. Layout, letters, backgrounds,
+`com.akezhan.screens.*` (Java). What draws them is Swift as well: `app/src/main/swiftui/*.swift`, an open SwiftUI of about 6 800 lines, becomes `com.akezhan.ui.*`. Layout, letters, backgrounds,
 blur, glass, buttons, lists, pages, sheets, springs and touches are all in there, and so is the Android view it is drawn on, with its
-keyboard, touches and screen reader. Kotlin only holds the door open: three composables, because a composable cannot be called from anywhere else.
+keyboard, touches and screen reader. Kotlin only holds the door open: a few composables, because a composable cannot be called from anywhere else.
+
+There is no interface of its own in Swift. Swift moves into the app piece by piece; so far it draws
+
+- the questions (`Ask.swift`): deleting, new playlists, keys, passwords, backups. They look the same in every style of the app,
+- the mixes on the first page (`ForYou.swift`),
+- the words of a song, on their page and in the bar under the player (`app/src/main/swiftui/Lyrics.swift`).
+
+Sheets, menus and all other pages are still Compose.
 
     app/src/main/swift/*.swift    →  translateSwiftDebug / …Release    →  app/build/generated/java/…/com/akezhan/screens/*.java
     app/src/main/swiftui/*.swift  →  translateSwiftUiDebug / …Release  →  app/build/generated/java/…/com/akezhan/ui/*.java
@@ -16,16 +24,16 @@ keyboard, touches and screen reader. Kotlin only holds the door open: three comp
 | What draws the screens, in Swift | `app/src/main/swiftui` |
 | What it asks of the phone (declarations: `phone.swift`) | `app/src/main/java/com/akezhan/swift/ui/{Phone,Paper}.java` |
 | The phone's answer: a view with a canvas, in Swift | `app/src/main/swiftui/Host.swift` |
-| The way from the screens to the player of the app, in Swift | `app/src/main/swift/Phone.swift` |
-| The door from the app to the interface | `app/src/main/java/com/lormusic/app/swiftui/SwiftDoor.kt` |
-| Tests of the interface without a phone | `app/src/test/java/com/lormusic/app/swiftui/SwiftEngineTest.kt` |
+| The way from the app to a view in Swift | `app/src/main/swift/Door.swift` |
+| The composables of it | `app/src/main/java/com/lormusic/app/swiftui/SwiftDoor.kt` |
+| Tests of the questions and the mixes without a phone | `app/src/test/java/com/lormusic/app/swiftui/SwiftEngineTest.kt` |
 | Tests | `src/test/kotlin/swift2java`: Swift is translated, compiled by javac and run, and what it prints is compared |
 
 ## Classes of Android and of the app
 
 A `.swiftinterface` file beside the Swift files declares what is not Swift: which Java class a name stands for (`@java`), and what a call becomes (`@code`). `@base` marks a class of the library which
-may be subclassed, `@face` an interface which a Swift class may implement. `app/src/main/swiftui/Android.swiftinterface` declares the parts of Android in use, `app/src/main/swift/AkeHook.swiftinterface`
-those of the player.
+may be subclassed, `@face` an interface which a Swift class may implement. `app/src/main/swiftui/Android.swiftinterface` declares the parts of Android in use, `app/src/main/swiftui/Lyrics.swiftinterface`
+and `app/src/main/swift/AkeHook.swiftinterface` those of the app.
 
 ## What it understands
 

@@ -1,10 +1,9 @@
 package com.lormusic.app.ui.screens
 
-import com.lormusic.app.ui.components.SmoothOutlinedTextField
+import com.lormusic.app.swiftui.Items
+import com.lormusic.app.swiftui.SwiftAlert
 import androidx.compose.material3.Slider
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import com.lormusic.app.Haptic
 import com.lormusic.app.haptic
@@ -14,35 +13,28 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.toSize
 import com.lormusic.app.ui.components.beneath
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.lormusic.app.ui.components.LiveSpectrum
@@ -65,7 +57,6 @@ import com.lormusic.app.model.RepeatMode
 import com.lormusic.app.model.Song
 import com.lormusic.app.model.LocalStrings
 import com.lormusic.app.ui.components.*
-import com.lormusic.app.ui.components.backdrop.backdrops.layerBackdrop
 import com.lormusic.app.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -1069,11 +1060,10 @@ private fun AddToPlaylistOrFavoritesSheet(
     }
 
     if (showCreateDialog) {
-        com.lormusic.app.ui.components.IosPromptDialog(
+        SwiftAlert(
             title = strings.newPlaylistDialogTitle,
             confirmLabel = strings.save,
             cancelLabel = strings.cancel,
-            inScene = false, // The glass samples the page, which this player covers.
             onConfirm = {
                 val name = newPlaylistName.trim()
                 if (name.isNotBlank()) {
@@ -1086,15 +1076,8 @@ private fun AddToPlaylistOrFavoritesSheet(
                 showCreateDialog = false
                 newPlaylistName = ""
             },
-        ) {
-            SmoothOutlinedTextField(
-                value = newPlaylistName,
-                onValueChange = { newPlaylistName = it },
-                label = { Text(strings.playlistNameLabel) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
+            items = listOf(Items.field(strings.playlistNameLabel, newPlaylistName) { newPlaylistName = it }),
+        )
     }
 }
 

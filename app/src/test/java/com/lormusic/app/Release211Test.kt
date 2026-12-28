@@ -9,8 +9,7 @@ import com.lormusic.app.model.LyricLine
 import com.lormusic.app.model.LyricSpan
 import com.lormusic.app.service.Step
 import com.lormusic.app.service.stepFor
-import com.lormusic.app.ui.components.LineNow
-import com.lormusic.app.ui.components.litLetters
+import com.akezhan.ui.Main.litLetters
 import java.net.ServerSocket
 import java.util.Collections
 import kotlin.concurrent.thread
@@ -85,13 +84,13 @@ class Release211Test {
     }
 
     @Test fun `the line under the player follows the song`() {
-        var at = 0L
-        val now = LineNow(listOf(LyricLine(1000, "Do my"), LyricLine(1000, "Перевод", isTranslation = true), LyricLine(3000, "Extra"))) { at }
-        assertTrue(now.line!!.isInstrumental); at = 900; assertEquals("Do my", LineNow(now.lines) { at }.line!!.content); at = 3500; assertEquals("Extra", LineNow(now.lines) { at }.line!!.content)
-        assertTrue(now.words(now.lines[0]).isNotEmpty())
-        val plain = LineNow(listOf(LyricLine(0, "Без времени"))) { 99_000 }; assertEquals("Без времени", plain.line!!.content); assertTrue(plain.words(plain.line!!).isEmpty()); assertNull(LineNow(emptyList()) { 0 }.line)
-        val words = listOf(LyricSpan(0, 2, 1000, 2000), LyricSpan(3, 5, 2000, 3000))
-        assertEquals(0f, litLetters(words, 500), 0f); assertEquals(1f, litLetters(words, 1500), .01f); assertEquals(4f, litLetters(words, 2500), .01f); assertEquals(5f, litLetters(words, 9000), .01f)
+        fun at(lines: List<LyricLine>, time: Long) = com.akezhan.ui.LineNow.make(com.akezhan.swift.SwiftArray.from(lines), time)
+        val song = listOf(LyricLine(1000, "Do my"), LyricLine(1000, "Перевод", isTranslation = true), LyricLine(3000, "Extra"))
+        assertTrue(at(song, 0).line!!.isInstrumental); assertEquals("Do my", at(song, 900).line!!.content); assertEquals("Extra", at(song, 3500).line!!.content)
+        assertTrue(at(song, 0).words(song[0]).toList().isNotEmpty())
+        val plain = at(listOf(LyricLine(0, "Без времени")), 99_000); assertEquals("Без времени", plain.line!!.content); assertTrue(plain.words(plain.line!!).toList().isEmpty()); assertNull(at(emptyList(), 0).line)
+        val words = com.akezhan.swift.SwiftArray.of(LyricSpan(0, 2, 1000, 2000), LyricSpan(3, 5, 2000, 3000))
+        assertEquals(0.0, litLetters(words, 500), 0.0); assertEquals(1.0, litLetters(words, 1500), .01); assertEquals(4.0, litLetters(words, 2500), .01); assertEquals(5.0, litLetters(words, 9000), .01)
     }
 
     @Test fun `formats of Apple Music, also those which are new`() {

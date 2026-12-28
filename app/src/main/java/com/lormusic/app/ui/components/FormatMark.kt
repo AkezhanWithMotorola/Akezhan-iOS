@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,7 +38,7 @@ internal fun FormatMark(song: Song, played: () -> String?, color: Color) {
     }
     if (told) {
         val now = remember { played() }
-        IosAlertDialog(
+        com.lormusic.app.swiftui.SwiftAlert(
             title = beta190Text("Форматы", "Formats", "Формати", "Formate", "Formaty"), confirmLabel = "OK", onConfirm = { told = false }, onDismiss = { told = false },
             message = listOfNotNull(
                 beta190Text("В Apple Music этот альбом есть в: ", "Apple Music has this album in: ", "В Apple Music цей альбом є в: ", "Apple Music hat dieses Album in: ", "Apple Music ma ten album w: ") + all.joinToString(", ") + ".",

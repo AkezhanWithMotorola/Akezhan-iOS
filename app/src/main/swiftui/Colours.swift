@@ -123,12 +123,20 @@ func systemTone(_ name: String, _ look: Look) -> Tone {
     case "secondary": return label(look, 0.6)
     case "tertiary": return label(look, 0.3)
     case "quaternary": return label(look, dark ? 0.16 : 0.18)
+    case "label": return dark ? Tone.white : Tone.black
+    case "secondaryLabel": return dark ? tone(hex: 0xEBEBF5, 0.6) : tone(hex: 0x3C3C43, 0.6)
+    case "secondarySystemFill": return Tone(120.0 / 255, 120.0 / 255, 128.0 / 255, dark ? 0.32 : 0.16)
+    case "systemFill": return Tone(120.0 / 255, 120.0 / 255, 128.0 / 255, dark ? 0.36 : 0.2)
     case "fill": return Tone(120.0 / 255, 120.0 / 255, 128.0 / 255, dark ? 0.32 : 0.16)
-    case "faintFill": return dark ? Tone(118.0 / 255, 118.0 / 255, 128.0 / 255, 0.24) : Tone(120.0 / 255, 120.0 / 255, 128.0 / 255, 0.12)
-    case "ground": return look.dark ? Tone.black : Tone.white
-    case "groupedGround": return dark ? Tone.black : tone(hex: 0xF2F2F7)
-    case "card": return dark ? tone(hex: 0x1C1C1E) : Tone.white
+    case "faintFill", "tertiarySystemFill": return dark ? Tone(118.0 / 255, 118.0 / 255, 128.0 / 255, 0.24) : Tone(120.0 / 255, 120.0 / 255, 128.0 / 255, 0.12)
+    case "ground", "systemBackground": return look.dark ? Tone.black : Tone.white
+    case "groupedGround", "systemGroupedBackground": return dark ? Tone.black : tone(hex: 0xF2F2F7)
+    case "card", "secondarySystemGroupedBackground": return dark ? tone(hex: 0x1C1C1E) : Tone.white
+    case "secondarySystemBackground": return dark ? tone(hex: 0x1C1C1E) : tone(hex: 0xF2F2F7)
+    case "tertiarySystemGroupedBackground": return dark ? tone(hex: 0x2C2C2E) : tone(hex: 0xF2F2F7)
     case "raised": return dark ? tone(hex: 0x2C2C2E) : Tone.white
+    /// What lies in front in a row of choices.
+    case "thumb": return dark ? tone(hex: 0x636366) : Tone.white
     case "separator": return dark ? tone(hex: 0x545458, 0.6) : tone(hex: 0x3C3C43, 0.29)
     default: return look.tint
     }

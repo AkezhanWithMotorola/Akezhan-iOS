@@ -20,6 +20,8 @@ public interface Phone {
     Paper paint(Pixels p, double scale, double x, double y);
     void dry(Pixels p);
     void buzz(String kind);
+    /** The finger belongs to this place: whatever it lies in must not take it away. */
+    void keep();
     void open(String url);
     void type(String text, long from, long to, boolean secret, F3<String, Long, Long, Void> changed, F0<Void> done);
     void quiet();

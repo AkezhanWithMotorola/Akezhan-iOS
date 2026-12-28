@@ -46,10 +46,18 @@ final class Host: AndroidView, Phone {
         sheet.pens = { [unowned self] f in self.pen(f) }
         nap = Work { [unowned self] in self.invalidate() }
         watcher = Watcher { f in if isMain { f() } else { onMain(f) } }
-        changed = Changed { [unowned self] who in self.stale[ObjectIdentifier(who as AnyObject)]?() }
+        changed = Changed { [unowned self] who in self.mine { self.stale[ObjectIdentifier(who as AnyObject)]?() } }
         phone = self
         ears = Ears(self)
         screen = Screen(app, dark, close)
+    }
+
+    /** Several places of the app may be drawn in Swift at once: what is done here is meant for this one. */
+    private func mine(_ f: () -> Void) {
+        let other = phone
+        phone = self
+        f()
+        phone = other
     }
 
     // ---- frames ----
@@ -94,7 +102,13 @@ final class Host: AndroidView, Phone {
         ears.look()
     }
 
-    override func onAttachedToWindow() { super.onAttachedToWindow(); watcher.start(); invalidate() }
+    /** While it was away nothing was watched, so all is read once more. */
+    override func onAttachedToWindow() {
+        super.onAttachedToWindow()
+        watcher.start()
+        mine { for f in Array(stale.values) { f() } }
+        invalidate()
+    }
     override func onDetachedFromWindow() { watcher.stop(); super.onDetachedFromWindow() }
 
     // ---- what the views have read ----
@@ -134,6 +148,7 @@ final class Host: AndroidView, Phone {
 
     func lean(_ part: Double) { phone = self; screen.lean(part) }
     func buzz(_ kind: String) { buzzes(kind) }
+    func keep() { keepFinger() }
 
     // ---- letters ----
 
@@ -179,7 +194,7 @@ final class Host: AndroidView, Phone {
             onMain {
                 // the engine asks once more at once and finds it here
                 self.came[name] = got
-                ready()
+                self.mine(ready)
                 self.came[name] = nil
                 self.wake()
             }
@@ -209,7 +224,7 @@ final class Host: AndroidView, Phone {
         guard let c = context.clips.clip, c.count > 0 else { return "" }
         return c.text(0, context)
     }
-    func later(_ f: @escaping () -> Void) { onMain(f) }
+    func later(_ f: @escaping () -> Void) { onMain { self.mine(f) } }
     func word(_ name: String) -> String { words(name) }
     func say(_ aloud: String) { announce(aloud) }
 

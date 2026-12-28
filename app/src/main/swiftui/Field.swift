@@ -103,7 +103,10 @@ final class FieldPiece: Piece {
             self.since = Beat.now
             if self.bound.wrappedValue != t { self.bound.wrappedValue = t }
             phone.wake()
-        }, { self.screen.quiet() })
+        }, {
+            self.screen.quiet()
+            self.look.submit?()
+        })
     }
 
     func write(_ s: String) {

@@ -26,7 +26,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ElectricBolt
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,7 +37,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Alignment
 import com.lormusic.app.ui.components.parallax
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
@@ -61,12 +59,9 @@ import com.lormusic.app.ui.screens.*
 import com.lormusic.app.ui.theme.LorMusicTheme
 import com.lormusic.app.viewmodel.PlayerViewModel
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 
 class MainActivity : ComponentActivity() {
 
@@ -163,7 +158,6 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
     val lorraineWindow = com.lormusic.app.ui.components.rememberLiquidWindowState(showLorraine)
     var lorraineButton by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val updateWindow = com.lormusic.app.ui.components.rememberLiquidWindowState(playerViewModel.showUpdateDialog.value)
-    var showSwift by rememberSaveable { mutableStateOf(false) }
     var showTour by rememberSaveable { mutableStateOf(!showcaseSeen(context)) }
     var systemDocument by rememberSaveable { mutableStateOf<com.lormusic.app.ui.components.SystemDocument?>(null) }
     var restoreSystemCategory by rememberSaveable { mutableStateOf(false) }
@@ -678,7 +672,6 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                             ProfileScreen(
                                                 restoreSystemCategory = restoreSystemCategory,
                                                 onSystemCategoryRestored = { restoreSystemCategory = false },
-                                                onOpenSwift = { showSwift = true },
                                                 onOpenTour = { showTour = true },
                                                 onOpenSystemDocument = { document ->
                                                     restoreSystemCategory = true
@@ -1216,13 +1209,12 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
             } else {
                 currentStrings
             }
-            com.lormusic.app.ui.components.IosAlertDialog(
+            com.lormusic.app.swiftui.SwiftAlert(
                 title = strings.betaText(if (hide) "hideTrackTitle" else "restoreTrackTitle"),
                 message = song.title + "\n" + if (hide) strings.hideSubtitle else strings.unhideSubtitle,
                 confirmLabel = strings.betaText(if (hide) "hide" else "restoreTrackAction"),
                 cancelLabel = strings.cancel,
                 destructive = hide,
-                inScene = !showNowPlaying,
                 onConfirm = {
                     pendingTrackVisibility = null
                     playerViewModel.setSongHidden(song, hide)
@@ -1270,7 +1262,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
 
         if (playerViewModel.showAutoTagFixPrompt.value && playerViewModel.autoTagFixDetectedSongs.value.isNotEmpty()) {
             val brokenCount = playerViewModel.autoTagFixDetectedSongs.value.size
-            com.lormusic.app.ui.components.IosAlertDialog(
+            com.lormusic.app.swiftui.SwiftAlert(
                 title = currentStrings.autoTagFixPromptTitle,
                 message = currentStrings.autoTagFixPromptMessage.format(brokenCount),
                 confirmLabel = currentStrings.fixNow,
@@ -1285,7 +1277,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
 
         val showClassicRemovedNotice by playerViewModel.showClassicRemovedNotice
         if (showClassicRemovedNotice) {
-            com.lormusic.app.ui.components.IosAlertDialog(
+            com.lormusic.app.swiftui.SwiftAlert(
                 title = currentStrings.classicRemovedTitle,
                 message = currentStrings.classicRemovedMessage,
                 confirmLabel = currentStrings.classicRemovedConfirm,
@@ -1322,7 +1314,6 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
             )
         }
 
-        if (showSwift) com.lormusic.app.swiftui.SwiftDialog(playerViewModel) { showSwift = false }
         if (isOnboardingCompleted && showTour) PhoneShowcase {
             markShowcaseSeen(context)
             showTour = false

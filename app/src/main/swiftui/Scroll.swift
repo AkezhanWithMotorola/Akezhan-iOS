@@ -191,7 +191,7 @@ final class ScrollPiece: Piece {
 
     override func grabs(_ mx: Double, _ my: Double, _ t: Touching) -> Bool {
         if flat { return abs(mx) > abs(my) && rolling.most > rolling.least }
-        if abs(my) <= abs(mx) { return false }
+        if abs(my) <= abs(mx) || (look.stiff && rolling.most <= rolling.least + 0.5) { return false }
         return !(my > 0 && rolling.at <= rolling.least + 0.5 && t.chain.contains { $0 is LayerPiece })
     }
     private var lastX = 0.0

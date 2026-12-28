@@ -81,6 +81,7 @@ extension Screen {
     private func own(_ t: Touching, _ p: Piece) {
         t.owner = p
         t.spent = true
+        phone.keep()
         p.dragBegan(t)
         p.dragged(t)
     }
@@ -149,7 +150,12 @@ final class TapPiece: Wrap {
         phone.buzz("tick")
         node.act(0)?()
     }
-    override func tell(_ to: Telling, _ px: Double, _ py: Double) { tellAsOne(self, "button", to, px, py) { self.node.act(0)?() } }
+    override func tell(_ to: Telling, _ px: Double, _ py: Double) {
+        let inner = Telling()
+        for k in kids { k.tell(inner, px + k.x, py + k.y) }
+        // A ground with buttons on it is not a button itself.
+        if inner.all.contains(where: { $0.act != nil }) { to.all.append(contentsOf: inner.all) } else { tellAsOne(self, "button", to, px, py) { self.node.act(0)?() } }
+    }
 }
 
 final class HoldPiece: Wrap {

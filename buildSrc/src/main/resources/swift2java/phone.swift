@@ -151,6 +151,8 @@
     func paint(_ p: Pixels, _ scale: Double, _ x: Double, _ y: Double) -> Paper
     func dry(_ p: Pixels)
     func buzz(_ kind: String)
+    /// The finger belongs to this place: whatever it lies in must not take it away.
+    func keep()
     func open(_ url: String)
     func type(_ text: String, _ from: Int, _ to: Int, _ secret: Bool, _ changed: (String, Int, Int) -> Void, _ done: () -> Void)
     func quiet()
