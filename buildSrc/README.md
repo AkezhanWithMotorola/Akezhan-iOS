@@ -1,7 +1,7 @@
 # swift2java
 
 Translates Swift, SwiftUI screens included, into Java while the app is being built. No Swift code runs on the phone: `app/src/main/swift/*.swift` becomes
-`com.akezhan.screens.*` (Java). What draws them is Swift as well: `app/src/main/swiftui/*.swift`, an open SwiftUI of about 6 200 lines, becomes `com.akezhan.ui.*`. Layout, letters, backgrounds,
+`com.akezhan.screens.*` (Java). What draws them is Swift as well: `app/src/main/swiftui/*.swift`, an open SwiftUI of about 5 900 lines, becomes `com.akezhan.ui.*`. Layout, letters, backgrounds,
 blur, glass, buttons, lists, pages, sheets, springs and touches are all in there, and so is the Android view it is drawn on, with its
 keyboard, touches and screen reader. Kotlin only holds the door open: three composables, because a composable cannot be called from anywhere else.
 

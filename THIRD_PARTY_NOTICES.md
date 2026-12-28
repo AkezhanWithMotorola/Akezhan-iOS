@@ -114,4 +114,4 @@ Changed: cut to the most frequent words, numbers and rude words left out. The li
 ## The interface in Swift
 - `app/src/main/swiftui`: the rules of layout, springs and curves, system colours, the switch, the slider and the bordered button follow OpenSwiftUI by Kyle-Ye (MIT), https://github.com/OpenSwiftUIProject/OpenSwiftUI, written anew for swift2java. The licence: app/src/main/assets/licenses/OpenSwiftUI-MIT.txt
 - Many of the symbols there (`Symbols.swift`) are Material Icons by Google (Apache License 2.0), https://github.com/google/material-design-icons; the others are our own
-- The tests of the Swift project (Apache License 2.0 with Runtime Library Exception), https://github.com/swiftlang/swift, were only used to try the translator; nothing of them is in this repository
+- The tests of the Swift project (Apache License 2.0 with Runtime Library Exception), https://github.com/swiftlang/swift, and modules of swift-driver (Apache License 2.0 with Runtime Library Exception), https://github.com/swiftlang/swift-driver, were only used to try the translator; nothing of either is in this repository
