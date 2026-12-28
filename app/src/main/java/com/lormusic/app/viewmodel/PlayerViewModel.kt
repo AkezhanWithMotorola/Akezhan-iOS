@@ -323,19 +323,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         override fun onPlayerError(error: PlaybackException) {
             if (com.lormusic.app.service.ExternalPlaybackSession.active) return
-            val currentItem = exoPlayer.currentMediaItem
-            val hlsUri = currentItem?.localConfiguration?.uri
-            if (hlsUri?.scheme == "yt-hls") {
-                val index = exoPlayer.currentMediaItemIndex
-                val position = exoPlayer.currentPosition.coerceAtLeast(0L)
-                val fallback = currentItem.buildUpon()
-                    .setUri(hlsUri.buildUpon().scheme("yt").build())
-                    .setMimeType(null)
-                    .build()
-                exoPlayer.replaceMediaItem(index, fallback)
-                exoPlayer.seekTo(index, position)
-                exoPlayer.prepare()
-                return
+            // The player has helped itself where it could.
+            when (com.lormusic.app.service.Rescue.stepAfter(error)) {
+                com.lormusic.app.service.Step.OTHER_KIND, com.lormusic.app.service.Step.AGAIN -> return
+                com.lormusic.app.service.Step.WAIT -> {
+                    isPlaying.value = false
+                    statusMessage.value = effectiveAppLanguage.say("Нет сети. Музыка продолжится, когда она появится", "No network. The music goes on when it is back", "Немає мережі. Музика продовжиться, коли вона з’явиться",
+                        "Kein Netz. Die Musik läuft weiter, sobald es wieder da ist", "Brak sieci. Muzyka wróci razem z nią")
+                    return
+                }
+                com.lormusic.app.service.Step.SKIP -> {
+                    statusMessage.value = effectiveAppLanguage.say("SoundCloud не отдаёт этот трек, включаю следующий", "SoundCloud does not give this track, playing the next one", "SoundCloud не віддає цей трек, вмикаю наступний",
+                        "SoundCloud gibt diesen Titel nicht her, weiter mit dem nächsten", "SoundCloud nie udostępnia tego utworu, włączam następny")
+                    return
+                }
+                com.lormusic.app.service.Step.GIVE_UP -> Unit
             }
             statusMessage.value = when (effectiveAppLanguage) {
                 AppLanguage.EN -> "Failed to play track: ${error.localizedMessage ?: "source error"}"
@@ -434,19 +436,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         viewModelScope.launch {
-            var counter = 0
+            var last = android.os.SystemClock.elapsedRealtime(); var heard = 0L
             while (true) {
-                delay(100)
+                // In the pocket nobody looks at the place in the song: once in two seconds is enough for the statistics, and the phone may sleep.
+                com.lormusic.app.Strength.pause(100, away = 2000)
+                val now = android.os.SystemClock.elapsedRealtime(); val since = now - last; last = now
                 if (exoPlayer.isPlaying && !com.lormusic.app.service.ExternalPlaybackSession.active) {
                     positionMs.value = exoPlayer.currentPosition.coerceAtLeast(0L)
                     val realDur = exoPlayer.duration
                     if (realDur > 0 && realDur != durationMs.value) {
                         durationMs.value = realDur
                     }
-                    counter++
-                    if (counter >= 10) {
-                        counter = 0
-                        unsavedListeningMs += 1000L
+                    heard += since.coerceAtMost(3000)
+                    if (heard >= 1000L) {
+                        unsavedListeningMs += heard; heard = 0L
                         if (unsavedListeningMs >= 30_000L) saveListeningTime()
                     }
                 } else if (unsavedListeningMs > 0L) saveListeningTime()
@@ -530,7 +533,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 .distinctBy { it.id }
                 .take(60)
             savedYtSongs.value = updatedSaved
-            prefs.saveYtSongs(updatedSaved)
+            // Sixty songs as text: not on the thread which draws, just when the next song begins.
+            statsScope.launch { prefs.saveYtSongs(updatedSaved) }
         }
     }
 
@@ -1824,6 +1828,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             else -> "«${song.title}» сыграет следующим"
         }
     }
+
+    /** The kind of sound which is played right now, as the player reads it from the stream or the file. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun playedFormat(): String? = com.lormusic.app.data.AudioFormats.played(exoPlayer.audioFormat)
 
     fun togglePlayPause() {
         com.lormusic.app.service.ExternalPlaybackSession.end(exoPlayer)

@@ -106,6 +106,15 @@ internal class SongClock(first: Long) {
     fun rest() { exact = told.toDouble(); since = 0.0; now = told }
 }
 
+/** A clock which hears of every new place without waking the page up. */
+@Composable
+internal fun rememberSongClock(song: Any?, position: () -> Long): SongClock {
+    val ask by rememberUpdatedState(position)
+    val clock = remember(song) { SongClock(androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation(position)) }
+    LaunchedEffect(clock) { androidx.compose.runtime.snapshotFlow { ask() }.collect(clock::tell) }
+    return clock
+}
+
 /**
  * The lyrics on the whole screen, over the living colours of the cover. In the hand the song stands above them; on a wide screen the cover and the controls stand beside them.
  */
@@ -113,7 +122,7 @@ internal class SongClock(first: Long) {
 internal fun LyricsScreen(
     song: Song,
     isPlaying: Boolean,
-    positionMs: Long,
+    position: () -> Long,
     durationMs: Long,
     speed: Float,
     sourceLyrics: List<LyricLine>,
@@ -176,14 +185,13 @@ internal fun LyricsScreen(
     val timed = remember(lyrics) { lyrics.any { it.timeStampMs > 0L } }
     val synced = timed && displayMode == LyricsDisplayMode.SYNCED
 
-    val clock = remember(song.id) { SongClock(positionMs) }
-    clock.tell(positionMs)
+    val clock = rememberSongClock(song.id, position)
     LaunchedEffect(clock, isPlaying, synced, speed) {
         if (!isPlaying || !synced) { clock.rest(); return@LaunchedEffect }
         var last = withFrameNanos { it }
         while (true) withFrameNanos { clock.move((it - last) / 1e6, speed); last = it }
     }
-    LaunchedEffect(clock, positionMs) { if (!isPlaying) clock.rest() }
+    LaunchedEffect(clock, isPlaying) { if (!isPlaying) androidx.compose.runtime.snapshotFlow { position() }.collect { clock.tell(it); clock.rest() } }
     // A line comes to its place a moment before it is sung.
     val active by remember(lyrics, timed, clock) { derivedStateOf { if (!timed) -1 else lyrics.indexOfLast { !it.isTranslation && it.timeStampMs <= clock.now + 220L } } }
 
@@ -241,10 +249,10 @@ internal fun LyricsScreen(
                     }
 
                     if (shape.sideBySide) Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().displayCutoutPadding()) {
-                        Beside(song, isPlaying, positionMs, durationMs, shape.low, onTogglePlay, onPrevious, onNext, onSeekToLine, onBackToCover, cover, Modifier.weight(if (shape.low) .38f else .42f).fillMaxHeight())
+                        Beside(song, isPlaying, position, durationMs, shape.low, onTogglePlay, onPrevious, onNext, onSeekToLine, onBackToCover, cover, Modifier.weight(if (shape.low) .38f else .42f).fillMaxHeight())
                         Words(Modifier.weight(if (shape.low) .62f else .58f).fillMaxHeight())
                     } else Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                        Above(song, isPlaying, positionMs, durationMs, onTogglePlay, onPrevious, onNext, onSeekToLine, onBackToCover, cover)
+                        Above(song, isPlaying, position, durationMs, onTogglePlay, onPrevious, onNext, onSeekToLine, onBackToCover, cover)
                         Words(Modifier.weight(1f).fillMaxWidth())
                     }
                 }
@@ -516,7 +524,7 @@ private fun LyricsSource(song: Song, showSourceMenu: Boolean, show: (Boolean) ->
 
 /** The song over its lyrics, small. */
 @Composable
-private fun Above(song: Song, isPlaying: Boolean, positionMs: Long, durationMs: Long, onTogglePlay: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onSeek: (Long) -> Unit, onBack: () -> Unit, cover: @Composable (Modifier) -> Unit) {
+private fun Above(song: Song, isPlaying: Boolean, position: () -> Long, durationMs: Long, onTogglePlay: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onSeek: (Long) -> Unit, onBack: () -> Unit, cover: @Composable (Modifier) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 26.dp)) {
         Handle(onBack, Modifier.align(Alignment.CenterHorizontally))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -527,13 +535,13 @@ private fun Above(song: Song, isPlaying: Boolean, positionMs: Long, durationMs: 
             }
             Controls(isPlaying, 27.dp, 34.dp, onTogglePlay, onPrevious, onNext)
         }
-        SeekLine(positionMs, durationMs, onSeek, Modifier.fillMaxWidth().padding(top = 4.dp))
+        SeekLine(position, durationMs, onSeek, Modifier.fillMaxWidth().padding(top = 4.dp))
     }
 }
 
 /** The cover and the controls beside the lyrics. */
 @Composable
-private fun Beside(song: Song, isPlaying: Boolean, positionMs: Long, durationMs: Long, low: Boolean, onTogglePlay: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onSeek: (Long) -> Unit, onBack: () -> Unit, cover: @Composable (Modifier) -> Unit, modifier: Modifier) {
+private fun Beside(song: Song, isPlaying: Boolean, position: () -> Long, durationMs: Long, low: Boolean, onTogglePlay: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onSeek: (Long) -> Unit, onBack: () -> Unit, cover: @Composable (Modifier) -> Unit, modifier: Modifier) {
     val swell by animateFloatAsState(if (isPlaying) 1f else .9f, spring(.62f, 180f), label = "lyricsCover")
     Column(modifier.padding(start = if (low) 26.dp else 44.dp, end = if (low) 10.dp else 24.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Handle(onBack)
@@ -543,7 +551,7 @@ private fun Beside(song: Song, isPlaying: Boolean, positionMs: Long, durationMs:
         }
         Spacer(Modifier.height(if (low) 8.dp else 20.dp))
         Titles(song, !low, Modifier.fillMaxWidth())
-        SeekLine(positionMs, durationMs, onSeek, Modifier.fillMaxWidth().padding(top = 6.dp), times = !low)
+        SeekLine(position, durationMs, onSeek, Modifier.fillMaxWidth().padding(top = 6.dp), times = !low)
         Controls(isPlaying, if (low) 30.dp else 40.dp, if (low) 38.dp else 54.dp, onTogglePlay, onPrevious, onNext, if (low) 14.dp else 34.dp)
     }
 }
@@ -577,7 +585,7 @@ private fun Controls(isPlaying: Boolean, small: androidx.compose.ui.unit.Dp, lar
 
 /** A thin line which grows under the finger. */
 @Composable
-private fun SeekLine(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit, modifier: Modifier, times: Boolean = false) {
+private fun SeekLine(position: () -> Long, durationMs: Long, onSeek: (Long) -> Unit, modifier: Modifier, times: Boolean = false) {
     var held by remember { mutableStateOf<Float?>(null) }
     val thick by animateFloatAsState(if (held != null) 1f else 0f, spring(.8f, 500f), label = "seekLine")
     val length = durationMs.coerceAtLeast(1)
@@ -588,13 +596,15 @@ private fun SeekLine(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit,
         }.pointerInput(Unit) {
             detectHorizontalDragGestures({ held = (it.x / size.width).coerceIn(0f, 1f) }, { held?.let { p -> seek((p * whole).toLong()) }; held = null }, { held = null }) { change, by -> change.consume(); held = ((held ?: 0f) + by / size.width).coerceIn(0f, 1f) }
         }) {
-            val high = (4 + 5 * thick).dp.toPx(); val at = held ?: (positionMs / length.toFloat()).coerceIn(0f, 1f); val top = (size.height - high) / 2; val round = androidx.compose.ui.geometry.CornerRadius(high / 2)
+            val high = (4 + 5 * thick).dp.toPx(); val at = held ?: (position() / length.toFloat()).coerceIn(0f, 1f); val top = (size.height - high) / 2; val round = androidx.compose.ui.geometry.CornerRadius(high / 2)
             clipPath(androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, top, size.width, top + high, round)) }) {
                 drawRect(Color.White.copy(alpha = .22f)); drawRect(Color.White.copy(alpha = .7f + .3f * thick), size = androidx.compose.ui.geometry.Size(size.width * at, size.height))
             }
         }
         if (times) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val at = held?.let { (it * length).toLong() } ?: positionMs
+            // Whole seconds: the numbers do not have to be written anew ten times in each of them.
+            val second by remember(length, position) { derivedStateOf { (held?.let { (it * length).toLong() } ?: position()) / 1000 } }
+            val at = second * 1000
             fun written(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
             Text(written(at), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .55f)); Text("-" + written((length - at).coerceAtLeast(0)), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .55f))
         }

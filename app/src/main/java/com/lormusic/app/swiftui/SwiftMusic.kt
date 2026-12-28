@@ -71,6 +71,7 @@ internal class SwiftMusic(private val player: PlayerViewModel, context: Context,
     override fun getLength() = player.durationMs.value / 1000.0
     override fun getLight() = colours.first.toLong()
     override fun getDeep() = colours.second.toLong()
+    override fun getFormats(): SwiftArray<String> = SwiftArray.from(player.currentSong.value?.let(com.lormusic.app.data.AudioFormats::of).orEmpty())
 
     private fun level() = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble() / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
     fun hear() { val v = level(); if (kotlin.math.abs(v - loud) > .6 / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)) loud = v }
@@ -116,6 +117,7 @@ internal fun SwiftApp(player: PlayerViewModel, top: androidx.compose.ui.unit.Dp,
     val music = remember { connect(context); SwiftMusic(player, context, words) }
     val now = player.currentSong.value
     LaunchedEffect(now?.id, now?.albumArtUri) { if (now != null) { val c = CoverColors.of(context, now); music.colours = (c.toArgb() and 0xFFFFFF) to (androidx.compose.ui.graphics.lerp(c, Color.Black, .55f).toArgb() and 0xFFFFFF) } }
+    LaunchedEffect(now?.id) { if (now != null) com.lormusic.app.data.AudioFormats.learn(context, now) }
     LaunchedEffect(Unit) { while (true) { music.hear(); kotlinx.coroutines.delay(700) } }
     val app = remember(music) { AkeHookApp.makeMusic(music) }
     SwiftUi(app, MaterialTheme.colorScheme.background.luminance() < .5f, Modifier.fillMaxSize(), top, bottom, close = close) { name, m ->

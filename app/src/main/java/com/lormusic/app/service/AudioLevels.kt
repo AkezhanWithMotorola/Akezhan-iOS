@@ -25,14 +25,22 @@ internal class Spectrum {
     private val im = FloatArray(SIZE)
     private val window = FloatArray(SIZE) { (.5 - .5 * cos(2 * PI * it / SIZE)).toFloat() }
     private var loudest = QUIET
+    /** The turns of the transform, once for all: they used to be worked out forty times a second. */
+    private val turnRe = FloatArray(SIZE); private val turnIm = FloatArray(SIZE)
+    private val edges = FloatArray(BANDS + 1) { LOW * (HIGH / LOW).pow(it / BANDS.toFloat()) }
+
+    init {
+        var length = 2
+        while (length <= SIZE) { val half = length / 2; for (k in 0 until half) { val angle = -2 * PI * k / length; turnRe[half + k] = cos(angle).toFloat(); turnIm[half + k] = sin(angle).toFloat() }; length *= 2 }
+    }
 
     /** @param samples [SIZE] mono samples between -1 and 1. */
     fun bands(samples: FloatArray, rate: Int): FloatArray {
         for (i in 0 until SIZE) { re[i] = samples[i] * window[i]; im[i] = 0f }
         transform()
         val decibels = FloatArray(BANDS) { band ->
-            val from = (edge(band) * SIZE / rate).toInt().coerceIn(1, SIZE / 2 - 1)
-            val to = (edge(band + 1) * SIZE / rate).toInt().coerceIn(from, SIZE / 2 - 1)
+            val from = (edges[band] * SIZE / rate).toInt().coerceIn(1, SIZE / 2 - 1)
+            val to = (edges[band + 1] * SIZE / rate).toInt().coerceIn(from, SIZE / 2 - 1)
             var top = 0f
             for (i in from..to) top = max(top, re[i] * re[i] + im[i] * im[i])
             // Treble carries less energy than bass: without the slope the right side would hardly move.
@@ -43,8 +51,6 @@ internal class Spectrum {
         loudest = max(max(decibels.max(), loudest - .12f), QUIET)
         return FloatArray(BANDS) { ((decibels[it] - loudest + RANGE) / RANGE).coerceIn(0f, 1f) }
     }
-
-    private fun edge(band: Int) = LOW * (HIGH / LOW).pow(band / BANDS.toFloat())
 
     private fun transform() {
         var j = 0
@@ -58,8 +64,7 @@ internal class Spectrum {
         while (length <= SIZE) {
             val half = length / 2
             for (k in 0 until half) {
-                val angle = -2 * PI * k / length
-                val c = cos(angle).toFloat(); val s = sin(angle).toFloat()
+                val c = turnRe[half + k]; val s = turnIm[half + k]
                 for (a in k until SIZE step length) {
                     val b = a + half
                     val r = re[b] * c - im[b] * s; val q = re[b] * s + im[b] * c
@@ -144,7 +149,8 @@ internal object AudioLevels : TeeAudioProcessor.AudioBufferSink, Player.Listener
     }
 
     override fun handleBuffer(buffer: ByteBuffer) {
-        if (!known) return
+        // Nobody sees the bars while the app is away.
+        if (!known || !com.lormusic.app.Strength.visible.value) { filled = 0; return }
         val sound = buffer.asReadOnlyBuffer().order(java.nio.ByteOrder.nativeOrder()).asShortBuffer()
         while (sound.remaining() >= channels) {
             var sum = 0f
@@ -165,6 +171,8 @@ internal object AudioLevels : TeeAudioProcessor.AudioBufferSink, Player.Listener
 
     /** Renderers which let the sound pass by here on its way to the speaker, and [sound] change it during a transition. */
     fun renderers(context: Context, sound: MixSound, watched: Boolean) = object : DefaultRenderersFactory(context) {
+        // Many phones cannot read ALAC, Dolby Digital Plus or TrueHD themselves: then a decoder which comes with the app does it.
+        init { setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON) }
         override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
             TimedSink(DefaultAudioSink.Builder(context).setEnableFloatOutput(enableFloatOutput)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)

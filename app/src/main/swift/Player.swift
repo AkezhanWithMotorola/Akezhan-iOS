@@ -181,6 +181,11 @@ struct Controls: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(track.title).font(.title2.bold())
                         Text(track.artist).font(.title3).foregroundStyle(.white.opacity(0.65))
+                        if !music.formats.isEmpty {
+                            Text(music.formats.prefix(2).joined(separator: " · "))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.5))
+                        }
                     }
                     .lineLimit(1)
                     Spacer()

@@ -26,8 +26,8 @@ android {
         val verifySite = providers.gradleProperty("akehook.verify").orNull.orEmpty()
         require(verifySite.isEmpty() || Regex("https://[a-z0-9.-]+").matches(verifySite)) { "akehook.verify must be an address like https://name.vercel.app" }
         buildConfigField("String", "VERIFY_SITE", "\"$verifySite\"")
-        versionCode = 140
-        versionName = "2.10.0"
+        versionCode = 141
+        versionName = "2.11.0"
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")
@@ -68,9 +68,11 @@ android {
     packaging {
         // Packed, or the app would be twice as large. Only for phones and tablets: an emulator goes without the ears, and AutoMix hears the beat the simpler way there.
         jniLibs.useLegacyPackaging = true
-        jniLibs.excludes += listOf("lib/x86/libonnxruntime*.so", "lib/x86_64/libonnxruntime*.so", "lib/x86_64/liblitertlm*.so")
+        jniLibs.excludes += listOf("lib/x86/libonnxruntime*.so", "lib/x86_64/libonnxruntime*.so", "lib/x86_64/liblitertlm*.so", "lib/x86/libffmpegJNI.so", "lib/x86_64/libffmpegJNI.so")
     }
     compileOptions {
+        // The FFmpeg decoder asks for it.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -117,6 +119,10 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
     implementation("androidx.media3:media3-common:1.4.1")
+
+    // FFmpeg as a decoder for ALAC, E-AC-3 (Dolby Atmos) and TrueHD (GPL-3). Built for Media3 1.3.1; it uses nothing that 1.4.1 has changed.
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.3.1+2") { isTransitive = false }
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     // Runs mixingbyakezhan.onnx, the ears of AutoMix.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")

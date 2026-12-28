@@ -79,7 +79,8 @@ fun NowPlayingScreen(
     song: Song,
     isPlaying: Boolean,
     isFavorite: Boolean,
-    positionMs: Long,
+    /** The place in the song. It is asked for only where it is shown, so that the page itself rests while the song goes on. */
+    position: () -> Long,
     durationMs: Long,
     shuffleOn: Boolean,
     repeatMode: RepeatMode,
@@ -119,6 +120,8 @@ fun NowPlayingScreen(
     onPlayNext: (Song) -> Unit = {},
     onRefreshLyrics: () -> Unit,
     onLyricsShown: () -> Unit = {},
+    /** The format of the sound which is played, and where to read more about the album. */
+    playedFormat: () -> String? = { null },
     onOpenSongActions: () -> Unit,
     onOpenTagEditor: () -> Unit,
     onOpenArtistProfile: ((String) -> Unit)? = null,
@@ -165,11 +168,9 @@ fun NowPlayingScreen(
     val accentColor = MaterialTheme.colorScheme.primary
 
     val effectiveDuration = (if (durationMs > 0) durationMs else song.durationMs).coerceAtLeast(1000L)
-    val currentSliderValue = if (isDraggingSlider) {
-        sliderDragValue
-    } else {
-        positionMs.toFloat().coerceIn(0f, effectiveDuration.toFloat())
-    }
+    val placeNow by rememberUpdatedState(position)
+    val lengthNow by rememberUpdatedState(effectiveDuration)
+    val sliderValue = remember { { if (isDraggingSlider) sliderDragValue else placeNow().toFloat().coerceIn(0f, lengthNow.toFloat()) } }
 
     val coverScale by animateFloatAsState(
         targetValue = if (isPlaying) 1.0f else 0.93f,
@@ -177,18 +178,9 @@ fun NowPlayingScreen(
         label = "coverScale"
     )
 
-    val activeLyricLine = remember(lyrics, positionMs) {
-        if (lyrics.isEmpty()) null
-        else {
-            val hasSynced = lyrics.any { it.timeStampMs > 0L }
-            if (!hasSynced) {
-                lyrics.firstOrNull { !it.isTranslation }
-            } else {
-                lyrics.lastOrNull { !it.isTranslation && it.timeStampMs <= positionMs + 180L }
-                    ?: LyricLine(timeStampMs = 0L, content = "...", isInstrumental = true)
-            }
-        }
-    }
+    // Lyrics without times cannot follow the song. When the network which finds the times is there, it does so now, and not only on the page of the lyrics.
+    val timeLyrics by rememberUpdatedState(onLyricsShown)
+    LaunchedEffect(lyrics) { if (lyrics.isNotEmpty() && lyrics.none { it.timeStampMs > 0L }) { kotlinx.coroutines.delay(2500); timeLyrics() } }
 
     val artworkColors = rememberAlbumArtGradient(song, useAlbumArtGradient || useDynamicPlayerColors)
     val cachedDominant = remember(song.id, song.albumArtUri, artworkColors) {
@@ -439,7 +431,7 @@ fun NowPlayingScreen(
                     Box(contentAlignment = Alignment.Center) {
                         if (useSquigglySlider || classicSlider) {
                             SquigglySlider(
-                                value = currentSliderValue,
+                                value = sliderValue,
                                 valueRange = 0f..effectiveDuration.toFloat(),
                                 isPlaying = isPlaying,
                                 activeColor = effectiveAccentColor,
@@ -456,8 +448,8 @@ fun NowPlayingScreen(
                                 }
                             )
                         } else {
-                            Slider(
-                                value = currentSliderValue,
+                            PlainSlider(
+                                value = sliderValue,
                                 onValueChange = {
                                     isDraggingSlider = true
                                     sliderDragValue = it
@@ -484,11 +476,7 @@ fun NowPlayingScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = formatDurationShort(currentSliderValue.toLong()),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-                        )
+                        TimeNow(sliderValue)
                         Text(
                             text = formatDurationShort(effectiveDuration),
                             style = MaterialTheme.typography.labelMedium,
@@ -683,14 +671,19 @@ fun NowPlayingScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = effectiveAccentColor,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        com.lormusic.app.ui.components.FormatMark(song, playedFormat, MaterialTheme.colorScheme.onSurface.copy(alpha = .72f))
                     }
 
                     Spacer(Modifier.height(4.dp))
 
                     LiveBottomLyricBanner(
-                        activeLine = activeLyricLine,
+                        lyrics = lyrics,
+                        position = position,
+                        speed = playbackSpeed,
+                        shown = !lyricsWindow.settled,
                         isLoadingLyrics = isLoadingLyrics,
                         isPlaying = isPlaying,
                         accentColor = effectiveAccentColor,
@@ -745,7 +738,7 @@ fun NowPlayingScreen(
             cover = {
                 if (lyricsFromCover) SongArtwork(song.coverColorSeed, Modifier.fillMaxSize(), song.albumArtUri, song.uri, cornerRadius = 0.dp, large = true)
                 else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .48f)), contentAlignment = Alignment.Center) {
-                    LiveBottomLyricBanner(activeLyricLine, isLoadingLyrics, isPlaying, effectiveAccentColor, onClick = {}, color = Color.Transparent)
+                    LiveBottomLyricBanner(lyrics, position, playbackSpeed, true, isLoadingLyrics, isPlaying, effectiveAccentColor, onClick = {}, color = Color.Transparent)
                 }
             },
         ) {
@@ -755,7 +748,7 @@ fun NowPlayingScreen(
                     cover = { Box(it) { SongArtwork(song.coverColorSeed, Modifier.fillMaxSize(), song.albumArtUri, song.uri, cornerRadius = 0.dp, large = true); com.lormusic.app.ui.components.AnimatedCover(song, isPlaying, Modifier.fillMaxSize()) } },
                     song = song,
                     isPlaying = isPlaying,
-                    positionMs = positionMs,
+                    position = position,
                     durationMs = effectiveDuration,
                     sourceLyrics = lyrics,
                     isLoading = isLoadingLyrics,
@@ -1114,8 +1107,22 @@ private fun PlayerBackground(song: Song, isPlaying: Boolean, blurredCover: Boole
 }
 
 @Composable
+private fun PlainSlider(value: () -> Float, onValueChange: (Float) -> Unit, onValueChangeFinished: () -> Unit, valueRange: ClosedFloatingPointRange<Float>) =
+    Slider(value(), onValueChange, valueRange = valueRange, onValueChangeFinished = onValueChangeFinished)
+
+/** The time which has gone by. It changes once a second. */
+@Composable
+private fun TimeNow(value: () -> Float) {
+    val text by remember(value) { derivedStateOf { formatDurationShort(value().toLong()) } }
+    Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f))
+}
+
+@Composable
 private fun LiveBottomLyricBanner(
-    activeLine: LyricLine?,
+    lyrics: List<LyricLine>,
+    position: () -> Long,
+    speed: Float,
+    shown: Boolean,
     isLoadingLyrics: Boolean,
     isPlaying: Boolean,
     accentColor: Color,
@@ -1124,6 +1131,8 @@ private fun LiveBottomLyricBanner(
     color: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
 ) {
     val strings = LocalStrings.current
+    val line = com.lormusic.app.ui.components.rememberLineNow(lyrics, position, speed, isPlaying && shown)
+    val activeLine = line.line
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = color,
@@ -1136,7 +1145,7 @@ private fun LiveBottomLyricBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -1156,7 +1165,7 @@ private fun LiveBottomLyricBanner(
                 },
                 modifier = Modifier.weight(1f),
                 label = "bottomLiveLyricAnim"
-            ) { (loading, _, content) ->
+            ) { (loading, stamp, content) ->
                 when {
                     loading -> {
                         Text(
@@ -1195,16 +1204,7 @@ private fun LiveBottomLyricBanner(
                     }
 
                     else -> {
-                        Text(
-                            text = content,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = accentColor,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        com.lormusic.app.ui.components.SungInBar(line.of(stamp, content), line, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), MaterialTheme.colorScheme.onSurface, Modifier.fillMaxWidth())
                     }
                 }
             }

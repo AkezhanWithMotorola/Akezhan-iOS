@@ -64,7 +64,7 @@ fun SnowfallOverlay(state: SnowfallState, modifier: Modifier = Modifier, running
                     state.frame.intValue++
                 }
                 // Skips every other frame on fast displays; slow flakes do not need them, falling clumps do.
-                if (state.simulation.crumbs.none { it.alive }) delay(12)
+                if (com.lormusic.app.Strength.weak) delay(24) else if (state.simulation.crumbs.none { it.alive }) delay(12)
             }
         } finally {
             state.falling = false

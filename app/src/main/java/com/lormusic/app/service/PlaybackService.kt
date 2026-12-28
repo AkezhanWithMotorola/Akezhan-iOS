@@ -121,7 +121,7 @@ object SharedPlayerHolder {
     @OptIn(UnstableApi::class)
     fun getOrCreate(context: Context): ExoPlayer {
         return exoPlayer ?: synchronized(this) {
-            exoPlayer ?: newPlayer(context, true, sound).also { exoPlayer = it; it.addListener(AudioLevels); PlayerMemory.watch(context.applicationContext, it) }
+            exoPlayer ?: newPlayer(context, true, sound).also { exoPlayer = it; it.addListener(Rescue(context, it)); it.addListener(AudioLevels); PlayerMemory.watch(context.applicationContext, it) }
         }
     }
 
@@ -148,7 +148,7 @@ object SharedPlayerHolder {
                 dataSpec
             }
         }
-        return DefaultMediaSourceFactory(resolvingDataSourceFactory)
+        return DefaultMediaSourceFactory(resolvingDataSourceFactory).setLoadErrorHandlingPolicy(Rescue.patience)
     }
 
     @OptIn(UnstableApi::class)

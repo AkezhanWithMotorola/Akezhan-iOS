@@ -266,8 +266,9 @@ private fun DrawScope.sing(laid: TextLayoutResult, shining: Map<LyricSpan, TextL
         // Between two rows nothing may reach over: it would show the edge of the other row a second time.
         val over = if (row == 0) em * .25f else 0f; val under = if (row == laid.lineCount - 1) em * .25f else 0f
         val rise = em * .055f * lit
+        // The strength is said each time: otherwise the letters keep that of whatever was written last, and the first word of a line stays pale.
         fun paint(brush: Brush, up: Float, area: Rect, grow: Float = 1f, shadow: Shadow? = null) = withTransform({ translate(0f, -up); if (grow != 1f) scale(grow, grow, Offset(area.center.x, area.bottom - em * .25f)) }) {
-            clipRect(area.left, area.top - over, area.right, area.bottom + under) { drawText(laid, brush = brush, shadow = shadow) }
+            clipRect(area.left, area.top - over, area.right, area.bottom + under) { drawText(laid, brush = brush, alpha = 1f, shadow = shadow) }
         }
         if (!shines || to - from > 24) paint(brush, lift((now - begin) / max(length, 350L).toFloat()) * rise, box)
         else {

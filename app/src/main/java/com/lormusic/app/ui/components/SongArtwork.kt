@@ -99,7 +99,7 @@ private fun cacheKilobytes() = (Runtime.getRuntime().maxMemory() / 1024 / 4).coe
 
 /** A fast scroll asks for dozens of covers at once. Decoding them all together starves the frame of CPU and memory. */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-private val artworkDispatcher = Dispatchers.IO.limitedParallelism(4)
+private val artworkDispatcher = Dispatchers.IO.limitedParallelism(if (com.lormusic.app.Strength.weak) 2 else 4)
 
 object ArtworkCache {
     // Limited by memory, not by count: 260 covers of 420 px took up to 180 MB.

@@ -34,7 +34,6 @@ object SoundCloudRepository {
     private var activeClientId: String = DEFAULT_CLIENT_ID
 
     private val clientRefreshMutex = Mutex()
-    private val transcodingsCache = ConcurrentHashMap<String, String>()
     private val trackPermalinkMap = ConcurrentHashMap<String, String>()
 
     var currentAuthToken: String? = null
@@ -120,27 +119,7 @@ object SoundCloudRepository {
             rawArt.replace("-large", "-t500x500")
         } else null
 
-        val mediaObj = obj.optJSONObject("media")
-        val transcodings = mediaObj?.optJSONArray("transcodings")
-        if (transcodings != null && transcodings.length() > 0) {
-            var selectedUrl: String? = null
-            for (i in 0 until transcodings.length()) {
-                val tc = transcodings.optJSONObject(i) ?: continue
-                val format = tc.optJSONObject("format")
-                val protocol = format?.optString("protocol", "") ?: ""
-                val tcUrl = tc.optString("url", "")
-                if (protocol == "progressive" && tcUrl.isNotBlank()) {
-                    selectedUrl = tcUrl
-                    break
-                }
-            }
-            if (selectedUrl == null) {
-                selectedUrl = transcodings.optJSONObject(0)?.optString("url", "")
-            }
-            if (!selectedUrl.isNullOrBlank()) {
-                transcodingsCache[trackId.toString()] = selectedUrl
-            }
-        }
+        know(trackId.toString(), SoundCloudTransport.forms(obj))
 
         val permalink = obj.optString("permalink_url", "").trim()
         if (permalink.isNotBlank()) {
@@ -353,20 +332,37 @@ object SoundCloudRepository {
         null
     }
 
-    fun resolveStreamUriForExoPlayer(uri: Uri): Uri = resolveStreamUri(uri, false)
+    /** Tracks which exist only as a file, and those which exist only as a playlist. */
+    private val kinds = ConcurrentHashMap<String, Boolean>()
 
-    private fun resolveStreamUri(uri: Uri, forDownload: Boolean): Uri {
-        val scheme = uri.scheme ?: return uri
-        if (scheme != "sc") return uri
+    /**
+     * Where the player finds the track [id]. A playlist and a file are read by different parts of the player, so the address says which one is meant: "sc://1.m3u8" or "sc://1".
+     * Most tracks have both; a playlist starts sooner.
+     */
+    fun playerAddress(id: String): String = if (kinds[id] == false) "sc://$id" else "sc://$id.m3u8"
 
-        val trackId = uri.schemeSpecificPart.removePrefix("//").substringBefore(".").substringBefore("?").trim()
-        if (trackId.isBlank()) return uri
-
-        val stream=SoundCloudTransport.resolve(trackId,::getClientId,{ kotlinx.coroutines.runBlocking { refreshClientIdIfNeeded() } },{cleanToken(currentAuthToken)},forDownload)
-        if(stream!=null)return Uri.parse(stream)
-
-        return uri
+    /** @throws java.io.IOException when there is no sound; its message says why. */
+    fun resolveStreamUriForExoPlayer(uri: Uri): Uri {
+        if (uri.scheme != "sc") return uri
+        val hls = uri.schemeSpecificPart.substringBefore('?').endsWith(".m3u8")
+        return stream(uri) { track -> val forms = SoundCloudTransport.forms(track); know(trackIdOf(uri), forms); SoundCloudTransport.playable(forms, hls).map { it.url } }
     }
+
+    internal fun know(id: String, forms: List<SoundCloudTransport.Form>) {
+        val list = SoundCloudTransport.playable(forms, true); val file = SoundCloudTransport.playable(forms, false)
+        // A whole file is better than a piece as a playlist.
+        if (list.isEmpty() && file.isNotEmpty() || list.firstOrNull()?.snipped == true && file.firstOrNull()?.snipped == false) kinds[id] = false else if (list.isNotEmpty()) kinds[id] = true
+    }
+
+    private fun trackIdOf(uri: Uri) = uri.schemeSpecificPart.removePrefix("//").substringBefore(".").substringBefore("?").trim()
+
+    private fun stream(uri: Uri, choose: (JSONObject) -> List<String>): Uri {
+        val trackId = trackIdOf(uri)
+        if (trackId.toLongOrNull() == null) throw SoundCloudTransport.NoStream(true)
+        return Uri.parse(SoundCloudTransport.resolve(trackId, ::getClientId, { kotlinx.coroutines.runBlocking { refreshClientIdIfNeeded() } }, { cleanToken(currentAuthToken) }, choose = choose))
+    }
+
+    private fun downloadAddress(uri: Uri): Uri = if (uri.scheme != "sc") uri else stream(uri) { SoundCloudTransport.transcodings(it, true) }
 
     suspend fun downloadTrackToPhoneWithTags(
         context: Context, song: Song, onProgress: ((Float)->Unit)? = null
@@ -375,7 +371,7 @@ object SoundCloudRepository {
         val normalized=File.createTempFile("sc-audio-", ".tmp",context.cacheDir)
         var pending:Uri?=null
         try {
-            val stream=resolveStreamUri(Uri.parse(song.uri),true).toString()
+            val stream=downloadAddress(Uri.parse(song.uri)).toString()
             require(stream.startsWith("http")){"No downloadable audio stream"}
             val hlsDuration=downloadAudio(stream,raw,onProgress)
             val (title,artist)=YouTubeMusicRepository.normalizeTrackTitleAndArtist(song.title,song.artist)

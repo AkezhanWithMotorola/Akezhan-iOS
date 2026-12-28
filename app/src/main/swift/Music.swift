@@ -36,6 +36,8 @@ protocol Music: AnyObject {
     /// The two colours of the cover, 0xRRGGBB.
     var light: Int { get }
     var deep: Int { get }
+    /// In which formats the album exists, the best first: "Lossless", "Dolby Atmos".
+    var formats: [String] { get }
 
     var volume: Double { get set }
     var speed: Double { get set }

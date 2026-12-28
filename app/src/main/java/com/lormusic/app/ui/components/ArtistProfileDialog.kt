@@ -491,6 +491,7 @@ fun ArtistProfileDialog(
                                             blurEnabled = true
                                             backgroundColor = topScrimColor
                                             blurRadius = 36.dp
+                                            if (com.lormusic.app.Strength.weak) inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(.4f)
                                             tints = listOf(HazeTint(topScrimColor.copy(alpha = 0.65f)))
                                         }
                                         .background(

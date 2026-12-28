@@ -993,7 +993,7 @@ internal fun ProfileScreen(
                                             Text(label, fontWeight = FontWeight.SemiBold)
                                             if (index == 0) Slider(.47f, {}, enabled = false)
                                             else com.lormusic.app.ui.components.SquigglySlider(
-                                                .47f, 0f..1f, index == 1, {}, {}, enabled = false, classic = index == 2
+                                                { .47f }, 0f..1f, index == 1, {}, {}, enabled = false, classic = index == 2
                                             )
                                         }
                                         RadioButton(selected = index == selectedStyle, onClick = null, modifier = Modifier.padding(start = 12.dp))

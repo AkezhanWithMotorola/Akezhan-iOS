@@ -106,3 +106,7 @@ Changed: cut to the most frequent words, numbers and rude words left out. The li
 - Similar songs come from ListenBrainz Labs (https://labs.api.listenbrainz.org) and are asked for only when they are needed
 - Pages of artists are read from Apple Music; nothing of them is in the app
 - Lyrics word by word can come from the AMLL TTML DB (https://github.com/amll-dev/amll-ttml-db). The look of Apple Music-like Lyrics was made anew, none of its code is used
+
+## Sound formats
+- FFmpeg as a decoder for ALAC, E-AC-3 and TrueHD: media3-ffmpeg-decoder 1.3.1+2 by the Jellyfin project (GPL-3.0), https://github.com/jellyfin/jellyfin-androidx-media, with FFmpeg (LGPL-2.1 or later), https://ffmpeg.org
+- In which formats an album exists is read from its open page on Apple Music; nothing that is protected there is loaded or decrypted

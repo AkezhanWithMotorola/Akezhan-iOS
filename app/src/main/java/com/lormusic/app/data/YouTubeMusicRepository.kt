@@ -737,6 +737,9 @@ object YouTubeMusicRepository {
         return Uri.parse(resolved.first)
     }
 
+    /** The address of [videoId] did not work: the next one is asked for anew. */
+    fun forgetStream(videoId: String) { streamCache.remove(videoId.trim()) }
+
     fun resolveSongStream(song: Song): Song? {
         val videoId = extractVideoId(song.uri) ?: extractVideoId(song.id)
         if (!videoId.isNullOrBlank()) {

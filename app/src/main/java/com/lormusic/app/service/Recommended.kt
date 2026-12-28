@@ -42,6 +42,8 @@ internal object Recommended {
     }
 }
 
+private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
+
 /** How the player gets to a song. */
 internal fun Song.toMediaItem(): MediaItem {
     val metadataBuilder = MediaMetadata.Builder()
@@ -54,19 +56,20 @@ internal fun Song.toMediaItem(): MediaItem {
     val effectiveUri = if (id.startsWith("yt_v_") && !isLocal) {
         "yt://${id.removePrefix("yt_v_")}"
     } else if ((id.startsWith("sc_") || isRemoteSc) && !isLocal) {
-        "sc://${id.removePrefix("sc_")}.m3u8"
+        com.lormusic.app.data.SoundCloudRepository.playerAddress(id.removePrefix("sc_"))
     } else {
         uri
     }
     val youtubeHls = effectiveUri.startsWith("yt://") &&
-        effectiveUri.removePrefix("yt://").matches(Regex("[A-Za-z0-9_-]{11}"))
+        effectiveUri.removePrefix("yt://").matches(VIDEO_ID)
     val playbackUri = if (youtubeHls) effectiveUri.replaceFirst("yt://", "yt-hls://") else effectiveUri
     val mediaItemBuilder = MediaItem.Builder()
         .setMediaId(id)
         .setUri(playbackUri)
         .setMediaMetadata(metadataBuilder.build())
 
-    if (youtubeHls || id.startsWith("sc_") || isRemoteSc || uri.startsWith("sc://") || effectiveUri.contains(".m3u8")) {
+    // Only what is a playlist may be called one: a SoundCloud track which exists as a file used to end in "Source error" here.
+    if (youtubeHls || effectiveUri.contains(".m3u8")) {
         mediaItemBuilder.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
     }
 

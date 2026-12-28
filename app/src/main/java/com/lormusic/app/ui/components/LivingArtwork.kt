@@ -148,12 +148,12 @@ internal fun LivingArtwork(song: Song, playing: Boolean, modifier: Modifier = Mo
         var last = withFrameNanos { it }
         // After a pause the last beat still fades away.
         var rest = if (playing) Float.MAX_VALUE else 1.2f
-        while (rest > 0f) withFrameNanos { now ->
+        while (rest > 0f) { withFrameNanos { now ->
             val seconds = ((now - last) / 1e9f).coerceIn(0f, .1f); last = now
             pulse.feel(AudioLevels.now(), seconds)
             time += seconds * (.55f + 1.1f * pulse.energy + .9f * pulse.beat) * min(1f, rest / 1.2f)
             if (!playing) rest -= seconds
-        }
+        }; com.lormusic.app.Strength.breathe() }
     }
     Canvas(modifier) {
         drawRect(Color.Black)

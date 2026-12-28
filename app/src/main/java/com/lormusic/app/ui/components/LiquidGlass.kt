@@ -153,6 +153,7 @@ fun Modifier.liquidGlassBubble(
             blurEnabled = true
             backgroundColor = baseSurface
             blurRadius = 52.dp
+            if (com.lormusic.app.Strength.weak) inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(.4f)
             tints = listOf(HazeTint(baseSurface.copy(alpha = 0.45f)))
         }
     } else {

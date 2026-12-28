@@ -309,6 +309,7 @@ fun LorBottomNavBar(
                                 blurEnabled = true
                                 backgroundColor = baseSurface
                                 blurRadius = 46.dp
+                                if (com.lormusic.app.Strength.weak) inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(.4f)
                                 tints = listOf(HazeTint(baseSurface.copy(alpha = 0.52f)))
                             }
                         } else {
@@ -458,6 +459,7 @@ fun LorBottomNavBar(
                                     blurEnabled = true
                                     backgroundColor = baseSurface
                                     blurRadius = 46.dp
+                                    if (com.lormusic.app.Strength.weak) inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(.4f)
                                     tints = listOf(HazeTint(baseSurface.copy(alpha = 0.54f)))
                                 }
                             } else {
@@ -676,6 +678,7 @@ fun YtMusicBottomNavBar(
                                 blurEnabled = true
                                 backgroundColor = baseSurface
                                 blurRadius = 46.dp
+                                if (com.lormusic.app.Strength.weak) inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(.4f)
                                 tints = listOf(HazeTint(baseSurface.copy(alpha = 0.52f)))
                             }
                         } else {
@@ -826,6 +829,7 @@ fun YtMusicBottomNavBar(
                                     blurEnabled = true
                                     backgroundColor = baseSurface
                                     blurRadius = 46.dp
+                                    if (com.lormusic.app.Strength.weak) inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(.4f)
                                     tints = listOf(HazeTint(baseSurface.copy(alpha = 0.54f)))
                                 }
                             } else {
@@ -1024,6 +1028,7 @@ fun ScMusicBottomNavBar(
                                 blurEnabled = true
                                 backgroundColor = baseSurface.copy(alpha = 0.55f)
                                 blurRadius = 40.dp
+                                if (com.lormusic.app.Strength.weak) inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(.4f)
                                 tints = listOf(HazeTint(baseSurface.copy(alpha = 0.55f)))
                             }
                             .background(baseSurface.copy(alpha = 0.72f))
@@ -1142,6 +1147,7 @@ fun ScMusicBottomNavBar(
                                     blurEnabled = true
                                     backgroundColor = baseSurface.copy(alpha = 0.55f)
                                     blurRadius = 40.dp
+                                    if (com.lormusic.app.Strength.weak) inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(.4f)
                                     tints = listOf(HazeTint(baseSurface.copy(alpha = 0.55f)))
                                 }
                                 .background(if (searchSelected) MaterialTheme.colorScheme.primary else baseSurface.copy(alpha = 0.72f))

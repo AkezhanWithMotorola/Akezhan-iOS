@@ -41,7 +41,8 @@ internal class StackPolicy(private val across: Boolean, private val gap: Dp, pri
             }
             val order = measurables.indices.sortedBy { bend[it] }
             order.forEachIndexed { n, i ->
-                val share = left / (order.size - n)
+                // An equal share, but never less height than the thing needs while there is enough of it: a line of large letters over small ones would be cut.
+                val share = (left / (order.size - n)).let { if (across || bend[i] >= WIDE / 2) it else maxOf(it, minOf(left, measurables[i].minIntrinsicHeight(cross))) }
                 val p = measurables[i].measure(box(if (bend[i] < WIDE / 2 && order.drop(n + 1).all { measurables[it].parentData === SPACE }) left else share, cross))
                 got[i] = p; left = (left - p.main).coerceAtLeast(0)
             }

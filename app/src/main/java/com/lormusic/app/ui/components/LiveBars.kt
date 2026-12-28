@@ -50,10 +50,10 @@ internal fun rememberLiveLevels(count: Int, active: Boolean): LiveLevels {
     LaunchedEffect(levels, active) {
         var last = withFrameNanos { it }
         val silence = FloatArray(count)
-        while (active || !levels.still) withFrameNanos { now ->
+        while (active || !levels.still) { withFrameNanos { now ->
             levels.move(if (active) gather(AudioLevels.now(), count) else silence, ((now - last) / 1e9f).coerceIn(0f, .1f))
             last = now
-        }
+        }; com.lormusic.app.Strength.breathe() }
     }
     return levels
 }

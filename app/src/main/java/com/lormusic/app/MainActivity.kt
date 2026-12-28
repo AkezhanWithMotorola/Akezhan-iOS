@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import com.lormusic.app.ui.components.underPlayer
 import com.lormusic.app.ui.components.backPreviewTransform
 import com.lormusic.app.ui.components.PreviewBackHandler as BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -410,6 +411,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .underPlayer(playerWindow)
                         .background(MaterialTheme.colorScheme.background)
                 ) {
                     val topLevelMode = when {
@@ -520,14 +522,10 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                 val currentArtist = selectedArtist
                                 if (currentArtist != null) {
                                     val artistData = playerViewModel.currentArtistProfileData.value
-                                    // This block runs ten times a second for the progress of the mini player.
                                     val artistSongs by remember(currentArtist) { derivedStateOf { playerViewModel.getArtistSongs(currentArtist) } }
                                     val topTracks by remember(currentArtist) { derivedStateOf { playerViewModel.getArtistTopTracks(currentArtist) } }
                                     val albums by remember(currentArtist) { derivedStateOf { playerViewModel.getArtistAlbums(currentArtist) } }
                                     val singles by remember(currentArtist) { derivedStateOf { playerViewModel.getArtistSingles(currentArtist) } }
-
-                                    val effectiveDur = (if (durationMs > 0) durationMs else currentSong?.durationMs ?: 1L).coerceAtLeast(1L)
-                                    val playerProgress = (positionMs.toFloat() / effectiveDur.toFloat()).coerceIn(0f, 1f)
 
                                     ArtistProfileDialog(
                                         miniPlayerHazeState = hazeState,
@@ -540,7 +538,6 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                         isPlaying = isPlaying,
                                         shuffleOn = shuffleOn,
                                         isFavorite = playerViewModel::isFavorite,
-                                        progress = playerProgress,
                                         initialAvatarUrl = artistData?.avatarUrl,
                                         enableBlur = effectiveEnableBlur,
                                         useLiquidGlass = effectiveUseLiquidGlass,
@@ -817,6 +814,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                             .align(Alignment.BottomCenter)
                             .widthIn(max = if (screen.sideBySide) 1100.dp else 640.dp)
                             .fillMaxWidth()
+                            .underPlayer(playerWindow)
                             .onSizeChanged { size -> bottomControlsHeight = with(bottomDensity) { size.height.toDp() } }
                             .imePadding() // The dock and the player ride on top of the keyboard.
                             .navigationBarsPadding()
@@ -978,7 +976,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                                     song = song,
                                                     isPlaying = isPlaying,
                                                     isFavorite = playerViewModel.isFavorite(song.id),
-                                                    progress = (positionMs.toFloat() / effectiveDur.toFloat()).coerceIn(0f, 1f),
+                                                    progress = { (positionMs.toFloat() / effectiveDur.toFloat()).coerceIn(0f, 1f) },
                                                     hazeState = hazeState,
                                                     enableBlur = effectiveEnableBlur,
                                                     useLiquidGlass = effectiveUseLiquidGlass,
@@ -1071,9 +1069,9 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                     }
                 }
 
-                com.lormusic.app.ui.components.NewYearGarland(Modifier.align(Alignment.TopCenter))
-                com.lormusic.app.ui.components.LightSnowfall(Modifier.matchParentSize().parallax(14.dp, spare = 1.08f))
-                snowfall?.let { SnowfallOverlay(it, Modifier.matchParentSize(), running = !showNowPlaying && !showTour && !lorraineWindow.settled && !updateWindow.settled) }
+                com.lormusic.app.ui.components.NewYearGarland(Modifier.align(Alignment.TopCenter).underPlayer(playerWindow))
+                com.lormusic.app.ui.components.LightSnowfall(Modifier.matchParentSize().underPlayer(playerWindow).parallax(14.dp, spare = 1.08f))
+                snowfall?.let { SnowfallOverlay(it, Modifier.matchParentSize().underPlayer(playerWindow), running = !showNowPlaying && !showTour && !lorraineWindow.settled && !updateWindow.settled) }
 
                 com.lormusic.app.ui.components.PlayerWindow(playerWindow, showNowPlaying && currentSong != null, currentSong,
                     onBack = { showNowPlaying = false }) {
@@ -1083,7 +1081,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                 song = song,
                                 isPlaying = isPlaying,
                                 isFavorite = playerViewModel.isFavorite(song.id),
-                                positionMs = positionMs,
+                                position = { positionMs },
                                 durationMs = durationMs,
                                 shuffleOn = shuffleOn,
                                 repeatMode = repeatMode,
@@ -1135,6 +1133,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                 onPlayNext = playerViewModel::playAfter,
                                 onRefreshLyrics = { playerViewModel.loadLyricsFor(song) },
                                 onLyricsShown = { playerViewModel.timeWordsOf(song) },
+                                playedFormat = playerViewModel::playedFormat,
                                 onTranslateLyrics = {
                                     val target = when (appLanguage) {
                                         AppLanguage.KK -> "kk"
