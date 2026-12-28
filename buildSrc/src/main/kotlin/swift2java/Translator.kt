@@ -14,12 +14,16 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
     /** File name to Swift in, file name to Java out. Throws the first problem unless [collect]. */
     fun run(files: Map<String, String>): Map<String, String> {
         val signs = HashMap<String, Int>()
-        for (n in listOf("swift.swift", "swiftui.swift")) read(Parser(Lexer(n, javaClass.getResource("/swift2java/$n")!!.readText()).read()).file(n), true)
+        for (n in PRELUDE) read(Parser(Lexer(n, javaClass.getResource("/swift2java/$n")!!.readText()).read()).file(n), true)
         settle()
         val units = files.map { (n, t) -> Lexer(n, t).read() }.let { l -> l.forEach { scan(it, signs) }; files.keys.zip(l).map { (n, t) -> Parser(t, signs).file(n) } }
         val loose = units.filter { u -> u.stmts.any { it !is DeclS } }
         units.forEach { read(it, false) }
         settle()
+        for (t in all.filter { !it.library } + globals) for (l in t.members.values) if (l.size > 1) l.filter { it.function && !it.enumCase }.groupBy { m -> m.java + m.params.map { p -> if (p.many) "SwiftArray" else if (p.shared) "Ref" else jt(p.type).substringBefore('<') } }
+            .values.forEach { same -> same.drop(1).forEachIndexed { i, m -> m.apart = "$${i + 2}" } }
+        // func setTitle(_:) next to var title: the setter has that name, too
+        for (t in all.filter { !it.library }) { val taken = t.members.values.flatten().filter { !it.function }.map { "set" + it.java.removeSuffix("_").cap() }.toSet(); t.members.values.flatten().filter { it.function && it.params.size == 1 && it.java in taken }.forEach { it.apart = "$" + "f" } }
         try {
             for (t in all) if (!t.library && t.outer == null) guarded { out["${t.name}.java"] = file(type(t)) }
             guarded { mainClass(loose) }
@@ -99,7 +103,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
         extensions.clear()
     }
     private fun plain(g: Generic): T? = (g.bounds.singleOrNull() as? NameRef)?.name?.takeIf { it in setOf("View", "Shape", "ShapeStyle", "ButtonStyle") && types[it]?.library == true }?.let { Nom(types[it]!!, emptyList()) }
-    private fun library(d: TypeD) = d.pos.file == "swift.swift" || d.pos.file == "swiftui.swift"
+    private fun library(d: TypeD) = d.pos.file in PRELUDE
 
     private fun around(t: TypeInfo, d: TypeD? = null): Place {
         val same = d?.where?.filter { it.same }?.associate { (it.left as NameRef).name to it.right } ?: emptyMap()
@@ -205,6 +209,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
 
     /** Adds what Swift makes by itself: init, rawValue, allCases, id. */
     private fun finish(t: TypeInfo) {
+        if (!finished.add(t)) return
         if (t.library) return
         fun add(n: String, f: Member.() -> Unit) { val m = Member(n, t, t.pos); m.f(); t.add(m) }
         val body = t.parts[0]
@@ -233,11 +238,13 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
         for (m in t.members.values.flatten()) if (m.changes && t.kind == "enum") m.holder = t.javaPath
     }
     private val finished = HashSet<TypeInfo>()
-    private fun finishClass(t: TypeInfo) { if (t.members["init"] == null) finish(t).also { finished += t } }
+    private fun finishClass(t: TypeInfo) { if (t.members["init"] == null) finish(t) }
 
     private fun above(t: TypeInfo) = t.supers.firstOrNull { it is Nom && it.decl.kind == "class" && !it.decl.library }?.let { (it as Nom).decl }
 
-    private fun stored(t: TypeInfo) = t.members.values.flatten().filter { !it.function && !it.computed && !it.fixed && !it.enumCase && !it.outside }
+    private fun stored(t: TypeInfo) = t.members.values.flatten().filter { !it.function && !it.computed && !it.fixed && !it.enumCase && !it.outside && !it.watchesAbove() }
+    /** `override var x: Int { didSet { … } }`: the value lies in the class above. */
+    private fun Member.watchesAbove() = observed && (decl as? VarD)?.let { "override" in it.mods && it.init == null } == true
 
     // ---- classes ----
 
@@ -365,6 +372,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
 
     private fun stored(t: TypeInfo, m: Member, d: VarD, at: Place, self: V) {
         val j = jt(m.type); val f = "${m.java}$"
+        if (m.watchesAbove()) return inType(at, self) { observed(m, d, "@Override public void ${setter(m)}($j value)", "super.${getter(m)}()", "super.${setter(m)}(%s);") }
         val over = ""
         if ("lazy" in d.mods) {
             inType(at, self) { val (l, v) = into { evTo(d.init ?: fail(d.pos, "a lazy variable needs a value"), m.type) }; line("public $j ${getter(m)}() {"); line("if (!${m.java}Made$) {"); lines.addAll(l); line("$f = ${bare(v)};"); line("${m.java}Made$ = true;"); line("}"); line("return $f;"); line("}") }
@@ -429,7 +437,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
             val back = if (m.failable) "boolean" else "void"
             val self = jt(t.self)
             val pub = "public"
-            line("$pub static ${pars(g)}$self make${m.java.removePrefix("init")}(${signature(m, n)}) {")
+            line("$pub static ${pars(g)}$self ${maker(m)}(${signature(m, n)}) {")
             line("final $self self = new ${self}();")
             if (m.failable) line("return self.${m.java}(${n.joinToString(", ")}) ? self : null;") else { line("self.${m.java}(${n.joinToString(", ")});"); line("return self;") }
             line("}")
@@ -654,6 +662,8 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
     }
 
     companion object {
+        /** What the translator knows from the start. */
+        private val PRELUDE = listOf("swift.swift", "swiftui.swift", "phone.swift")
         private val WRAPPERS = setOf("State", "Binding", "Published", "StateObject", "ObservedObject", "EnvironmentObject", "Environment", "AppStorage", "Bindable", "ObservationIgnored")
         private val STATES = setOf("State", "StateObject", "EnvironmentObject", "Environment", "AppStorage")
         private val SILENT = setOf("ViewBuilder", "MainActor", "objc", "discardableResult", "available", "code", "mod", "inlinable", "FocusState")

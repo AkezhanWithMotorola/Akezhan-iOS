@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
@@ -273,6 +274,17 @@ private suspend fun loadLarge(context: Context, cacheKey: String, albumArtUri: S
     kotlinx.coroutines.delay(600)
     val drawn = try { com.lormusic.app.data.CoverUpscaler.sharpen(context, cacheKey, plain.asAndroidBitmap())?.asImageBitmap() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { null }
     return (drawn ?: plain).also { largeArtwork.put(cacheKey, it) }
+}
+
+/** For whoever draws covers without Compose: what is at hand at once, and [ready] when a better one was loaded; then it is asked for again. */
+internal fun coverFor(context: Context, scope: kotlinx.coroutines.CoroutineScope, song: com.lormusic.app.model.Song, side: Int, ready: (Bitmap?) -> Unit): Bitmap? {
+    val key = artworkKey(song); val small = ArtworkCache.getBitmap(key); val large = side > LIST_ARTWORK + 60
+    val sharp = if (large) largeArtwork.get(key) else null
+    if (sharp == null && (small == null && !ArtworkCache.hasNoCover(key) || large)) scope.launch {
+        if (small == null) loadSongBitmap(context, key, song.albumArtUri, song.uri)?.let { ready(it.asAndroidBitmap()) }
+        if (large && ArtworkCache.getBitmap(key) != null) loadLarge(context, key, song.albumArtUri, song.uri)?.let { ready(it.asAndroidBitmap()) }
+    }
+    return (sharp ?: small)?.asAndroidBitmap()
 }
 
 @Composable

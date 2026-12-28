@@ -87,7 +87,9 @@ class Member(val name: String, val owner: TypeInfo?, val pos: Pos) {
             try { lazyType!!().also { typeNow = it } } finally { busy = false }
         }
         set(v) { typeNow = v }
-    val java get() = javaName(name, params.map { it.label })
+    val java get() = javaName(name, params.map { it.label }) + apart
+    /** For Java two functions are one when only the types within their generics differ. */
+    var apart = ""
 }
 
 class TypeInfo(val name: String, val kind: String, val outer: TypeInfo?, val pos: Pos, val library: Boolean) {

@@ -14,7 +14,7 @@ protocol CustomDebugStringConvertible {}
 protocol CaseIterable {}
 protocol RawRepresentable {}
 protocol Sendable {}
-protocol AnyObject {}
+@java("Object", "Object") protocol AnyObject {}
 protocol Codable {}
 protocol ObservableObject: AnyObject {}
 @java("Object", "Object") protocol Any {}

@@ -26,8 +26,8 @@ android {
         val verifySite = providers.gradleProperty("akehook.verify").orNull.orEmpty()
         require(verifySite.isEmpty() || Regex("https://[a-z0-9.-]+").matches(verifySite)) { "akehook.verify must be an address like https://name.vercel.app" }
         buildConfigField("String", "VERIFY_SITE", "\"$verifySite\"")
-        versionCode = 141
-        versionName = "2.11.0"
+        versionCode = 142
+        versionName = "2.12.0"
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")
@@ -78,13 +78,15 @@ android {
     }
 }
 
-// The screens in src/main/swift: buildSrc translates them to Java.
+// The screens in src/main/swift and what draws them, in src/main/swiftui: buildSrc translates both to Java.
 androidComponents.onVariants { variant ->
-    val translate = tasks.register<swift2java.TranslateSwift>("translateSwift" + variant.name.replaceFirstChar { it.uppercase() }) {
-        from = layout.projectDirectory.dir("src/main/swift")
-        packageName = "com.akezhan.screens"
+    for ((name, folder, target) in listOf(Triple("Swift", "swift", "com.akezhan.screens"), Triple("SwiftUi", "swiftui", "com.akezhan.ui"))) {
+        val translate = tasks.register<swift2java.TranslateSwift>("translate$name" + variant.name.replaceFirstChar { it.uppercase() }) {
+            from = layout.projectDirectory.dir("src/main/$folder")
+            packageName = target
+        }
+        variant.sources.java?.addGeneratedSourceDirectory(translate, swift2java.TranslateSwift::to)
     }
-    variant.sources.java?.addGeneratedSourceDirectory(translate, swift2java.TranslateSwift::to)
 }
 
 kotlin {
@@ -99,6 +101,7 @@ dependencies {
     testImplementation("org.json:json:20240303")
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.23.2")
     implementation("androidx.core:core-ktx:1.19.0")
+    implementation("androidx.customview:customview:1.1.0") // what a screen reader is told about a view which draws itself
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("androidx.activity:activity-compose:1.13.0")
 

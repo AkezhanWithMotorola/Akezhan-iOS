@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,7 +36,7 @@ import com.lormusic.app.model.Song
 import com.lormusic.app.ui.components.FullWindowDialog
 import com.lormusic.app.ui.components.LocalDialogBottomInset
 import com.lormusic.app.ui.components.LocalDialogTopInset
-import com.lormusic.app.ui.components.SongArtwork
+import com.lormusic.app.ui.components.coverFor
 import com.lormusic.app.ui.theme.CoverColors
 import com.lormusic.app.viewmodel.PlayerViewModel
 
@@ -120,10 +121,17 @@ internal fun SwiftApp(player: PlayerViewModel, top: androidx.compose.ui.unit.Dp,
     LaunchedEffect(now?.id) { if (now != null) com.lormusic.app.data.AudioFormats.learn(context, now) }
     LaunchedEffect(Unit) { while (true) { music.hear(); kotlinx.coroutines.delay(700) } }
     val app = remember(music) { AkeHookApp.makeMusic(music) }
-    SwiftUi(app, MaterialTheme.colorScheme.background.luminance() < .5f, Modifier.fillMaxSize(), top, bottom, close = close) { name, m ->
-        val s = music.song(name)
-        if (s != null) SongArtwork(s.coverColorSeed, m, s.albumArtUri, s.uri, cornerRadius = 0.dp, showCenterIcon = false, large = s.id == player.currentSong.value?.id) else Box(m.background(Color.Gray.copy(alpha = .2f)))
-    }
+    val scope = rememberCoroutineScope()
+    SwiftUi(app, MaterialTheme.colorScheme.background.luminance() < .5f, Modifier.fillMaxSize(), top, bottom, close, word = { phoneWord(strings, it) }) { name, px, ready -> music.song(name)?.let { coverFor(context, scope, it, px, ready) } }
+}
+
+private fun phoneWord(strings: com.lormusic.app.model.AppStrings, name: String) = when (name) {
+    "back" -> com.lormusic.app.beta190Say(strings, "Назад", "Back", "Назад", "Zurück", "Wstecz")
+    "cancel" -> com.lormusic.app.beta190Say(strings, "Отмена", "Cancel", "Скасувати", "Abbrechen", "Anuluj")
+    "delete" -> com.lormusic.app.beta190Say(strings, "Удалить", "Delete", "Видалити", "Löschen", "Usuń")
+    "copy" -> com.lormusic.app.beta190Say(strings, "Скопировать", "Copy", "Копіювати", "Kopieren", "Kopiuj")
+    "cut" -> com.lormusic.app.beta190Say(strings, "Вырезать", "Cut", "Вирізати", "Ausschneiden", "Wytnij")
+    else -> com.lormusic.app.beta190Say(strings, "Вставить", "Paste", "Вставити", "Einsetzen", "Wklej")
 }
 
 /** The way there, on the page of settings. */
@@ -131,7 +139,7 @@ internal fun SwiftApp(player: PlayerViewModel, top: androidx.compose.ui.unit.Dp,
 internal fun SwiftCard(open: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFFFF9A2E), Color(0xFFF05138), Color(0xFFD9235B)))).clickable(onClick = open).padding(horizontal = 18.dp, vertical = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) {
         Text(beta190Text("Интерфейс iOS", "iOS interface", "Інтерфейс iOS", "iOS-Oberfläche", "Interfejs iOS"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Text(beta190Text("Экраны на Swift, переведённые в Java", "Screens in Swift, translated to Java", "Екрани на Swift, перекладені на Java", "Ansichten in Swift, in Java übersetzt", "Ekrany w Swift przetłumaczone na Javę"), color = Color.White.copy(alpha = .8f), fontSize = 14.sp)
+        Text(beta190Text("Рисует сам Swift, переведённый в Java", "Drawn by Swift itself, translated to Java", "Малює сам Swift, перекладений на Java", "Von Swift selbst gezeichnet, in Java übersetzt", "Rysuje sam Swift, przetłumaczony na Javę"), color = Color.White.copy(alpha = .8f), fontSize = 14.sp)
     }
-    Icon(Symbols["swift"], null, Modifier.size(34.dp), tint = Color.White)
+    Icon(androidx.compose.material.icons.Icons.Rounded.Code, null, Modifier.size(34.dp), tint = Color.White)
 }

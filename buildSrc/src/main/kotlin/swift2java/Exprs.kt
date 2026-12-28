@@ -271,7 +271,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         return call(c.filter { it.member.params.size == 1 }, listOf(Arg(null, e.of)), want, e.pos, null, e.op)
     }
 
-    private val SUMS = setOf("+", "-", "*", "/", "%", "&+", "&-", "&*", "&", "|", "^", "<<", ">>")
+    private val SUMS = setOf("+", "-", "*", "/", "%", "&+", "&-", "&*", "&", "|", "^", "<<", ">>", "&<<", "&>>")
 
     private fun infix(e: InfixE, want: T?): V = when (e.op) {
         "&&", "||" -> logic(e)
@@ -353,7 +353,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
     private fun orElse(e: InfixE, want: T?): V {
         val a = ev(e.a, want?.let { if (it.real() is Opt) it else Opt(it) })
         val o = a.type.real() as? Opt ?: fail(e.pos, "'??' follows an optional, this is '${a.type.show()}'")
-        val whole = vague(e.b).not() && (trial { ev(e.b, a.type).type.real() is Opt } ?: false) || e.b is NilE
+        val whole = e.b is NilE || !vague(e.b) && trial { ev(e.b, o.of).type.real() !is Opt } != true && (trial { ev(e.b, a.type).type.real() is Opt } ?: false)
         val to = if (whole) a.type else o.of
         val (l, b) = into { val v = ev(e.b, to); V(convert(v, to, e.b.pos), to, calm = v.calm, boxed = whole) }
         val t = hold(a)
@@ -377,6 +377,9 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         val swap = vague(e.yes) && !vague(e.no)
         var hint = want?.takeIf { it.real() !is Hole }
         if (hint == null && swap) hint = trial { ev(e.no).type }
+        if (hint != null && (e.yes is NilE || e.no is NilE) && hint.real() !is Opt) hint = Opt(hint)
+        if (hint == null && literal(e.yes)) hint = trial { ev(e.no).type }?.takeIf { it.number() } // 0 in "x ? 0 : 1.5" is a Double
+        if (hint == null && e.no is NilE) hint = trial { ev(e.yes).type }?.let { if (it.real() is Opt) it else Opt(it) }
         val (la, a) = into { ev(e.yes, hint) }
         val (lb, b) = into { ev(e.no, hint ?: a.type) }
         val t = if (hint != null && fits(a.type, hint) >= 0 && fits(b.type, hint) >= 0) hint else if (a.type.never()) b.type else if (b.type.real() is Opt && a.type.real() !is Opt) b.type.also { fits(Opt(a.type), it) } else if (trial { fits(b.type, a.type) >= 0 } == true) a.type else if (trial { fits(a.type, b.type) >= 0 } == true) b.type else if (trial { fits(a.type, VIEW) >= 0 && fits(b.type, VIEW) >= 0 } == true) VIEW else fail(e.pos, "'${a.type.show()}' and '${b.type.show()}' stand on the sides of one ':'")
@@ -391,6 +394,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
     private fun cast(e: CastE): V {
         val t = resolve(e.type, at)
         if (e.how == "as") { val v = ev(e.of, t); return V(convert(v, t, e.pos, false), t, v.stored, v.shifting) }
+        (t.real() as? Par)?.let { fail(e.pos, "whether something is a '${it.name}' cannot be asked: Java forgets the types of generics") }
         val v = ev(e.of)
         val o = if (v.type.real() is Opt) v.code else v.code
         if (t.open || (t.real() is Nom && (t.real() as Nom).args.isNotEmpty() && fits(v.type, ANY) >= 0 && e.how == "is")) { /* the types within a list are not looked at */ }
@@ -443,6 +447,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
     private fun name(e: NameE, want: T?): V {
         if (e.name.isNotEmpty() && !e.name[0].isLetter() && e.name[0] != '_') return operatorValue(e, want)
         if (e.name == "self") return me ?: fail(e.pos, "there is no 'self' here")
+        if (e.name == "super") return V("super", at.type?.supers?.firstOrNull { it is Nom && it.decl.kind == "class" } ?: fail(e.pos, "'${at.type?.name}' has no class above it"), calm = true)
         if (e.name == "Self") return at.type!!.self.let { V(raw(it) + ".class", Meta(it), calm = true) }
         local(e.name)?.let { l ->
             if (l.function != null) return functionValue(listOf(Found(l.function, emptyMap())), want, e.pos, null)
@@ -534,6 +539,8 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         return V(code, t, !m.computed && !m.requirement || m.requirement, m.settable || b.shifting && b.stored, opt || (m.code == null && t.real() !is Nom) || (f.with.isNotEmpty() && m.type.real() is Par), b.calm && !m.computed && !m.settable && m.code == null && !m.requirement)
     }
 
+    /** A class says its name as well: static methods of a class and the one above it would hide each other. */
+    protected fun maker(m: Member) = "make" + m.java.removePrefix("init") + if (m.owner!!.supers.any { it is Nom && it.decl.kind == "class" && !it.decl.library }) "$" + m.owner.java else ""
     protected fun getter(m: Member) = if (m.owner?.library == true) m.java else if (m.name == "class") "getClass_" else "get" + m.java.removeSuffix("_").cap()
     protected fun setter(m: Member) = "set" + m.java.removeSuffix("_").cap()
 
@@ -951,6 +958,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
                 p.many -> "SwiftArray.<${jt(t, true)}>of(${l.joinToString(", ") { given[it]!!.code }})"
                 l.isEmpty() -> default(m, p, t)
                 // Object... of Java does not know what a lambda is meant to be
+                c.size > 1 && given[l[0]]!!.code == "null" && m.code == null -> "(${jt(t)}) null"
                 given[l[0]]!!.code.contains("->") && m.code?.startsWith("Node.") == true -> "(${jt(t)}) ${given[l[0]]!!.code}"
                 else -> given[l[0]]!!.code
             }
@@ -984,7 +992,7 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
         if (through != null) return V("$through.value.call($list)", t, boxed = true)
         m.code?.let { c -> return V(fillIn(c, base?.code, args), t, boxed = box || c.contains(".get(")) }
         if (m.name == "init") {
-            val n = "make" + m.java.removePrefix("init")
+            val n = maker(m)
             if (again) return V("${if (base!!.code == "super") "super" else base.code}.${m.java}($list)", if (m.failable) BOOL else VOID)
             val w = o!!; val ty = (of ?: w.self).with(s)
             val g = (ty.real() as Nom).args

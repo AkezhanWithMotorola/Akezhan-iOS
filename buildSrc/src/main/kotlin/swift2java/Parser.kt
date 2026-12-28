@@ -6,6 +6,10 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
     /** In the condition of an `if` a brace opens its body and no closure. */
     private var noBrace = false
 
+    /** A type within a function cannot see what is around it: it may as well stand outside. */
+    private var hoisted = ArrayList<Stmt>()
+    private var deep = 0
+
     private val t get() = ts[i]
     private fun look(n: Int) = ts[minOf(i + n, ts.size - 1)]
     private fun next() = ts[i].also { if (it.kind != K.End) i++ }
@@ -32,15 +36,16 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
     }
 
     private fun <R : Any> attempt(f: () -> R?): R? {
+        val d = deep; val h = hoisted.toList()
         val from = i; val saved = ArrayList(ts); val brace = noBrace
         val r = try { f() } catch (_: SwiftProblem) { null }
-        if (r == null) { i = from; ts.clear(); ts.addAll(saved); noBrace = brace }
+        if (r == null) { deep = d; hoisted = ArrayList(h); i = from; ts.clear(); ts.addAll(saved); noBrace = brace }
         return r
     }
 
     fun file(name: String): Unit_ {
         val all = ArrayList<Stmt>()
-        while (t.kind != K.End) { if (eatMark(";")) continue; statement()?.let(all::add) }
+        while (t.kind != K.End) { if (eatMark(";")) continue; statement()?.let(all::add); all += hoisted; hoisted = ArrayList() }
         return Unit_(name, all)
     }
 
@@ -340,7 +345,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
             if (!eatWord("in")) null else Head(params, ret, holds)
         }
         val body = ArrayList<Stmt>()
-        while (!t.mark("}")) { if (eatMark(";")) continue; if (t.kind == K.End) fail("this closure has no end", p); statement()?.let(body::add) }
+        while (!t.mark("}")) { if (eatMark(";")) continue; if (t.kind == K.End) fail("this closure has no end", p); deep++; try { statement()?.let(body::add) } finally { deep-- } }
         next()
         FuncE(p, head?.params, head?.ret, body, head?.holds ?: emptyList())
     }
@@ -417,10 +422,10 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
 
     private fun block(): List<Stmt> = plain(false) {
         val p = t.pos
-        mark("{")
+        mark("{"); deep++
         val all = ArrayList<Stmt>()
         while (!t.mark("}")) { if (eatMark(";")) continue; if (t.kind == K.End) fail("this block has no end", p); statement()?.let(all::add) }
-        next(); all
+        next(); deep--; all
     }
 
     private fun ifStatement(): IfS {
@@ -481,7 +486,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
                 }
             }
         }
-        if (startsDecl()) return DeclS(o.pos, decl())
+        if (startsDecl()) { val d = decl(); if (d is TypeD && deep > 0) { hoisted += DeclS(o.pos, d); return null }; return DeclS(o.pos, d) }
         return ExprS(o.pos, expr())
     }
 
@@ -666,7 +671,7 @@ class Parser(tokens: List<Token>, private val operators: MutableMap<String, Int>
     companion object {
         const val RANGE = 65
         const val CAST = 60
-        private val POWERS = mapOf("<<" to 90, ">>" to 90, "*" to 80, "/" to 80, "%" to 80, "&*" to 80, "&" to 80, "+" to 70, "-" to 70, "&+" to 70, "&-" to 70, "|" to 70, "^" to 70, "..." to RANGE, "..<" to RANGE, "??" to 50, "<" to 40, "<=" to 40, ">" to 40, ">=" to 40, "==" to 40, "!=" to 40, "===" to 40, "!==" to 40, "~=" to 40, "&&" to 30, "||" to 20)
+        private val POWERS = mapOf("<<" to 90, ">>" to 90, "&<<" to 90, "&>>" to 90, "*" to 80, "/" to 80, "%" to 80, "&*" to 80, "&" to 80, "+" to 70, "-" to 70, "&+" to 70, "&-" to 70, "|" to 70, "^" to 70, "..." to RANGE, "..<" to RANGE, "??" to 50, "<" to 40, "<=" to 40, ">" to 40, ">=" to 40, "==" to 40, "!=" to 40, "===" to 40, "!==" to 40, "~=" to 40, "&&" to 30, "||" to 20)
         val SETS = setOf("=", "+=", "-=", "*=", "/=", "%=", "|=", "&=", "^=", "<<=", ">>=", "&+=", "&-=", "&*=")
         private val DECLS = setOf("let", "var", "func", "struct", "class", "enum", "protocol", "extension", "typealias", "associatedtype", "subscript", "case", "deinit", "actor")
         private val MODS = setOf("public", "private", "fileprivate", "internal", "open", "static", "class", "final", "override", "mutating", "nonmutating", "lazy", "weak", "unowned", "required", "convenience", "dynamic", "indirect", "prefix", "postfix", "infix", "nonisolated", "isolated")

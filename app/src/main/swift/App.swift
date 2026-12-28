@@ -60,10 +60,10 @@ struct MiniPlayer: View {
             .onTapGesture { open() }
             Button { music.toggle() } label: { Image(systemName: music.isPlaying ? "pause.fill" : "play.fill").font(.title3) }
                 .buttonStyle(.plain)
-                .accessibilityLabel(music.isPlaying ? "Pause" : "Play")
+                .accessibilityLabel(music.isPlaying ? music.say("Пауза", "Pause", "Пауза", "Pause", "Pauza") : music.say("Играть", "Play", "Грати", "Spielen", "Graj"))
             Button { music.next() } label: { Image(systemName: "forward.fill").font(.title3) }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Next")
+                .accessibilityLabel(music.say("Дальше", "Next", "Далі", "Weiter", "Dalej"))
         }
         .padding(.leading, 9)
         .padding(.trailing, 16)

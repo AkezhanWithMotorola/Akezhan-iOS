@@ -60,6 +60,7 @@ abstract class Stmts(pkg: String, main: String) : Exprs(pkg, main) {
         val r = result ?: fail(s.pos, "'return' outside of a function")
         if (r.builder != null) fail(s.pos, "'return' does not go together with a view builder")
         if (s.value == null) { if (r.type.real() is Hole) fits(VOID, r.type); line(void()); return true }
+        if (s.value is NilE && r.type.void()) { line("return null;"); return true }
         val v = ev(s.value, r.type.takeIf { !it.void() })
         if (v.type.never()) { line("throw ${v.code};"); return true }
         if (r.type.real() is Hole) fits(v.type, r.type)

@@ -244,4 +244,34 @@ class LanguageTest {
         enum Light { case off, on; mutating func flip() { self = self == .off ? .on : .off } }
         var light = Light.off; let was = light; light.flip(); print(was, light)
     """)
+
+    /** What came up when the interface itself was translated. */
+    @Test fun whatTheEngineNeeded() = prints("""
+        0.0 8.0
+        4.5 0.0
+        nil 7
+        b a 2
+        old 1 new 5 5
+        -16777216 255
+        3 Box big
+    """, """
+        let plain = true
+        var y = plain ? 0 : 8.0
+        print(y, { y += 8; return y }())
+        let pulled: Double? = 4.5; let none: Double? = nil; let isOn = false; let far = 22.0
+        print(pulled ?? (isOn ? far : 0), none ?? (isOn ? far : 0))
+        func seven() -> Int { 7 }
+        let a = plain ? nil : seven(); let b = plain ? seven() : nil
+        print(a == nil ? "nil" : "some", b!)
+        var order = [0, 1]; let give = [2.5, 1.5]
+        order.sort { a, b in give[a] == give[b] ? a < b : give[a] < give[b] }
+        print(order[0] == 1 ? "b" : "a", order[1] == 0 ? "a" : "b", order.count)
+        class Base { var n = 1 }
+        class Seen: Base { override var n: Int { didSet { print("old", oldValue, "new", n, terminator: " ") } } }
+        let s = Seen(); s.n = 5; print(s.n)
+        print(Int32(255) &<< 24, (0xFF00 >> 8) & 255)
+        class Page { var title = "Box"; let size: Int; init(_ size: Int) { self.size = size }; func setTitle(_ t: String) { title = t + " big" } }
+        class Sub: Page { init() { super.init(3) } }
+        let page = Sub(); let before = page.size; page.setTitle(page.title); print(before, page.title)
+    """)
 }

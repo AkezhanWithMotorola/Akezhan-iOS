@@ -41,6 +41,9 @@
 @node struct LinearGradient: View, ShapeStyle {
     init(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint)
 }
+@node struct RadialGradient: View, ShapeStyle {
+    init(colors: [Color], center: UnitPoint, startRadius: Double, endRadius: Double)
+}
 @java("String", "String") @words struct UnitPoint: Hashable {
     static var top: UnitPoint { get }
     static var bottom: UnitPoint { get }
@@ -164,6 +167,29 @@
     @code("new CGPoint($0, $1)") init(x: Double, y: Double)
     @code("$self.x") var x: Double { get }
     @code("$self.y") var y: Double { get }
+}
+@java("Drag", "Drag") struct DragValue {
+    @code("$self.location") var location: CGPoint { get }
+    @code("$self.startLocation") var startLocation: CGPoint { get }
+    @code("$self.translation") var translation: CGSize { get }
+    @code("$self.velocity") var velocity: CGSize { get }
+}
+@node struct DragGesture {
+    init(minimumDistance: Double = 10)
+    @mod func onChanged(_ f: (DragValue) -> Void) -> DragGesture
+    @mod func onEnded(_ f: (DragValue) -> Void) -> DragGesture
+}
+@node struct Glass: Hashable {
+    @code("Node.of(\"Glass\")") static var regular: Glass { get }
+    @code("Node.of(\"Glass\")") static var clear: Glass { get }
+    @code("Node.of(\"Glass+\", $self, $0)") func tint(_ c: Color?) -> Glass
+    @code("$self") func interactive() -> Glass
+}
+@java("String", "String") @words struct Transition: Hashable {
+    static var opacity: Transition { get }
+    static var scale: Transition { get }
+    static var slide: Transition { get }
+    static var identity: Transition { get }
 }
 @java("String", "String") @words struct ColorScheme: Hashable {
     static var light: ColorScheme { get }
@@ -309,6 +335,13 @@ struct EnvironmentValues {
     @code("$self.go($0, $1)") func scrollTo(_ id: AnyHashable, anchor: UnitPoint? = nil)
 }
 @node struct ScrollViewReader: View { init(@ViewBuilder content: (ScrollViewProxy) -> Content) }
+@java("TimelineContext", "TimelineContext") struct TimelineContext { @code("$self.date") var date: Date { get } }
+@java("double", "Double") struct Date: Hashable { @code("$self") var timeIntervalSinceReferenceDate: Double { get } }
+@node struct TimelineSchedule {
+    @code("Node.of(\"schedule\", 0.0, false)") static var animation: TimelineSchedule { get }
+    @code("Node.of(\"schedule\", $0, $1)") static func animation(minimumInterval: Double, paused: Bool = false) -> TimelineSchedule
+}
+@node struct TimelineView: View { @code("Node.of(\"TimelineView\", $1, $0)") init(_ schedule: TimelineSchedule, @ViewBuilder content: (TimelineContext) -> Content) }
 @node struct GeometryReader: View { init(@ViewBuilder content: (GeometryProxy) -> Content) }
 @java("String", "String") @words struct ToolbarItemPlacement: Hashable {
     static var topBarLeading: ToolbarItemPlacement { get }
@@ -438,6 +471,13 @@ extension View {
     @mod func scaleEffect(_ v: Double) -> some View
     @mod func rotationEffect(_ a: Angle) -> some View
     @mod func blur(radius: Double) -> some View
+    @mod func saturation(_ v: Double) -> some View
+    @mod func brightness(_ v: Double) -> some View
+    @code("Node.mod($self, \"glass\", $0, null)") func glassEffect(_ g: Glass = .regular) -> some View
+    @code("Node.mod($self, \"glass\", $0, $1)") func glassEffect(_ g: Glass, in shape: Shape) -> some View
+    @code("Node.mod($self, \"gesture\", $0)") func gesture(_ g: DragGesture) -> some View
+    @mod func layoutPriority(_ v: Double) -> some View
+    @mod func transition(_ t: Transition) -> some View
     @mod func zIndex(_ v: Double) -> some View
     @mod func aspectRatio(_ r: Double? = nil, contentMode: ContentMode) -> some View
     @code("Node.mod($self, \"aspectRatiocontentMode\", null, \"fit\")") func scaledToFit() -> some View

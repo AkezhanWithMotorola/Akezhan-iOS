@@ -9,7 +9,7 @@ struct PlayerScreen: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(hex: music.light), Color(hex: music.deep), .black], startPoint: .top, endPoint: .bottom)
+            Backdrop(music: music)
                 .ignoresSafeArea()
             if let track = music.now {
                 VStack(spacing: 0) {
@@ -31,6 +31,43 @@ struct PlayerScreen: View {
 
     private func turn(to new: Side) {
         withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { side = side == new ? .cover : new }
+    }
+}
+
+/// The cover, large, soft and slowly turning.
+struct Backdrop: View {
+    let music: Music
+
+    var body: some View {
+        ZStack {
+            Color(hex: music.deep)
+            if let track = music.now {
+                GeometryReader { space in
+                    let wide = max(space.size.width, space.size.height)
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !music.isPlaying)) { context in
+                        let turn = context.date.timeIntervalSinceReferenceDate * 9
+                        ZStack {
+                            leaf(track, wide * 1.3, turn, 0, 0)
+                            leaf(track, wide * 0.7, -turn * 1.4, space.size.width * 0.35, -space.size.height * 0.28)
+                            leaf(track, wide * 0.6, turn * 1.8 + 120, -space.size.width * 0.35, space.size.height * 0.3)
+                        }
+                        .frame(width: space.size.width, height: space.size.height)
+                        .blur(radius: 48)
+                        .saturation(1.5)
+                    }
+                }
+            }
+            LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.5)], startPoint: .top, endPoint: .bottom)
+        }
+        .clipped()
+    }
+
+    private func leaf(_ track: Track, _ side: Double, _ turn: Double, _ x: Double, _ y: Double) -> some View {
+        AsyncImage(url: track.id)
+            .frame(width: side, height: side)
+            .clipShape(Circle())
+            .rotationEffect(.degrees(turn))
+            .offset(x: x, y: y)
     }
 }
 
@@ -200,7 +237,7 @@ struct Controls: View {
                     .accessibilityLabel(music.say("Назад", "Back", "Назад", "Zurück", "Wstecz"))
                 Spacer()
                 Button { music.toggle() } label: { Image(systemName: music.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 50)) }
-                    .accessibilityLabel(music.isPlaying ? "Pause" : "Play")
+                    .accessibilityLabel(music.isPlaying ? music.say("Пауза", "Pause", "Пауза", "Pause", "Pauza") : music.say("Играть", "Play", "Грати", "Spielen", "Graj"))
                 Spacer()
                 Button { music.next() } label: { Image(systemName: "forward.fill").font(.system(size: 34)) }
                     .accessibilityLabel(music.say("Дальше", "Next", "Далі", "Weiter", "Dalej"))
@@ -211,17 +248,18 @@ struct Controls: View {
             HStack(spacing: 12) {
                 Image(systemName: "speaker.fill").font(.footnote)
                 Slider(value: Binding(get: { music.volume }, set: { music.volume = $0 }))
+                    .accessibilityLabel(music.say("Громкость", "Volume", "Гучність", "Lautstärke", "Głośność"))
                 Image(systemName: "speaker.wave.3.fill").font(.footnote)
             }
             .foregroundStyle(.white.opacity(0.6))
             HStack {
-                SideButton(icon: "quote.bubble", on: side == .words) { turn(.words) }
+                SideButton(icon: "quote.bubble", name: music.say("Текст", "Lyrics", "Текст", "Liedtext", "Tekst"), on: side == .words) { turn(.words) }
                 Spacer()
-                SideButton(icon: music.repeats == 1 ? "repeat.1" : "repeat", on: music.repeats != 0) { music.turnRepeat() }
+                SideButton(icon: music.repeats == 1 ? "repeat.1" : "repeat", name: music.say("Повтор", "Repeat", "Повтор", "Wiederholen", "Powtarzanie"), on: music.repeats != 0) { music.turnRepeat() }
                 Spacer()
-                SideButton(icon: "shuffle", on: music.shuffles) { music.shuffles = !music.shuffles }
+                SideButton(icon: "shuffle", name: music.say("Вперемешку", "Shuffle", "Упереміш", "Zufall", "Losowo"), on: music.shuffles) { music.shuffles = !music.shuffles }
                 Spacer()
-                SideButton(icon: "list.bullet", on: side == .queue) { turn(.queue) }
+                SideButton(icon: "list.bullet", name: music.say("Очередь", "Queue", "Черга", "Warteschlange", "Kolejka"), on: side == .queue) { turn(.queue) }
             }
             .padding(.horizontal, 20)
             .padding(.top, 14)
@@ -245,6 +283,7 @@ struct TimeLine: View {
                     held = nil
                 }
             }
+            .accessibilityLabel(music.say("Место в песне", "Position", "Місце в пісні", "Position", "Pozycja"))
             HStack {
                 Text(clock(at))
                 Spacer()
@@ -259,6 +298,7 @@ struct TimeLine: View {
 
 struct SideButton: View {
     let icon: String
+    let name: String
     let on: Bool
     let tap: () -> Void
 
@@ -271,5 +311,6 @@ struct SideButton: View {
                 .background(on ? .white : .clear, in: Capsule())
         }
         .buttonStyle(Sinking())
+        .accessibilityLabel(name)
     }
 }
