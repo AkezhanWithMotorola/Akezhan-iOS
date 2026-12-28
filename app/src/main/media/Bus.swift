@@ -41,6 +41,7 @@ final class Bus {
     private var round = 0
     private var idle = 0.0
     private var fails = 0
+    private var level: Float = 1
     private var turn = 0
 
     // ---- the tracks ----
@@ -168,15 +169,19 @@ final class Bus {
         rate = s.open(rate: wanted) > 0 ? wanted : 0
     }
 
-    /** What is too loud is bent and not cut off. */
+    /** Below full volume everything passes as it is. Only two tracks together get louder than that: then the mix is turned down at once and comes back slowly. */
     private func limit(_ s: Samples, _ count: Int) {
+        var top: Float = 0
+        for i in 0..<count { let v = s[i]; if v > top { top = v } else if -v > top { top = -v } }
+        let wanted: Float = top > 1 ? 1 / top : 1
+        if wanted == 1 && level == 1 { return }
+        let from = level
+        let to = min(wanted, level + 0.004)
+        level = to
+        let soft = 128
         for i in 0..<count {
-            let v = s[i]
-            if v > 0.95 || v < -0.95 {
-                let over = (v > 0 ? v : -v) - 0.95
-                let bent = 0.95 + 0.05 * over / (over + 0.05)
-                s[i] = v > 0 ? bent : -bent
-            }
+            let k = i < soft ? from + (to - from) * Float(i) / Float(soft) : to
+            s[i] = max(-1, min(1, s[i] * k))
         }
     }
 

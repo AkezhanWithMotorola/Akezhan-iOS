@@ -70,7 +70,8 @@ final class Stretch {
     private func work(_ speed: Double, _ out: Pipe) {
         if !working { working = true; tail = 0; cursor = 0 }
         while true {
-            let want = Int(cursor)
+            // As often before the place as behind it: on the whole the sound keeps the time.
+            let want = max(0, Int(cursor) - search / 2)
             if max(want + search, tail) + piece > input.count { return }
             let best = fitting(want)
             let give = piece - overlap
@@ -91,7 +92,7 @@ final class Stretch {
             out.added(give)
             tail = best + give
             cursor += Double(give) * speed
-            let spent = min(tail, Int(cursor))
+            let spent = min(tail, Int(cursor) - search / 2)
             if spent > 0 { input.drop(spent); tail -= spent; cursor -= Double(spent) }
         }
     }

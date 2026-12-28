@@ -130,6 +130,15 @@ public class BusTest {
         b.seek(20); until("there", () -> b.getPosition() > 20.2);
     }
 
+    /** One song is not touched however loud it is; two together are turned down and not cut off. */
+    @Test public void neverLouderThanFull() throws Exception {
+        final Wave w = i -> .999 * Math.sin(i * .03); final Track a = track(), b = track();
+        a.openAt(item("a", new Made(44100, 8, w)), 0); a.play(); until("a", () -> a.getPosition() > 1); float[] s = ear.left(); for (int i = 0; i < 44100; i++) assertEquals((float) w.at(i), s[i], 0);
+        final int n = s.length; b.openAt(item("b", new Made(44100, 1, i -> w.at(i) * Math.sin(Math.PI * i / 44100))), 0); b.play(); until("both", () -> b.getPhase() == Phase.over); until("a alone", () -> a.getPosition() > 7);
+        s = ear.left(); float top = 0; for (int i = n; i < s.length; i++) { top = Math.max(top, Math.abs(s[i])); assertTrue(Math.abs(s[i] - s[i - 1]) < .07); } assertTrue("" + top, top <= 1);
+        for (int i = s.length - 4000; i < s.length; i++) assertEquals((float) w.at(i), s[i], 0);
+    }
+
     /** Faster, but not higher. */
     @Test public void anotherSpeedAtTheSamePitch() throws Exception {
         final double f = 440; final Track t = track(); t.pace(1.25);

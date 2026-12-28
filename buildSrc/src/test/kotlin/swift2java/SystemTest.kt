@@ -85,6 +85,11 @@ class SystemTest {
         true true true
     """)
 
+    @Test fun numbersOfC() = prints("""
+        let x: Float = 0.5
+        print(max(-1, min(1, x * 4)), min(1, x), max(x, 2))
+    """, "1.0 0.5 2.0")
+
     /** Without an import the names of C belong to the program. */
     @Test fun onlyWhenImported() = prints("""
         func open(_ s: String) -> String { "open " + s }

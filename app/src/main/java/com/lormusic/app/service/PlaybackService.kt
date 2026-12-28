@@ -151,6 +151,9 @@ object SharedPlayerHolder {
         return DefaultMediaSourceFactory(resolvingDataSourceFactory).setLoadErrorHandlingPolicy(Rescue.patience)
     }
 
+    /** What reads the songs for the player of the app. */
+    internal var opens: (Context) -> Opener = ::PhoneOpener
+
     /** The player of the app, or the one of Media3 when the listener wants that. @param main the one which is seen and which asks for the audio focus; the other one only helps to cross over. */
     @OptIn(UnstableApi::class)
     internal fun newPlayer(context: Context, main: Boolean, sound: MixSound): Deck {
@@ -159,7 +162,7 @@ object SharedPlayerHolder {
         if (!SoundTuning.own || OwnDeck.broken != null) return ExoDeck(newExo(app, main, main, sound))
         val (bus, session) = OwnDeck.bus(app)
         val chain = OwnSound(sound, listOf(HighsSound(SoundTuning::model) { SoundTuning.highs }, EffectSound { SoundTuning.effect }), { SoundTuning.highs || SoundTuning.effect.effect != Effect.NONE }, if (main) AudioLevels::heard else null)
-        return OwnDeck(app, main, chain, bus, PhoneOpener(app), session) { ExoDeck(newExo(app, false, main, sound).also { it.audioSessionId = session }) }
+        return OwnDeck(app, main, chain, bus, opens(app), session) { ExoDeck(newExo(app, false, main, sound).also { it.audioSessionId = session }) }
     }
 
     @OptIn(UnstableApi::class)

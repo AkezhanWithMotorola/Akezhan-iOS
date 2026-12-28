@@ -1105,7 +1105,8 @@ abstract class Exprs(pkg: String, main: String) : Names(pkg, main) {
                 val n = trial {
                     val s = sub(f, of); var n = if (f.member.generics.isEmpty()) 0 else 1
                     val k = match(f.member, args)!!
-                    for ((i, l) in k.withIndex()) for (x in l) {
+                    // min(1, x): the 1 is what x is
+                    for ((i, x) in k.withIndex().flatMap { (i, l) -> l.map { i to it } }.sortedBy { (_, x) -> literal(args[x].value) }) {
                         val a = args[x].value; val p = f.member.params[i].type.with(s)
                         if ((a is InoutE) != f.member.params[i].shared) throw SwiftProblem(pos, "")
                         if (a is InoutE) { val v = trial { ev(a.of) }; if (v != null && fits(v.type, p) < 0) throw SwiftProblem(pos, ""); continue }

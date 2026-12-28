@@ -179,7 +179,7 @@ final class Track {
     var phase: Phase { gate.lock(); defer { gate.unlock() }; return now() }
     private func now() -> Phase {
         guard let s = shown, bus.trouble == nil else { return .idle }
-        if marks == 0 && s.trouble != nil { return .idle }
+        if marks == 0 && s.trouble != nil && s.isEmpty { return .idle }
         if spent && item === s && bus.place() >= end { return s.trouble == nil ? .over : .idle }
         if s === item && s.starving && (marks == 0 || bus.place() >= end) { return .waiting }
         return .ready

@@ -485,7 +485,8 @@ internal class AutoMixEngine(private val context: Context, private val primary: 
                 else {
                     val ahead = primary.currentPosition + outgoing.shift - secondary.currentPosition - coming.shift
                     if (tries == 0) lag = (lag - ahead).coerceIn(0, 1500)
-                    if (abs(ahead) <= 8 || tries >= 4 || !secondary.isPlaying) swapAt = now
+                    // Two decks on one bus know where they are to the sample.
+                    if (abs(ahead) <= (if (primary is OwnDeck) 2 else 8) || tries >= 4 || !secondary.isPlaying) swapAt = now
                     else if (abs(ahead) > 500) { tries++; return sendPrimary(secondary) }
                     else {
                         // Still silent, so it may run faster or slower for a moment.
