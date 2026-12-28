@@ -760,7 +760,7 @@ class Translator(pkg: String, main: String = "Main") : Stmts(pkg, main) {
                 is FuncD -> if (d.name == "init") { if (t.kind == "protocol") fail(d.pos, "an init in an extension of a protocol is not supported"); whole(t, m, p, on) } else inType(p, if (m.fixed) null else self) {
                     if (ref) { meRef = "self"; meMutable = true }
                     result = Result(m.type); val n = params(m, d.params)
-                    val (b, done) = into { code(d.body!!, m.type, d.marks.any { it.name == "ViewBuilder" }, d.params) }
+                    val (b, done) = into { code(d.body ?: fail(d.pos, "'${d.name}' has no body"), m.type, d.marks.any { it.name == "ViewBuilder" }, d.params) }
                     if (!done && !m.type.void()) fail(d.pos, "'${d.name}' does not always return a value")
                     line("public static ${pars(free + m.generics)}${jt(m.type)} ${m.java}(${(if (m.fixed) emptyList() else listOf(arg)).plus(signature(m, n).ifEmpty { null }).filterNotNull().joinToString(", ")}) {"); lines.addAll(b); line("}")
                 }

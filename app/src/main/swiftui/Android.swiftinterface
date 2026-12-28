@@ -167,6 +167,11 @@
     @code("$self.getTextWidths($0, $1)") func widths(_ s: String, _ into: Floats)
     @code("(double) $self.ascent()") var ascent: Double { get }
     @code("(double) $self.descent()") var descent: Double { get }
+    @code("new android.text.TextPaint($0)") static func like(_ p: Pen) -> Pen
+    @code("$self.setShadowLayer((float) (double) ($0), 0f, 0f, (int) (long) ($1))") func shines(_ radius: Double, _ colour: Int)
+    @code("$self.clearShadowLayer()") func shinesNoMore()
+    /** Leaves of what lies there as much as is painted over it. */
+    @code("$self.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN))") func keeps()
 }
 @java("android.graphics.Path", "android.graphics.Path") final class Outline {
     @code("new android.graphics.Path()") init()
@@ -210,6 +215,10 @@
     @code("$self.drawPath($0, $1)") func draw(_ o: Outline, _ p: Pen)
     @code("$self.drawText($0, (int) (long) ($1), (int) (long) ($2), (float) (double) ($3), (float) (double) ($4), $5)") func write(_ s: String, _ from: Int, _ to: Int, _ x: Double, _ y: Double, _ p: Pen)
     @code("$self.drawBitmap($0, null, $1, $2)") func draw(_ b: Bitmap, _ f: Frame, _ p: Pen)
+    @code("$self.isHardwareAccelerated()") var isFast: Bool { get }
+    @code("$self.drawCircle((float) (double) ($0), (float) (double) ($1), (float) (double) ($2), $3)") func dot(_ x: Double, _ y: Double, _ r: Double, _ p: Pen)
+    @code("$self.scale((float) (double) ($0), (float) (double) ($0), (float) (double) ($1), (float) (double) ($2))") func grow(_ by: Double, _ x: Double, _ y: Double)
+    @code("$self.drawRenderNode($0)") func show(_ s: Slide)
 }
 
 // ---- values which are watched ----

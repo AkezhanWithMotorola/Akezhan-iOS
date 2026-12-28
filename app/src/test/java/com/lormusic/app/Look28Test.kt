@@ -6,7 +6,10 @@ import com.lormusic.app.data.*
 import com.lormusic.app.model.*
 import com.lormusic.app.service.PlayerMemory
 import com.lormusic.app.ui.components.*
-import com.lormusic.app.ui.screens.SongClock
+import com.akezhan.ui.LineSprings
+import com.akezhan.ui.Main.held
+import com.akezhan.ui.Main.wordsOf
+import com.akezhan.ui.SongClock
 import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Test
@@ -47,30 +50,30 @@ class Look28Test {
     }
 
     @Test fun `lines follow each other and come to rest`() {
-        val springs = LineSprings(8); springs.jump(200f, 1)
-        assertEquals(200f, springs.at(5), 0f)
-        repeat(9) { springs.move(1 / 60f) }
+        val springs = LineSprings.make(8); springs.jump(200.0, 1)
+        assertEquals(200.0, springs.at(5), 0.0)
+        repeat(9) { springs.move(1 / 60.0) }
         assertTrue(springs.at(1) < springs.at(3) && springs.at(3) < springs.at(6))
-        var frames = 0; while (springs.move(1 / 60f)) assertTrue(++frames < 200)
-        for (i in 0 until 8) assertEquals(0f, springs.at(i), 0f)
+        var frames = 0; while (springs.move(1 / 60.0)) assertTrue(++frames < 200)
+        for (i in 0 until 8) assertEquals(0.0, springs.at(i.toLong()), 0.0)
     }
 
     @Test fun `words without times of their own share the line`() {
-        val line = LyricLine(10_000, "один два три"); val words = wordsOf(line, 13_000)
+        val line = LyricLine(10_000, "один два три"); val words = wordsOf(line, 13_000).toList()
         assertEquals(listOf("один", "два", "три"), words.map { line.content.substring(it.start, it.end) })
         assertTrue(words.zipWithNext().all { (a, b) -> a.endTimeMs!! <= b.timeMs }); assertTrue(words.last().endTimeMs!! <= 13_000)
         // A long rest after a short line does not make it slow.
-        assertTrue(wordsOf(line, 60_000).last().endTimeMs!! < 13_000)
+        assertTrue(wordsOf(line, 60_000).toList().last().endTimeMs!! < 13_000)
         assertTrue(held(LyricSpan(0, 4, 0, 1200))); assertFalse(held(LyricSpan(0, 4, 0, 300)))
     }
 
     @Test fun `the clock of the lyrics runs evenly between the reports`() {
-        val clock = SongClock(1000); var last = 1000L; var real = 1000.0
-        for (i in 1..240) { real += 1000 / 60.0; if (i % 6 == 0) clock.tell(real.toLong() - i % 4 * 5); clock.move(1000 / 60.0, 1f); assertTrue(clock.now - last in 10..24); last = clock.now }
+        val clock = SongClock.make(1000); var last = 1000L; var real = 1000.0
+        for (i in 1..240) { real += 1000 / 60.0; if (i % 6 == 0) clock.tell(real.toLong() - i % 4 * 5); clock.move(1000 / 60.0, 1.0); assertTrue(clock.now - last in 10..24); last = clock.now }
         assertTrue("${clock.now} $real", abs(clock.now - real) < 40)
-        clock.tell(90_000); clock.move(16.0, 1f); assertTrue(clock.now in 89_990..90_040)
+        clock.tell(90_000); clock.move(16.0, 1.0); assertTrue(clock.now in 89_990..90_040)
         // The player loads: the words wait.
-        repeat(100) { clock.move(16.0, 1f) }; assertTrue(clock.now < 90_700)
+        repeat(100) { clock.move(16.0, 1.0) }; assertTrue(clock.now < 90_700)
     }
 
     @Test fun `two singers and the choir are told apart`() {

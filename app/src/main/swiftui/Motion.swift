@@ -58,32 +58,36 @@ final class Motion {
         return t > seconds * 6 || (t > seconds * 0.5 && abs(rest(t, far, v)) < close && abs(speed(t, far, v)) < close * 20)
     }
 
+    /// Leaves at once and arrives slowly.
+    static func standard(_ t: Double) -> Double { t <= 0 ? 0 : t >= 1 ? 1 : bezier(0.4, 0, 0.2, 1, t) }
+
     private func curve(_ t: Double) -> Double {
         switch how {
+        case "standard": return Motion.standard(t)
         case "easeInOut": return bezier(0.42, 0, 0.58, 1, t)
         case "easeOut": return bezier(0, 0, 0.58, 1, t)
         case "easeIn": return bezier(0.42, 0, 1, 1, t)
         default: return t
         }
     }
+}
 
-    private func bezier(_ ax: Double, _ ay: Double, _ bx: Double, _ by: Double, _ x: Double) -> Double {
-        let c = 3 * ax
-        let b = 3 * (bx - ax) - c
-        let a = 1 - c - b
-        var t = x
-        for _ in 0..<8 {
-            let e = ((a * t + b) * t + c) * t - x
-            if abs(e) < 0.0005 { break }
-            let d = (3 * a * t + 2 * b) * t + c
-            if abs(d) < 0.000001 { break }
-            t -= e / d
-        }
-        let cy = 3 * ay
-        let bb = 3 * (by - ay) - cy
-        let aa = 1 - cy - bb
-        return ((aa * t + bb) * t + cy) * t
+private func bezier(_ ax: Double, _ ay: Double, _ bx: Double, _ by: Double, _ x: Double) -> Double {
+    let c = 3 * ax
+    let b = 3 * (bx - ax) - c
+    let a = 1 - c - b
+    var t = x
+    for _ in 0..<8 {
+        let e = ((a * t + b) * t + c) * t - x
+        if abs(e) < 0.0005 { break }
+        let d = (3 * a * t + 2 * b) * t + c
+        if abs(d) < 0.000001 { break }
+        t -= e / d
     }
+    let cy = 3 * ay
+    let bb = 3 * (by - ay) - cy
+    let aa = 1 - cy - bb
+    return ((aa * t + bb) * t + cy) * t
 }
 
 /// A number which goes to its goal instead of jumping there.

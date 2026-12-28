@@ -101,6 +101,6 @@ class LyricVoicesTest {
             <p begin="00:01.000" end="00:05.000" ttm:agent="v1"><span begin="00:01.000" end="00:02.000">Long</span> <span begin="00:02.000" end="00:05.000">line</span><span ttm:role="x-bg" begin="00:02.500" end="00:03.000"><span begin="00:02.500" end="00:03.000">(ooh)</span></span><span ttm:role="x-translation" xml:lang="ru">Перевод</span></p>
             <p begin="00:03.000" end="00:04.000" ttm:agent="v2"><span begin="00:03.000" end="00:04.000">Over</span></p></div></body></tt>""")
         assertEquals(listOf("Long line", "Over"), lines.map { it.content.trim() }); assertTrue(lines[1].second); assertEquals("(ooh)", lines[0].behind?.content)
-        assertEquals(5000L, com.lormusic.app.ui.components.over(lines[0]))
+        assertEquals(5000L, com.akezhan.ui.Main.over(lines[0]))
     }
 }

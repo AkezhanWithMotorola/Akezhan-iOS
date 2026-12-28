@@ -1,0 +1,55 @@
+// What Lyrics.swift needs of the app and of Android, said in Swift.
+
+@java("com.lormusic.app.model.LyricLine", "com.lormusic.app.model.LyricLine") final class LyricLine {
+    @code("new com.lormusic.app.model.LyricLine($0, $1, false, $2, java.util.Collections.emptyList(), false, null)") init(_ at: Int, _ text: String, _ rests: Bool)
+    @code("$self.getTimeStampMs()") var at: Int { get }
+    @code("$self.getContent()") var text: String { get }
+    @code("$self.isTranslation()") var translates: Bool { get }
+    @code("$self.isInstrumental()") var rests: Bool { get }
+    @code("$self.getSecond()") var second: Bool { get }
+    @code("$self.getBehind()") var behind: LyricLine? { get }
+    @code("SwiftArray.from($self.getTimedSpans())") var spans: [LyricSpan] { get }
+}
+@java("com.lormusic.app.model.LyricSpan", "com.lormusic.app.model.LyricSpan") final class LyricSpan {
+    @code("new com.lormusic.app.model.LyricSpan((int) (long) ($0), (int) (long) ($1), $2, $3)") init(_ from: Int, _ to: Int, _ at: Int, _ end: Int?)
+    @code("(long) $self.getStart()") var from: Int { get }
+    @code("(long) $self.getEnd()") var to: Int { get }
+    @code("$self.getTimeMs()") var at: Int { get }
+    @code("$self.getEndTimeMs()") var end: Int? { get }
+}
+
+/** Letters broken into rows by the phone, which knows every script. */
+@java("android.text.StaticLayout", "android.text.StaticLayout") final class Rows {
+    /** `side`: 0 where the text begins, 1 the middle, 2 the other side. */
+    @code("android.text.StaticLayout.Builder.obtain($0, 0, $0.length(), $1, (int) (long) ($2)).setAlignment($3 == 0 ? android.text.Layout.Alignment.ALIGN_NORMAL : $3 == 1 ? android.text.Layout.Alignment.ALIGN_CENTER : android.text.Layout.Alignment.ALIGN_OPPOSITE).setTextDirection(android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR).setIncludePad(false).setLineSpacing((float) (double) ($4), 1f).setMaxLines((int) (long) ($5)).setEllipsize(android.text.TextUtils.TruncateAt.END).build()") init(_ text: String, _ pen: Pen, _ width: Int, _ side: Int, _ gap: Double, _ most: Int)
+    @code("(long) Math.ceil(android.text.Layout.getDesiredWidth($0, $1))") static func width(_ text: String, _ pen: Pen) -> Int
+    @code("(long) $self.getLineCount()") var count: Int { get }
+    @code("(double) $self.getHeight()") var height: Double { get }
+    @code("(long) $self.getLineForOffset((int) (long) ($0))") func row(_ letter: Int) -> Int
+    @code("(double) $self.getLineTop((int) (long) ($0))") func top(_ row: Int) -> Double
+    @code("(double) $self.getLineBottom((int) (long) ($0))") func bottom(_ row: Int) -> Double
+    @code("(double) $self.getLineLeft((int) (long) ($0))") func left(_ row: Int) -> Double
+    @code("(double) $self.getLineRight((int) (long) ($0))") func right(_ row: Int) -> Double
+    @code("(double) $self.getLineBaseline((int) (long) ($0))") func base(_ row: Int) -> Double
+    @code("(long) $self.getLineStart((int) (long) ($0))") func start(_ row: Int) -> Int
+    @code("(long) $self.getLineEnd((int) (long) ($0))") func end(_ row: Int) -> Int
+    @code("(long) $self.getLineVisibleEnd((int) (long) ($0))") func seenEnd(_ row: Int) -> Int
+    @code("$self.getParagraphDirection((int) (long) ($0)) < 0") func backwards(_ row: Int) -> Bool
+    @code("$self.isRtlCharAt((int) (long) ($0))") func letterBackwards(_ letter: Int) -> Bool
+    @code("(double) $self.getPrimaryHorizontal((int) (long) ($0))") func place(_ letter: Int) -> Double
+    @code("(double) $self.getSecondaryHorizontal((int) (long) ($0))") func otherPlace(_ letter: Int) -> Double
+    @code("$self.draw($0)") func draw(_ c: Canvas)
+}
+/** A picture of a line which the graphics chip keeps, moves and blurs without the letters being drawn again. From Android 10 on. */
+@java("android.graphics.RenderNode", "android.graphics.RenderNode") final class Slide {
+    @code("new android.graphics.RenderNode(\"line\")") init()
+    @code("$self.setPosition(0, 0, (int) (long) ($0), (int) (long) ($1))") func fit(_ width: Int, _ height: Int)
+    @code("$self.beginRecording()") func begin() -> Canvas
+    @code("$self.endRecording()") func end()
+    @code("$self.hasDisplayList()") var isDrawn: Bool { get }
+    @code("$self.setTranslationY((float) (double) ($0))") func stand(_ y: Double)
+    @code("$self.setPivotX((float) (double) ($0)); $self.setPivotY((float) (double) ($1))") func hang(_ x: Double, _ y: Double)
+    @code("$self.setScaleX((float) (double) ($0)); $self.setScaleY((float) (double) ($0))") func grow(_ by: Double)
+    @code("$self.setRenderEffect(($0) > 0 ? android.graphics.RenderEffect.createBlurEffect((float) (double) ($0), (float) (double) ($0), android.graphics.Shader.TileMode.DECAL) : null)") func mist(_ radius: Double)
+}
+@code("android.os.Build.VERSION.SDK_INT") var androidVersion: Int { get }

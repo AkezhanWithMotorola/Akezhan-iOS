@@ -85,36 +85,6 @@ private enum class LyricsDisplayMode {
     PLAIN
 }
 
-/** The place in the song between two reports of the player, which come ten times a second: it runs on evenly and is only pulled towards what is reported. */
-@Stable
-internal class SongClock(first: Long) {
-    var now by mutableLongStateOf(first); private set
-    private var exact = first.toDouble()
-    private var told = first
-    private var since = 0.0
-
-    fun tell(position: Long) { if (position != told) { told = position; since = 0.0 } }
-    fun move(milliseconds: Double, speed: Float) {
-        since += milliseconds
-        // The player has stopped to load: nobody sings meanwhile.
-        if (since > 600) return
-        val real = told + since * speed; exact += milliseconds * speed
-        val off = real - exact
-        exact = if (off > 350 || off < -350) real else exact + off * (milliseconds / 260).coerceAtMost(1.0)
-        now = exact.toLong()
-    }
-    fun rest() { exact = told.toDouble(); since = 0.0; now = told }
-}
-
-/** A clock which hears of every new place without waking the page up. */
-@Composable
-internal fun rememberSongClock(song: Any?, position: () -> Long): SongClock {
-    val ask by rememberUpdatedState(position)
-    val clock = remember(song) { SongClock(androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation(position)) }
-    LaunchedEffect(clock) { androidx.compose.runtime.snapshotFlow { ask() }.collect(clock::tell) }
-    return clock
-}
-
 /**
  * The lyrics on the whole screen, over the living colours of the cover. In the hand the song stands above them; on a wide screen the cover and the controls stand beside them.
  */
@@ -185,16 +155,6 @@ internal fun LyricsScreen(
     val timed = remember(lyrics) { lyrics.any { it.timeStampMs > 0L } }
     val synced = timed && displayMode == LyricsDisplayMode.SYNCED
 
-    val clock = rememberSongClock(song.id, position)
-    LaunchedEffect(clock, isPlaying, synced, speed) {
-        if (!isPlaying || !synced) { clock.rest(); return@LaunchedEffect }
-        var last = withFrameNanos { it }
-        while (true) withFrameNanos { clock.move((it - last) / 1e6, speed); last = it }
-    }
-    LaunchedEffect(clock, isPlaying) { if (!isPlaying) androidx.compose.runtime.snapshotFlow { position() }.collect { clock.tell(it); clock.rest() } }
-    // A line comes to its place a moment before it is sung.
-    val active by remember(lyrics, timed, clock) { derivedStateOf { if (!timed) -1 else lyrics.indexOfLast { !it.isTranslation && it.timeStampMs <= clock.now + 220L } } }
-
     // The buttons leave when nobody needs them, and come back with a touch.
     var touches by remember { mutableIntStateOf(0) }
     var chrome by remember { mutableStateOf(true) }
@@ -235,7 +195,7 @@ internal fun LyricsScreen(
                                 Spacer(Modifier.height(14.dp))
                                 FilledTonalButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, contentDescription = null); Spacer(Modifier.width(6.dp)); Text(strings.retrySearch) }
                             }
-                            synced -> com.lormusic.app.ui.components.RunningLyrics(lyrics, active, { clock.now }, isPlaying, look, onSeekToLine, { touches++ }, modifier, mist = enableBlur, length = durationMs)
+                            synced -> com.lormusic.app.ui.components.RunningLyrics(lyrics, position, isPlaying, speed, look, onSeekToLine, { touches++ }, modifier, mist = enableBlur, length = durationMs)
                             else -> {
                                 val plain = remember(lyrics) { lyrics.filter { !it.isInstrumental } }
                                 LazyColumn(modifier.pointerInput(Unit) { detectTapGestures { touches++ } }, contentPadding = PaddingValues(start = 26.dp, end = 26.dp, top = 28.dp, bottom = 150.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
