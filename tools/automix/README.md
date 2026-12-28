@@ -69,18 +69,24 @@ answers of the large models, not by people:
 | bars: all beats half a beat off | 0.18 | **0.10** | |
 | news: the right phase of the eight-bar phrases (487 ends, by CUE-DETR) | | **0.57** | 0.13 |
 
-**voice, style, mood**: 700 songs of 332 artists from the Free Music Archive, 30 seconds each; judged by 140 songs of artists it never heard, against the answers of the large
-models, not of people:
+**voice, style, mood**: 1506 songs of 472 artists from the Free Music Archive, 30 seconds each (1024 of them with the answers for the voice; before, 700 and 400); judged by songs
+of artists it never heard, 325 for the style and 208 for the voice, against the answers of the large models, not of people. The pupil of the lesson before heard the same songs:
 
-| | now | by chance |
-|---|---|---|
-| voice: someone sings here (AUC, by HT-Demucs and Silero VAD) | **0.93** | 0.50 |
-| voice in copies without the highest notes, quieter or louder | **0.91** | 0.50 |
-| style: rank correlation of "how alike are these two" with MERT-v2 | **0.69** | 0 |
-| style: a song of the same artist sounds nearer (MERT-v2 itself: 0.89) | **0.82** | 0.50 |
-| mood: correlation with Qwen2-Audio, 29 songs: energetic, happy, danceable | 0.73, 0.49, 0.63 | 0 |
+| | now | before | by chance |
+|---|---|---|---|
+| voice: someone sings here (AUC, by HT-Demucs and Silero VAD) | **0.92** | 0.90 | 0.50 |
+| voice: right | **0.86** | 0.82 | |
+| voice in copies without the highest notes, quieter or louder | **0.92** | 0.88 | 0.50 |
+| style: rank correlation of "how alike are these two" with MERT-v2 | **0.76** | 0.73 | 0 |
+| style: a song of the same artist sounds nearer | **0.84** | 0.83 | 0.50 |
+| mood: correlation with Qwen2-Audio, 29 songs: energetic, happy, danceable | 0.69, 0.48, 0.64 | 0.73, 0.49, 0.63 | 0 |
 
-Qwen2-Audio needs a minute for a song without a GPU, so it was asked about 135 songs only; what it says of the others is told from MERT (correlation 0.67, 0.57, 0.66).
+On 206 pieces of 36 other songs, marked separately, both find the voice about equally well: AUC 0.90 against 0.91, right 0.86 against 0.85.
+
+The artists who are left out stay the same in the next lesson (`held.json`), and the numbers of the style are turned to those of the pupil before (`LIKE`), so that the effects of the
+radio, which were taught with them, go on working.
+
+Qwen2-Audio needs a minute for a song without a GPU, so it was asked about 135 songs only; what it says of the others is told from MERT (correlation 0.59, 0.59, 0.66).
 
 **The mix** itself, planned by the code of the app for every pair of 48 songs, against the beats of the full Beat This!, and the voices of HT-Demucs at the very same places. "Before" is
 the version without these ears, for the same songs:
