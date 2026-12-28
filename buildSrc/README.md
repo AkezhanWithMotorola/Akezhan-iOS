@@ -15,6 +15,7 @@ Sheets, menus and all other pages are still Compose.
 
     app/src/main/swift/*.swift    →  translateSwiftDebug / …Release    →  app/build/generated/java/…/com/akezhan/screens/*.java
     app/src/main/swiftui/*.swift  →  translateSwiftUiDebug / …Release  →  app/build/generated/java/…/com/akezhan/ui/*.java
+    app/src/main/media/*.swift    →  translateMediaDebug / …Release    →  app/build/generated/java/…/com/akezhan/media/*.java
 
 | Part | Where |
 | --- | --- |
@@ -28,6 +29,38 @@ Sheets, menus and all other pages are still Compose.
 | The composables of it | `app/src/main/java/com/lormusic/app/swiftui/SwiftDoor.kt` |
 | Tests of the questions and the mixes without a phone | `app/src/test/java/com/lormusic/app/swiftui/SwiftEngineTest.kt` |
 | Tests | `src/test/kotlin/swift2java`: Swift is translated, compiled by javac and run, and what it prints is compared |
+
+## Calls of iOS
+
+`import Darwin` (or `Glibc`), `Foundation`, `Dispatch` and `AVFoundation` bring names which are declared in `darwin.swift` and `avfoundation.swift` of the resources. Without the import they belong to the program.
+
+| Swift | On the phone |
+| --- | --- |
+| `open`, `read`, `pread`, `write`, `pwrite`, `lseek`, `ftruncate`, `fsync`, `stat`, `fstat`, `access`, `unlink`, `rename`, `mkdir`, `pipe`, `poll`, `close`, `errno` | the calls of the Linux kernel, through `android.system.Os` (`com.akezhan.phone.AndroidKernel`) |
+| `clock_gettime`, `usleep`, `nanosleep`, `sched_yield`, `getpid`, `gettid`, `setpriority`, `sysconf`, `getenv` | the same |
+| `UnsafeMutableRawPointer`, `malloc`, `free`, `memcpy`, `memset` | memory outside of the heap; reading beside it is an error and no crash |
+| `Thread`, `NSLock`, `NSCondition`, `DispatchSemaphore`, `DispatchQueue` | threads of Linux as Java has them; the main queue is the main looper |
+| `URL`, `NSTemporaryDirectory`, `ProcessInfo`, `NSLog` | `java.net.URI`, the cache of the app, the log |
+| `AVPlayer`, `AVQueuePlayer`, `AVPlayerItem`, `AVAudioPlayer`, `AVAudioSession`, `CMTime` | the player below |
+
+There is no `mmap`, no sockets, no signals, no `NotificationCenter` (`AVPlayer.didPlayToEnd` stands for the one of a song which has ended), and no `AVAudioEngine`.
+
+## The player
+
+`app/src/main/media/*.swift` becomes `com.akezhan.media.*`: a sound bus and a player on it, without Media3.
+
+    file, network → MediaExtractor → MediaCodec → ring → effects → speed → resampling ─┐
+    the other track …                                                                ─┴→ Bus: mix → limiter → AudioTrack
+
+- `Bus.swift`: one thread mixes all tracks, 512 frames at a time. Two tracks run by the same clock, to the sample.
+- `Track.swift`: a recording and the one which follows it without a gap; the position is that of the sound which is heard now.
+- `Shapes.swift`: another speed at the same pitch, another rate. `Decoder.swift`, `Speaker.swift`: MediaExtractor, MediaCodec, AudioTrack.
+- `Sources.swift`: files with `pread`; the network goes into an unlinked file with `pwrite` and is read from there.
+- `Picture.swift`: the picture of a video, which keeps to the clock of the sound.
+- `AVFoundation.swift`: the players of iOS over it.
+
+The queue of the app (`OwnDeck.kt`) plays on it. Playlists of small pieces (HLS) and whatever the phone cannot open go to Media3, song by song; when the bus itself fails, everything does. The switch is in
+"Звук и эффекты". Decoding is done by the codecs of the phone: no codec is written in Swift. Tests: `app/src/test/java/com/akezhan/media`. They run on a speaker made of numbers; no real phone was at hand.
 
 ## Classes of Android and of the app
 

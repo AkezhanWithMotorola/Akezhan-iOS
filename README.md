@@ -89,6 +89,7 @@ AkeHook follows modern Android architectural recommendations and unidirectional 
 
 - **UI Layer**: [Jetpack Compose](https://developer.android.com/jetpack/compose) with [Material 3 Expressive](https://m3.material.io).
 - **Audio Engine**: [AndroidX Media3 ExoPlayer](https://developer.android.com/media/media3) + HLS playback running inside a foreground `MediaSessionService` with lockscreen controls.
+- **Own player**: a sound bus and a player written in Swift and translated to Java during the build ([details](buildSrc/README.md)); Media3 takes over what it cannot read. The switch is in the sound settings.
 - **Networking**: OkHttp 4, native JSON parsing, YouTube Music API client, and SoundCloud streaming engine.
 - **Storage & State**: DataStore Preferences and MediaStore content resolvers.
 - **Image Loading**: [Coil 3](https://coil-kt.github.io/coil/) with crossfade transitions and custom decoders.

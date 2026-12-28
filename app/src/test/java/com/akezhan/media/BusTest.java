@@ -3,10 +3,14 @@ package com.akezhan.media;
 import static org.junit.Assert.*;
 
 import com.akezhan.swift.sys.Queue;
-import com.sun.net.httpserver.HttpServer;
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.net.InetSocketAddress;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -195,19 +199,23 @@ public class BusTest {
 
     private static byte[] numbers(int n) { final byte[] b = new byte[n]; for (int i = 0; i < n; i++) b[i] = (byte) (i * 31 + (i >> 8) * 7 + (i >> 16)); return b; }
 
+    /** A server of a few lines: /old is forbidden, everything else is the song, and its first two answers break off. */
+    private static void answer(Socket c, byte[] all, AtomicInteger asked) {
+        try (c) {
+            final BufferedReader in = new BufferedReader(new InputStreamReader(c.getInputStream())); final OutputStream out = c.getOutputStream(); final String first = in.readLine(); int from = 0;
+            for (String l; (l = in.readLine()) != null && !l.isEmpty(); ) if (l.startsWith("Range: bytes=")) from = Integer.parseInt(l.substring(13, l.length() - 1));
+            if (first == null) return;
+            if (first.contains("/old")) { out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes()); return; }
+            final int k = asked.incrementAndGet(), n = k <= 2 ? Math.min(300_000, all.length - from) : all.length - from;
+            out.write(("HTTP/1.1 206 Partial Content\r\nContent-Length: " + (all.length - from) + "\r\nContent-Range: bytes " + from + "-" + (all.length - 1) + "/" + all.length + "\r\nConnection: close\r\n\r\n").getBytes());
+            for (int i = 0; i < n; i += 20_000) { out.write(all, from + i, Math.min(20_000, n - i)); if (k == 1) Thread.sleep(3); }
+        } catch (IOException | InterruptedException e) { /* they do not want more */ }
+    }
+
     @Test public void aBadLineIsNotHeard() throws Exception {
         final byte[] all = numbers(3_000_000); final AtomicInteger asked = new AtomicInteger(), found = new AtomicInteger();
-        final HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0); s.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
-        s.createContext("/old", h -> { h.sendResponseHeaders(403, -1); h.close(); });
-        s.createContext("/song", h -> {
-            final int k = asked.incrementAndGet(); final String r = h.getRequestHeaders().getFirst("Range"); final int from = Integer.parseInt(r.substring(6, r.length() - 1));
-            h.getResponseHeaders().set("Content-Range", "bytes " + from + "-" + (all.length - 1) + "/" + all.length); h.sendResponseHeaders(206, all.length - from);
-            // The first two answers break off.
-            final int n = k <= 2 ? Math.min(300_000, all.length - from) : all.length - from;
-            try { for (int i = 0; i < n; i += 20_000) { h.getResponseBody().write(all, from + i, Math.min(20_000, n - i)); if (k == 1) Thread.sleep(3); } h.getResponseBody().flush(); } catch (IOException | InterruptedException e) { /* they do not want more */ }
-            h.close();
-        });
-        s.start(); final String root = "http://127.0.0.1:" + s.getAddress().getPort();
+        final ServerSocket s = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")); final Thread door = new Thread(() -> { try { while (true) { final Socket c = s.accept(); new Thread(() -> answer(c, all, asked)).start(); } } catch (IOException e) { /* closed */ } }); door.setDaemon(true); door.start();
+        final String root = "http://127.0.0.1:" + s.getLocalPort();
         final File f = File.createTempFile("net", ".part");
         final NetSource n = NetSource.makePathFind(f.getPath(), () -> Address.makeUrlAgent(root + (found.incrementAndGet() == 1 ? "/old" : "/song"), "Test/1"));
         n.setPatience(com.akezhan.swift.SwiftArray.of(.01, .02, .05));
@@ -218,9 +226,9 @@ public class BusTest {
             for (int at : new int[]{2_900_000, 0, 1_500_000, 200_000}) for (int k = at; k < Math.min(all.length, at + 400_000); ) { final int got = n.readAt(k, b, 0, b.length); assertTrue(got > 0); for (int i = 0; i < got; i++) if (b[i] != all[k + i]) fail("wrong at " + (k + i)); k += got; }
             assertEquals(-1, n.readAt(all.length, b, 0, 10)); until("all of it", () -> n.getLoaded() == 1);
             final int k = asked.get(); for (int at = 0; at < all.length; at += b.length) assertTrue(n.readAt(at, b, 0, b.length) > 0); assertEquals(k, asked.get());
-        } finally { n.close(); s.stop(0); }
+        } finally { n.close(); }
         final NetSource gone = NetSource.makePathFind(f.getPath(), () -> Address.makeUrlAgent(root + "/old", "")); gone.setPatience(com.akezhan.swift.SwiftArray.of(.01));
-        final Throwable w = com.akezhan.phone.Sounds.tries(() -> { gone.readAt(0, new byte[10], 0, 10); return null; }); assertNotNull(w); gone.close();
+        final Throwable w = com.akezhan.phone.Sounds.tries(() -> { gone.readAt(0, new byte[10], 0, 10); return null; }); assertNotNull(w); gone.close(); s.close();
     }
 
     @Test public void filesAreReadByTheKernel() throws Exception {

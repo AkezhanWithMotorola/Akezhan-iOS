@@ -102,6 +102,28 @@ class SystemTest {
         true /tmp/a b.mp3 a b.mp3 true true true
     """)
 
+    /** The players of iOS become those of the app. What they do is tested there: PlayersTest. */
+    @Test fun players() {
+        val java = Runner.java("""
+            import AVFoundation
+            final class Clicks: NSObject, AVAudioPlayerDelegate {
+                let queue = AVQueuePlayer(items: [AVPlayerItem(url: URL(fileURLWithPath: "/a"))])
+                var sound: AVAudioPlayer?
+                func start() throws {
+                    try AVAudioSession.sharedInstance().setCategory(.playback)
+                    try AVAudioSession.sharedInstance().setActive(true)
+                    sound = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: "/b"))
+                    sound?.delegate = self
+                    queue.seek(to: CMTime(seconds: 1.5, preferredTimescale: 600))
+                    queue.play()
+                }
+                var plays: Bool { queue.timeControlStatus == .playing }
+                func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) { sound = nil }
+            }
+        """.trimIndent())["Clicks.java"]!!
+        for (x in listOf("implements com.akezhan.media.AVAudioPlayerDelegate", "com.akezhan.media.AVPlayer.makeItemsBus(", "com.akezhan.media.AVAudioPlayer.makeContentsOfBus(", ".seekTo(com.akezhan.media.CMTime.makeSecondsPreferredTimescale(1.5, 600))", "com.akezhan.media.AVPlayerTimeControlStatus.playing", "void audioPlayerDidFinishPlayingSuccessfully(")) org.junit.Assert.assertTrue("$x is not in\n$java", x in java)
+    }
+
     /** Without an import the names of C belong to the program. */
     @Test fun onlyWhenImported() = prints("""
         func open(_ s: String) -> String { "open " + s }
