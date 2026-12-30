@@ -43,6 +43,12 @@ class LayerPiece: Piece {
 final class SheetLayer: LayerPiece {
     private var seat: Seat?
     private let full: Bool
+    /// `.presentationDetents`: the heights at which it may rest, and at which of them it does.
+    private var detents: [Node] = []
+    private var stop = 0
+    /// One which does not fill the page floats a little above its edges.
+    private let rim = Glide(0, 0.05)
+    var grip = true
 
     init(_ look: Look, _ full: Bool) {
         self.full = full
@@ -55,65 +61,190 @@ final class SheetLayer: LayerPiece {
     func give(_ s: Seat?, _ from: Look) {
         seat = s
         let l = from.fresh()
-        l.top = full ? screen.top : 12
+        l.top = full ? screen.top : 14
         l.bottom = screen.bottom
         l.leave = { self.dismiss() }
         l.layer = self
         take(Node.plain("Layer"), l)
     }
 
+    func stand(_ d: [Node]) {
+        if d.count == detents.count && !d.indices.contains(where: { !same(d[$0], detents[$0]) }) { return }
+        detents = d
+        loosen()
+    }
+
     override func read() { hold(seat, look) }
 
-    private var from: Double { full ? 0 : screen.top + 12 }
+    private var most: Double { h - screen.top - 12 }
+    private var heights: [Double] {
+        if full { return [h] }
+        if detents.isEmpty { return [most] }
+        return detents.map { d in
+            let v = d.number(0) ?? 1
+            // A height is meant without the edge where the phone has its own buttons.
+            return d.kind == "detentheight" ? min(most, v + max(0, screen.bottom - 20)) : v >= 1 ? most : (h - screen.top) * v
+        }.sorted()
+    }
+    private var tall: Double {
+        let a = heights
+        return a[min(stop, a.count - 1)]
+    }
+    private var floats: Bool { !full && tall < most - 30 }
+    private var low: Double { floats ? 8 + screen.keys : 0 }
+    private var from: Double { full ? 0 : max(screen.top + 12, h - low - tall) }
+    var grows: Bool { !full && stop < heights.count - 1 }
 
     override func arrange() {
+        let f = from
+        let under = floats ? max(12, screen.bottom - 8) : look.bottom
+        let room = h - low - f
+        rim.go(floats ? 8 : 0, open.now < 0.02 ? nil : Motion.gentle)
         for k in kids {
-            if k.whole { k.put(0, from, w, h - from) } else if k.roller() != nil && !full {
-                k.put(0, from + 20, w, h - from - 20)
-            } else { k.put(0, from + look.top, w, h - from - look.top - look.bottom) }
+            if k.whole { k.put(0, f, w, room) } else if k.roller() != nil && !full {
+                k.put(0, f + 20, w, room - 20)
+            } else { k.put(0, f + look.top, w, room - look.top - under) }
         }
     }
 
     override func paint(_ p: Paper) {
         let o = open.now
-        let shift = (1 - o) * (h - from) + max(0, pull.now)
-        let far = min(1, max(0, 1 - shift / h))
+        let f = from
+        let shift = (1 - o) * (h - f) + pull.now
+        let far = min(1, max(0, 1 - max(0, shift) / max(1, h - f)))
         if !(full && shift < 0.5) { p.box(0, 0, w, h, Tone(0, 0, 0, (full ? 0.5 : 0.32) * far).argb) }
         p.save()
         p.move(0, shift)
         let t = Trace()
-        let r = full ? min(44, shift * 0.6) : 38
-        rounded(t, 0, from, w, h + 60, r, 0.6)
+        let side = rim.now
+        let r = full ? min(44, max(0, shift) * 0.6) : 38
+        let end = side > 0.05 ? h - side - screen.keys + max(0, -shift) : h + 60
+        rounded(t, side, f, w - side * 2, end - f, r, 0.6)
         if r > 0.5 { p.clipTo(t) }
         let l = look.copy()
         l.dark = isDark
-        p.box(0, from, w, h, systemTone(full ? "ground" : "groupedGround", l).argb)
+        p.box(0, f, w, h + 60, systemTone(full ? "ground" : isDark ? "card" : "groupedGround", l).argb)
         paintKids(p)
-        if !full {
+        if !full && grip {
             let g = Trace()
-            rounded(g, w / 2 - 18, from + 6, 36, 5, 2.5, 0)
-            p.fill(g, systemTone("tertiary", look).argb)
+            rounded(g, w / 2 - 18, f + 6, 36, 5, 2.5, 0)
+            p.fill(g, systemTone("tertiary", l).argb)
         }
         p.restore()
     }
 
-    override func grabs(_ mx: Double, _ my: Double, _ t: Touching) -> Bool { my > abs(mx) }
-    override func dragged(_ t: Touching) { pull.set(max(0, t.y - t.fromY - 8)) }
+    override func grabs(_ mx: Double, _ my: Double, _ t: Touching) -> Bool { my > abs(mx) || grows && -my > abs(mx) }
+    override func dragged(_ t: Touching) {
+        let d = t.y - t.fromY
+        if d >= 0 { pull.set(max(0, d - 8)) } else {
+            let room = heights.last! - tall
+            let up = min(0, d + 8)
+            pull.set(-up <= room ? up : -room - (-up - room) * 0.2)
+        }
+    }
     override func dropped(_ t: Touching) {
-        if pull.now > h * 0.22 && t.vy > -200 || t.vy > 800 {
-            let at = pull.now
+        let at = pull.now
+        let all = heights
+        let ends = tall - at - t.vy * 0.14
+        if at > 0 && ends < all[0] * (full || detents.isEmpty ? 0.72 : 0.6) && t.vy > -200 {
             pull.set(0)
             open.set(1 - at / max(1, h - from))
             leaving = true
             screen.quiet()
             open.throwTo(0, Motion("spring", 0.36, 1), -t.vy / max(1, h))
             closed?()
-        } else { pull.throwTo(0, Motion("spring", 0.36, 1), t.vy) }
+            return
+        }
+        var best = 0
+        for i in 0..<all.count where abs(all[i] - ends) < abs(all[best] - ends) { best = i }
+        if best != min(stop, all.count - 1) {
+            let before = from
+            stop = best
+            phone.buzz("tick")
+            loosen()
+            pull.set(at + before - from)
+        }
+        pull.throwTo(0, Motion("spring", 0.36, 1), t.vy)
     }
 
-    override func tap(_ px: Double, _ py: Double) { if !full && py < from { dismiss() } }
+    override func tap(_ px: Double, _ py: Double) { if !full && (py < from || py > h - low) { dismiss() } }
     override var taps: Bool { !full }
     override func tell(_ to: Telling, _ px: Double, _ py: Double) { for k in kids { k.tell(to, px + k.x, py + k.y) } }
+}
+
+/// `.confirmationDialog`: what can be done, in a card which comes from below.
+final class ActionLayer: LayerPiece {
+    private var what: Node = Node.plain("")
+
+    func give(_ n: Node, _ from: Look) {
+        what = n
+        let l = from.fresh()
+        l.after = { self.dismiss() }
+        take(Node.plain("Layer"), l)
+    }
+
+    override func read() {
+        let title = what.text(4) == "hidden" ? "" : what.text(0) ?? ""
+        fit([Slot("card", ActionCard(title: title, text: what.any(3) == nil ? nil : given(what.views(3)), actions: Slots(what.views(2)).all) { self.dismiss() }, 0)], look)
+    }
+
+    override func arrange() {
+        for k in kids {
+            let wide = min(w - 16, 420)
+            k.size(wide, free)
+            k.put((w - wide) / 2, h - max(8, screen.bottom) - k.sh, wide, k.sh)
+        }
+    }
+
+    override func paint(_ p: Paper) {
+        let o = open.now
+        guard let k = kids.first else { return }
+        p.box(0, 0, w, h, Tone(0, 0, 0, 0.3 * max(0, min(1, o))).argb)
+        p.save()
+        p.move(0, (1 - o) * (h - k.y + 20) + max(0, pull.now))
+        paintKids(p)
+        p.restore()
+    }
+
+    override func grabs(_ mx: Double, _ my: Double, _ t: Touching) -> Bool { my > abs(mx) }
+    override func dragged(_ t: Touching) { pull.set(max(0, t.y - t.fromY - 8)) }
+    override func dropped(_ t: Touching) { if pull.now > 70 && t.vy > -200 || t.vy > 700 { dismiss() } else { pull.throwTo(0, Motion("spring", 0.36, 1), t.vy) } }
+    override var taps: Bool { true }
+    override func tap(_ px: Double, _ py: Double) { if let k = kids.first, py < k.y { dismiss() } }
+}
+
+struct ActionCard: View {
+    let title: String
+    let text: View?
+    let actions: [Slot]
+    let leave: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if !title.isEmpty || text != nil {
+                VStack(spacing: 4) {
+                    if !title.isEmpty { Text(title).font(.system(size: 15, weight: .semibold)) }
+                    if let t = text { t.font(.system(size: 13)).foregroundStyle(.secondary) }
+                }
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 14)
+                .padding(.top, 6)
+                .padding(.bottom, 8)
+            }
+            ForEach(0..<others.count) { i in others[i].view }
+            if let c = cancels.first { c.view } else { Button(phone.word("cancel"), role: .cancel) { leave() } }
+        }
+        .buttonStyle(AlertButton())
+        .padding(14)
+        .glassEffect(.regular.tint(Color("card").opacity(0.84)), in: RoundedRectangle(cornerRadius: 38))
+    }
+
+    private func isCancel(_ s: Slot) -> Bool {
+        guard let n = s.view as? Node, n.kind == "Button" else { return false }
+        return n.text(1) == "cancel"
+    }
+    private var others: [Slot] { actions.filter { !isCancel($0) } }
+    private var cancels: [Slot] { actions.filter { isCancel($0) } }
 }
 
 final class AlertLayer: LayerPiece {
@@ -291,7 +422,7 @@ struct MenuCard: View {
     }
 }
 
-/// `.sheet`, `.fullScreenCover`, `.alert`: watches whether it is wanted.
+/// `.sheet`, `.fullScreenCover`, `.alert`, `.confirmationDialog`: watches whether it is wanted.
 final class PresentPiece: Wrap {
     private var layer: LayerPiece?
 
@@ -299,11 +430,12 @@ final class PresentPiece: Wrap {
 
     override func read() {
         super.read()
-        let i = node.kind == "alert" ? 1 : 0
+        let asks = node.kind == "alert" || node.kind == "dialog"
+        let i = asks ? 1 : 0
         let want = node.bools(i)!.wrappedValue
         if want {
             if let l = layer, !l.leaving { give(l) } else {
-                let l: LayerPiece = node.kind == "alert" ? AlertLayer(look) : SheetLayer(look, node.kind == "cover")
+                let l: LayerPiece = node.kind == "alert" ? AlertLayer(look) : asks ? ActionLayer(look) : SheetLayer(look, node.kind == "cover")
                 let b = node.bools(i)!
                 l.closed = { b.wrappedValue = false }
                 layer = l
@@ -322,6 +454,6 @@ final class PresentPiece: Wrap {
     }
 
     private func give(_ l: LayerPiece) {
-        if let a = l as? AlertLayer { a.give(node, look) } else if let s = l as? SheetLayer { s.give(node.views(1), look) }
+        if let a = l as? AlertLayer { a.give(node, look) } else if let a = l as? ActionLayer { a.give(node, look) } else if let s = l as? SheetLayer { s.give(node.views(1), look) }
     }
 }

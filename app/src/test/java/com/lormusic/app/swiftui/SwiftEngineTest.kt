@@ -17,7 +17,7 @@ import java.util.IdentityHashMap
 
 /** The interface in Swift without a phone: a sheet of paper which writes down what is drawn, letters which are all half as wide as high. */
 class SwiftEngineTest {
-    private class Sheet : Paper {
+    internal class Sheet : Paper {
         val words = ArrayList<String>(); var small = false; private val at = ArrayDeque<Triple<Double, Double, Double>>(); private var x = 0.0; private var y = 0.0; private var z = 1.0; var deep = 0
         val places = HashMap<String, Pair<Double, Double>>(); var glass = 0
         override fun save() { at.addLast(Triple(x, y, z)); deep++ }
@@ -42,7 +42,7 @@ class SwiftEngineTest {
         override fun y() = y
     }
 
-    private class Desk : Phone {
+    internal class Desk : Phone {
         var time = 100.0; val asked = IdentityHashMap<Any, F0<Void>>(); var typing: F3<String, Long, Long, Void>? = null; var finished: F0<Void>? = null; var kept = 0
         override fun second() = time
         override fun width(text: String, from: Long, to: Long, face: Face) = (to - from) * face.size * .5

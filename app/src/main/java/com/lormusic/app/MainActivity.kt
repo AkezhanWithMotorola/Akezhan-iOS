@@ -89,6 +89,11 @@ class MainActivity : ComponentActivity() {
             val library by playerViewModel.allSongs
             LaunchedEffect(library) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lormusic.app.keyboard.Suggest.learn(library.asSequence().flatMap { sequenceOf(it.artist, it.title) }) } }
             LaunchedEffect(playing?.id, playing?.albumArtUri) { com.lormusic.app.ui.theme.CoverColors.follow(this@MainActivity, playing) }
+            if (playerViewModel.iosSwifter.value && playerViewModel.isOnboardingCompleted.value) {
+                // Drawn by Swift alone: no theme of Material around it.
+                com.lormusic.app.swiftui.SwiftApp(playerViewModel, darkTheme)
+                return@setContent
+            }
             LorMusicTheme(
                 darkTheme = darkTheme,
                 dynamicColor = useDynamicColor,
@@ -709,6 +714,8 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                                 onGlassTintChange = playerViewModel::setGlassTint,
                                                 dockSnow = playerViewModel.dockSnow.value,
                                                 onDockSnowChange = playerViewModel::setDockSnow,
+                                                iosSwifter = playerViewModel.iosSwifter.value,
+                                                onIosSwifterChange = playerViewModel::setIosSwifter,
                                                 hazeState = hazeState,
                                                 useDynamicPlayerColors = playerViewModel.useDynamicPlayerColors.value,
                                                 enableBetaUpdates = playerViewModel.enableBetaUpdates.value,

@@ -20,6 +20,8 @@ class LorMusicApp : Application() {
             try {
                 Log.e("LorMusicCrash", "Uncaught exception", throwable)
                 val crashText = Log.getStackTraceString(throwable)
+                // Whoever chose the interface in Swift must be able to leave it, even if it does not open.
+                if ("com.akezhan.screens." in crashText || "com.akezhan.ui." in crashText) runCatching { com.lormusic.app.data.PreferencesRepository(this).leaveIosSwifter() }
                 try {
                     val file = File(getExternalFilesDir(null) ?: filesDir, "crash.txt")
                     file.writeText(crashText)

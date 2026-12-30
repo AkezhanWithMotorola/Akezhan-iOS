@@ -5,13 +5,22 @@ Translates Swift, SwiftUI screens included, into Java while the app is being bui
 blur, glass, buttons, lists, pages, sheets, springs and touches are all in there, and so is the Android view it is drawn on, with its
 keyboard, touches and screen reader. Kotlin only holds the door open: a few composables, because a composable cannot be called from anywhere else.
 
-There is no interface of its own in Swift. Swift moves into the app piece by piece; so far it draws
+Swift draws in two places.
+
+**In the usual interface**, piece by piece:
 
 - the questions (`Ask.swift`): deleting, new playlists, keys, passwords, backups. They look the same in every style of the app,
+- the sleep timer (`SleepTimer.swift`): two drums, the usual times, and a ring which runs down,
 - the mixes on the first page (`ForYou.swift`),
 - the words of a song, on their page and in the bar under the player (`app/src/main/swiftui/Lyrics.swift`).
 
-Sheets, menus and all other pages are still Compose.
+Sheets, menus and all other pages there are Compose.
+
+**With "iOS-свифтер" switched on** (Settings), Swift draws everything and Material 3 nothing: `App.swift` is the whole of it, with the pages
+in `Home.swift`, `Library.swift`, `Search.swift`, `Settings.swift` and `Player.swift`. `Music.swift` says what the pages need, `Phone.swift`
+gives it to them from the app. Kotlin (`SwiftApp.kt`) asks Android for permissions, for the word of the listener before a file goes, and passes
+the way back on. The browser, Lorraine, checkers and the accounts are only in the usual interface. If the Swift interface should ever crash, the
+switch goes off by itself, so the next start is in the usual one.
 
     app/src/main/swift/*.swift    →  translateSwiftDebug / …Release    →  app/build/generated/java/…/com/akezhan/screens/*.java
     app/src/main/swiftui/*.swift  →  translateSwiftUiDebug / …Release  →  app/build/generated/java/…/com/akezhan/ui/*.java

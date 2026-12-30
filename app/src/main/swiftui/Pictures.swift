@@ -211,6 +211,12 @@ final class BackPiece: Piece {
         sh = k.sh
     }
 
+    /// Pages reach under the bars of the phone; what is laid on them keeps clear of those.
+    override var whole: Bool { it?.whole ?? false }
+    override func arrange() {
+        for k in kids { if whole && k.key == "back" && node.kind == "overlay" { k.put(0, look.top, w, h - look.top - look.bottom) } else { k.put(0, 0, w, h) } }
+    }
+
     override func baseline() -> Double { it?.baseline() ?? h }
     override func roller() -> Roller? { it?.roller() }
 }

@@ -182,7 +182,7 @@ final class PagePiece: Piece {
     /// How far the page was rolled.
     var rolled: Double {
         guard let r = roll else { return 0 }
-        return r.at - r.least
+        return r.at - r.base
     }
 
     override func arrange() {
@@ -413,11 +413,14 @@ final class TabsPiece: Piece {
         let l = look.copy()
         let extra = Slots(look.extra)
         l.extra = nil
-        l.bottom = max(screen.bottom, 14) + 62 + (extra.all.isEmpty ? 0 : 56) + 10
+        l.bottom = max(screen.bottom, 14) + 62 + (extra.all.isEmpty || inRow ? 0 : 56) + 10
         var all: [Slot] = []
         for t in tabs where opened.contains(t.slot.key) { all.append(t.slot) }
         fit(all + [Slot("!bar", TabBar(tabs: tabs, at: at) { self.choose($0) }, 0)] + (extra.all.isEmpty ? [] : [Slot("!extra", Extra(items: Node.one("Pack", extra)), 0)]), l)
     }
+
+    /// On a wide screen what plays stands beside the tabs, not above them.
+    private var inRow: Bool { screen.w >= 600 }
 
     private func choose(_ i: Int) {
         if i == at { return }
@@ -437,7 +440,12 @@ final class TabsPiece: Piece {
     override func arrange() {
         let low = h - max(screen.bottom, 14)
         for k in kids {
-            if k.key == "!bar" { k.put(21, low - 62, w - 42, 62) } else if k.key == "!extra" { k.put(21, low - 62 - 56, w - 42, 48) } else if k.whole { k.put(0, 0, w, h) } else {
+            if k.key == "!bar" {
+                let long = inRow ? min(460, (w - 54) / 2) : w - 42
+                k.put(!inRow ? 21 : kids.contains { $0.key == "!extra" } ? w - 21 - long : (w - long) / 2, low - 62, long, 62)
+            } else if k.key == "!extra" {
+                if inRow { k.put(21, low - 55, w - 54 - min(460, (w - 54) / 2), 48) } else { k.put(21, low - 62 - 56, w - 42, 48) }
+            } else if k.whole { k.put(0, 0, w, h) } else {
                 k.put(0, look.top, w, h - look.top - k.look.bottom)
             }
         }

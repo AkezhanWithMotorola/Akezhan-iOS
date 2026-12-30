@@ -33,6 +33,8 @@ final class Look {
     var stiff = false
     /// `.onSubmit`: what the last key of the keyboard does.
     var submit: (() -> Void)?
+    /// `.refreshable`: what a list does which is pulled down.
+    var refresh: Node?
     var objects: [Any] = []
     var page: PagePiece?
     var nav: NavPiece?
@@ -79,6 +81,7 @@ final class Look {
         l.lines = lines
         l.stiff = stiff
         l.submit = submit
+        l.refresh = refresh
         l.between = between
         l.on = on
         l.noLabels = noLabels
@@ -234,6 +237,9 @@ final class Peeled {
         case "listStyle": mine().list = n.text(0) ?? "insetGrouped"
         case "scrollBounceBehavior": mine().stiff = n.text(0) == "basedOnSize"
         case "onSubmit": mine().submit = n.act(0)
+        case "refreshable": mine().refresh = n
+        case "presentationDetents": (look.layer as? SheetLayer)?.stand(n.nodes(0))
+        case "presentationDragIndicator": (look.layer as? SheetLayer)?.grip = n.text(0) != "hidden"
         case "scrollContentBackground": mine().bare = n.text(0) == "hidden"
         case "buttonStyle": mine().button = n.any(0)
         case "pickerStyle": mine().picker = n.text(0) ?? "menu"

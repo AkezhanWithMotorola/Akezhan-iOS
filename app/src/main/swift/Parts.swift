@@ -2,12 +2,29 @@
 import SwiftUI
 
 struct Cover: View {
-    let song: Song?
-    let size: Double
-    var radius: Double = 8
+    /// The song it belongs to.
+    private let id: String?
+    private let size: Double
+    private let radius: Double
+
+    init(song: Song?, size: Double, radius: Double = 8) {
+        id = song?.id
+        self.size = size
+        self.radius = radius
+    }
+    init(track: Track?, size: Double, radius: Double = 8) {
+        id = track?.id
+        self.size = size
+        self.radius = radius
+    }
+    init(id: String?, size: Double, radius: Double) {
+        self.id = id
+        self.size = size
+        self.radius = radius
+    }
 
     var body: some View {
-        AsyncImage(url: song?.id)
+        AsyncImage(url: id)
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: radius))
             .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
@@ -16,18 +33,28 @@ struct Cover: View {
 
 /// The cover of many songs: four of them, or the first one alone.
 struct Mosaic: View {
-    let songs: [Song]
-    let size: Double
-    var radius: Double = 8
+    private let four: [String]
+    private let size: Double
+    private let radius: Double
+
+    init(songs: [Song], size: Double, radius: Double = 8) {
+        four = songs.prefix(4).map { $0.id }
+        self.size = size
+        self.radius = radius
+    }
+    init(tracks: [Track], size: Double, radius: Double = 8) {
+        four = tracks.prefix(4).map { $0.id }
+        self.size = size
+        self.radius = radius
+    }
 
     var body: some View {
-        let four = Array(songs.prefix(4))
-        return Group {
-            if four.count < 4 { Cover(song: four.first, size: size, radius: radius) } else {
+        Group {
+            if four.count < 4 { Cover(id: four.first, size: size, radius: radius) } else {
                 VStack(spacing: 0) {
                     ForEach(0..<2) { y in
                         HStack(spacing: 0) {
-                            ForEach(0..<2) { x in AsyncImage(url: four[y * 2 + x].id).frame(width: size / 2, height: size / 2).clipped() }
+                            ForEach(0..<2) { x in AsyncImage(url: four[y * 2 + x]).frame(width: size / 2, height: size / 2).clipped() }
                         }
                     }
                 }

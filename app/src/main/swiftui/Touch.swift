@@ -43,6 +43,8 @@ final class Touching {
     }
 
     var scrolls: Bool { chain.contains { $0 is ScrollPiece || $0 is ListPiece } }
+    /// Someone who does not leave it to the list he lies in.
+    var first: Bool { chain.contains { ($0 as? DragPiece)?.first ?? false } }
     var tapper: Piece? { chain.first { $0.taps } }
     var holder: Piece? { chain.first { $0.holds } }
     /// Where the finger is within a piece.
@@ -60,7 +62,7 @@ extension Screen {
             finger = t
             hit(x, y, t)
             for p in t.chain { if let r = p.rolls, r.stop() { t.spent = true } }
-            if !t.scrolls { press(t) }
+            if !t.scrolls || t.first { press(t) }
             return
         }
         guard let t = finger else { return }
@@ -173,6 +175,8 @@ final class ContextPiece: Wrap {
 
 /// `.gesture(DragGesture())`
 final class DragPiece: Wrap {
+    /// `.highPriorityGesture`: before the list, whichever way the finger goes.
+    private(set) var first = false
     private var least = 10.0
     private var changed: ((Drag) -> Void)?
     private var ended: ((Drag) -> Void)?
@@ -180,6 +184,7 @@ final class DragPiece: Wrap {
     override func read() {
         changed = nil
         ended = nil
+        first = node.flag(1)
         var g: Node? = node.node(0)
         while let n = g {
             if n.kind == "onChanged" { changed = n.drags(0) } else if n.kind == "onEnded" { ended = n.drags(0) } else { least = n.number(0) ?? 10 }
@@ -190,7 +195,7 @@ final class DragPiece: Wrap {
 
     override var wants: Bool { true }
     override var grabsAtOnce: Bool { least == 0 }
-    override func grabs(_ mx: Double, _ my: Double, _ t: Touching) -> Bool { abs(mx) >= abs(my) || !t.scrolls }
+    override func grabs(_ mx: Double, _ my: Double, _ t: Touching) -> Bool { first || abs(mx) >= abs(my) || !t.scrolls }
 
     private func value(_ t: Touching) -> Drag {
         let p = t.within(self)

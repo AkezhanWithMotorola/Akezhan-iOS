@@ -32,6 +32,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** How many seconds the sleep timer was given. There is one timer in the app. */
+internal val sleepFrom get() = sleepSpan.intValue
+private val sleepSpan = androidx.compose.runtime.mutableIntStateOf(0)
+
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
     internal val achievements = com.lormusic.app.Achievements.of(application)
     private var pendingAchievementPlay = true
@@ -109,6 +113,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var wordsNext: Song? = null
 
     val sleepTimerRemainingSec = mutableStateOf<Int?>(null)
+    val sleepTimerTotalSec get() = sleepFrom
     private var sleepTimerJob: Job? = null
 
     val themeMode = mutableStateOf(prefs.getThemeMode())
@@ -117,7 +122,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val useSquigglySlider = mutableStateOf(prefs.getUseSquigglySlider())
     val enableBlur = mutableStateOf(prefs.getEnableBlur())
     val useLiquidGlass = mutableStateOf(prefs.getUseLiquidGlass())
-    internal val effectiveAppLanguage: AppLanguage
+    val effectiveAppLanguage: AppLanguage
         get() = if (appLanguage.value == AppLanguage.SYSTEM)
             AppLanguage.fromCode(java.util.Locale.getDefault().language).takeUnless { it == AppLanguage.SYSTEM } ?: AppLanguage.RU
         else if(appLanguage.value==AppLanguage.RANDOM)AppLanguage.RU else appLanguage.value
@@ -130,6 +135,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
     val glassTint = mutableStateOf(prefs.getGlassTint())
     fun setGlassTint(tint: com.lormusic.app.data.GlassTint) { prefs.saveGlassTint(tint); glassTint.value = tint }
+    /** The interface written in Swift instead of the usual one. */
+    val iosSwifter = mutableStateOf(prefs.getIosSwifter())
+    fun setIosSwifter(enabled: Boolean) { prefs.saveIosSwifter(enabled); iosSwifter.value = enabled }
     val dockSnow = mutableStateOf(prefs.getDockSnow())
     fun setDockSnow(enabled: Boolean) { prefs.saveDockSnow(enabled); dockSnow.value = enabled }
     val enableBetaUpdates = mutableStateOf(prefs.getEnableBetaUpdates())
@@ -2028,6 +2036,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val totalSeconds = minutes * 60
+        sleepSpan.intValue = totalSeconds
         sleepTimerRemainingSec.value = totalSeconds
         statusMessage.value = when (effectiveAppLanguage) {
             AppLanguage.EN -> "Sleep timer set for $minutes min."
@@ -2156,6 +2165,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         glassTransparency.value = prefs.getGlassTransparency()
         glassTint.value = prefs.getGlassTint()
         dockSnow.value = prefs.getDockSnow()
+        iosSwifter.value = prefs.getIosSwifter()
         classicLibraryDesign.value = prefs.getClassicLibraryDesign()
         useDynamicPlayerColors.value = prefs.getUseDynamicPlayerColors()
         enableBetaUpdates.value = prefs.getEnableBetaUpdates()

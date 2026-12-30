@@ -25,7 +25,7 @@ func make(_ v: View, _ l: Look) -> Piece {
         case "contextMenumenuItems": return ContextPiece(l)
         case "gesture": return DragPiece(l)
         case "accessibilityLabel": return NamePiece(l)
-        case "sheet", "cover", "alert": return PresentPiece(l)
+        case "sheet", "cover", "alert", "dialog": return PresentPiece(l)
         case "fill", "strokelineWidth", "strokeBorderlineWidth", "trimfromTo": return ShapePiece(l)
         default: return Wrap(l)
         }
@@ -52,6 +52,8 @@ func make(_ v: View, _ l: Look) -> Piece {
     case "TabView": return TabsPiece(l)
     case "Button", "NavigationLink", "Menu", "Linkdestination": return PressPiece(l)
     case "Field": return FieldPiece(l)
+    case "Wheel": return WheelPiece(l)
+    case "Lyrics": return LyricsPiece(l)
     default: return ControlPiece(l)
     }
 }

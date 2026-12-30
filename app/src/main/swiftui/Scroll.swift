@@ -18,7 +18,10 @@ final class Roller {
 
     static let brake = 2.002
 
-    var least: Double { -top }
+    /// Room above the first row while a list is made anew.
+    var extra = 0.0
+    var base: Double { -top }
+    var least: Double { -top - extra }
     var most: Double { max(-top, content + bottom - view) }
 
     /// What the list holds or how much of it is covered has changed.
@@ -133,13 +136,83 @@ final class Roller {
     }
 }
 
+/// Pull to refresh: the petals come one after the other while the list is pulled, and turn until the work is done.
+final class Refresher {
+    private let roller: Roller
+    private(set) var works = false
+    private var ready = true
+
+    init(_ r: Roller) { roller = r }
+
+    func paint(_ p: Paper, _ look: Look, _ w: Double) {
+        guard let what = look.refresh else { return }
+        let pulled = roller.base - roller.at
+        if pulled <= 1 && !works { ready = true }
+        if roller.mode == 1 && pulled > 86 && !works && ready { begin(what) }
+        if pulled <= 4 { return }
+        let top = look.page != nil && look.page!.roll === roller ? look.page!.barEnds : 0
+        let part = works ? 1 : min(1, max(0, (pulled - 18) / 68))
+        let side = 28.0
+        let turn = Int(Beat.now / 0.1) % 8
+        p.save()
+        p.move(w / 2, top + min(pulled, 60) / 2)
+        for i in 0..<8 {
+            let come = works ? 1 : min(1, max(0, part * 8 - Double(i)))
+            if come <= 0 { continue }
+            let light = works ? 0.18 + 0.5 * Double((i + 8 - turn) % 8) / 7 : 0.55 * come
+            p.save()
+            p.turn(Double(i) * 45)
+            let t = Trace()
+            rounded(t, -side * 0.055, -side * 0.48, side * 0.11, side * 0.3, side * 0.055, 0)
+            p.fill(t, systemTone("primary", look).faded(light * min(1, pulled / 30)).argb)
+            p.restore()
+        }
+        p.restore()
+        if works { Beat.busy = true }
+    }
+
+    private func begin(_ what: Node) {
+        works = true
+        ready = false
+        roller.extra = 58
+        phone.buzz("snap")
+        let done: () -> Void = {
+            phone.later {
+                self.works = false
+                self.roller.extra = 0
+                self.roller.settle()
+                phone.wake()
+            }
+        }
+        let act = what.act(0)
+        _ = Task {
+            act?()
+            done()
+        }
+    }
+}
+
+/// A sheet which can still grow takes the finger before what is in it rolls.
+func sheetGrows(_ my: Double, _ t: Touching) -> Bool {
+    if my > 0 { return false }
+    for p in t.chain { if let s = p as? SheetLayer { return s.grows } }
+    return false
+}
+
 final class ScrollPiece: Piece {
     let rolling = Roller()
+    private var pulls: Refresher!
     private var flat = false
 
     override func read() {
         flat = node.text(0) == "horizontal"
-        fit([Slot("pack", Node.one("Column", node.views(1)), 0)], look)
+        if pulls == nil { pulls = Refresher(rolling) }
+        var l = look
+        if l.refresh != nil {
+            l = l.copy()
+            l.refresh = nil
+        }
+        fit([Slot("pack", Node.one("Column", node.views(1)), 0)], l)
     }
 
     override var rolls: Roller? { rolling }
@@ -182,6 +255,7 @@ final class ScrollPiece: Piece {
         p.move(flat ? -rolling.at : 0, flat ? 0 : -rolling.at)
         paintKids(p)
         p.restore()
+        if !flat && !p.small { pulls.paint(p, look, w) }
         if !flat && !p.small && node.flag(2) { rolling.bar(p, look, w) }
     }
 
@@ -191,7 +265,7 @@ final class ScrollPiece: Piece {
 
     override func grabs(_ mx: Double, _ my: Double, _ t: Touching) -> Bool {
         if flat { return abs(mx) > abs(my) && rolling.most > rolling.least }
-        if abs(my) <= abs(mx) || (look.stiff && rolling.most <= rolling.least + 0.5) { return false }
+        if abs(my) <= abs(mx) || (look.stiff && rolling.most <= rolling.least + 0.5) || sheetGrows(my, t) { return false }
         return !(my > 0 && rolling.at <= rolling.least + 0.5 && t.chain.contains { $0 is LayerPiece })
     }
     private var lastX = 0.0
@@ -252,6 +326,7 @@ final class Row {
 
 final class ListPiece: Piece {
     let roller1 = Roller()
+    private var pulls: Refresher!
     private var rows: [Row] = []
     private var ends = 0.0
     private var flows = false
@@ -262,6 +337,7 @@ final class ListPiece: Piece {
     var plain: Bool { look.list == "plain" || look.list == "inset" }
 
     override func read() {
+        if pulls == nil { pulls = Refresher(roller1) }
         if !screen.lists.contains(where: { $0 === self }) { screen.lists.append(self) }
         var before: [String: Row] = [:]
         for r in rows { before[r.key] = r }
@@ -387,7 +463,10 @@ final class ListPiece: Piece {
         p.move(0, -roller1.at)
         paintKids(p)
         p.restore()
-        if !p.small { roller1.bar(p, look, w) }
+        if !p.small {
+            pulls.paint(p, look, w)
+            roller1.bar(p, look, w)
+        }
     }
 
     override var wants: Bool { true }
@@ -395,7 +474,7 @@ final class ListPiece: Piece {
     override func hitKids(_ px: Double, _ py: Double, _ to: Touching) -> Bool { super.hitKids(px, py + roller1.at, to) }
 
     override func grabs(_ mx: Double, _ my: Double, _ t: Touching) -> Bool {
-        abs(my) > abs(mx) && !(my > 0 && roller1.at <= roller1.least + 0.5 && t.chain.contains { $0 is LayerPiece })
+        abs(my) > abs(mx) && !sheetGrows(my, t) && !(my > 0 && roller1.at <= roller1.least + 0.5 && t.chain.contains { $0 is LayerPiece })
     }
     private var lastY = 0.0
     override func dragBegan(_ t: Touching) {
@@ -463,6 +542,7 @@ final class RowPiece: Piece {
         guard let r = row else { return }
         let l = look.copy()
         l.row = nil
+        l.refresh = nil
         deeds = []
         back = nil
         line = true

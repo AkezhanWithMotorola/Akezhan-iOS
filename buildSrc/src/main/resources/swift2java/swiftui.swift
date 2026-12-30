@@ -345,6 +345,13 @@ struct EnvironmentValues {
     @code("Node.of(\"Menu\", $0, $1)") init(_ title: String, @ViewBuilder content: () -> Content)
     @code("Node.of(\"Menu\", $1, $0)") init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Content)
 }
+/// How high a sheet stands.
+@node struct PresentationDetent: Hashable {
+    @code("Node.of(\"detent\", 0.52)") static var medium: PresentationDetent { get }
+    @code("Node.of(\"detent\", 1.0)") static var large: PresentationDetent { get }
+    @code("Node.of(\"detent\", $0)") static func fraction(_ part: Double) -> PresentationDetent
+    @code("Node.of(\"detentheight\", $0)") static func height(_ points: Double) -> PresentationDetent
+}
 @node struct DisclosureGroup: View { init(_ title: String, @ViewBuilder content: () -> Content) }
 @java("ScrollViewProxy", "ScrollViewProxy") class ScrollViewProxy {
     @code("$self.go($0, $1)") func scrollTo(_ id: AnyHashable, anchor: UnitPoint? = nil)
@@ -496,6 +503,7 @@ extension View {
     @code("Node.mod($self, \"glass\", $0, null)") func glassEffect(_ g: Glass = .regular) -> some View
     @code("Node.mod($self, \"glass\", $0, $1)") func glassEffect(_ g: Glass, in shape: Shape) -> some View
     @code("Node.mod($self, \"gesture\", $0)") func gesture(_ g: DragGesture) -> some View
+    @code("Node.mod($self, \"gesture\", $0, true)") func highPriorityGesture(_ g: DragGesture) -> some View
     @mod func layoutPriority(_ v: Double) -> some View
     @mod func transition(_ t: Transition) -> some View
     @mod func zIndex(_ v: Double) -> some View
@@ -527,6 +535,11 @@ extension View {
     @code("Node.mod($self, \"accessory\", $0)") func tabViewBottomAccessory(@ViewBuilder content: () -> Content) -> some View
     @code("Node.mod($self, \"alert\", $0, $1, $2, null)") func alert(_ title: String, isPresented: Binding<Bool>, @ViewBuilder actions: () -> Content) -> some View
     @code("Node.mod($self, \"alert\", $0, $1, $2, $3)") func alert(_ title: String, isPresented: Binding<Bool>, @ViewBuilder actions: () -> Content, @ViewBuilder message: () -> Content) -> some View
+    @code("Node.mod($self, \"dialog\", $0, $1, $3, null, $2)") func confirmationDialog(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ViewBuilder actions: () -> Content) -> some View
+    @code("Node.mod($self, \"dialog\", $0, $1, $3, $4, $2)") func confirmationDialog(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ViewBuilder actions: () -> Content, @ViewBuilder message: () -> Content) -> some View
+    @mod func presentationDetents(_ d: [PresentationDetent]) -> some View
+    @mod func presentationDragIndicator(_ v: Visibility) -> some View
+    @code("Node.mod($self, \"refreshable\", $0)") func refreshable(action: () throws -> Void) -> some View
     @mod func searchable(text: Binding<String>, prompt: String = "") -> some View
     @code("Node.mod($self, \"swipeActions\", $0)") func swipeActions(@ViewBuilder content: () -> Content) -> some View
     @mod func contextMenu(@ViewBuilder menuItems: () -> Content) -> some View

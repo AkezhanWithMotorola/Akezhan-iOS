@@ -44,6 +44,7 @@ import androidx.compose.ui.res.painterResource
 import com.lormusic.app.R
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -131,6 +132,8 @@ internal fun ProfileScreen(
     onGlassTintChange: (com.lormusic.app.data.GlassTint) -> Unit = {},
     dockSnow: Boolean = true,
     onDockSnowChange: (Boolean) -> Unit = {},
+    iosSwifter: Boolean = false,
+    onIosSwifterChange: (Boolean) -> Unit = {},
     hazeState: HazeState? = null,
     enableBetaUpdates: Boolean = false,
     betaExpandingSearch: Boolean = true,
@@ -1313,6 +1316,15 @@ internal fun ProfileScreen(
                                         SettingsDivider()
                                         ListItem(
                                             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                            headlineContent = { Text("iOS-свифтер", fontWeight = FontWeight.SemiBold) },
+                                            supportingContent = { Text(beta190Text("Если включишь, будет нативный интерфейс iOS исключительно без Material 3", "Switched on, there is a native iOS interface, entirely without Material 3", "Якщо ввімкнеш, буде нативний інтерфейс iOS винятково без Material 3", "Eingeschaltet gibt es eine native iOS-Oberfläche, ganz ohne Material 3", "Po włączeniu będzie natywny interfejs iOS, całkowicie bez Material 3")) },
+                                            leadingContent = { CategoryIconBadge(Icons.Filled.PhoneIphone, Color(0xFFE8752A), Color(0xFFD9235B)) },
+                                            trailingContent = { Switch(checked = iosSwifter, onCheckedChange = null) },
+                                            modifier = Modifier.toggleable(iosSwifter, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onIosSwifterChange)
+                                        )
+                                        SettingsDivider()
+                                        ListItem(
+                                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                             headlineContent = { Text("Liquid Glass", fontWeight = FontWeight.SemiBold) },
                                             supportingContent = { Text(strings.betaText("glassCategoryDesc")) },
                                             leadingContent = {
@@ -1576,12 +1588,7 @@ internal fun ProfileScreen(
         )
     }
     if (showSleepDialog) {
-        com.lormusic.app.ui.components.SleepTimerAutoUpdaterDialog(
-            currentRemainingSec = null,
-            enableBlur = enableBlur,
-            onSelectMinutes = onSetSleepTimer,
-            onDismiss = { showSleepDialog = false }
-        )
+        com.lormusic.app.swiftui.SwiftSleepTimer(sleepTimerRemainingSec, onSetSleepTimer) { showSleepDialog = false }
     }
     if (showLiquidGlassWarning != null) {
         SwiftAlert(

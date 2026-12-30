@@ -833,12 +833,7 @@ fun NowPlayingScreen(
     }
 
     if (showSleepDialog) {
-        com.lormusic.app.ui.components.SleepTimerAutoUpdaterDialog(
-            currentRemainingSec = sleepTimerRemainingSec,
-            enableBlur = enableBlur,
-            onSelectMinutes = onSelectSleepTimer,
-            onDismiss = { showSleepDialog = false }
-        )
+        com.lormusic.app.swiftui.SwiftSleepTimer(sleepTimerRemainingSec, onSelectSleepTimer) { showSleepDialog = false }
     }
 
     if (showAddToPlaylistSheet) {

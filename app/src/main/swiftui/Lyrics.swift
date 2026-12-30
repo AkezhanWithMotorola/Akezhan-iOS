@@ -357,6 +357,8 @@ final class LyricFace {
     let anchor: Double
     let dots: Double
     let mist: Bool
+    /// How heavy the letters are, for a face which holds all weights; 0 leaves it as it is.
+    var weight = 0
 
     init(_ letters: Typeface, _ size: Double, _ small: Double, _ anchor: Double, _ dots: Double, _ mist: Bool) {
         self.letters = letters
@@ -370,6 +372,7 @@ final class LyricFace {
     func pen(_ size: Double) -> Pen {
         let p = Pen.letters()
         p.face(letters)
+        if weight > 0 { p.vary("'wght' \(weight)") }
         p.size(size)
         p.spacing(-0.012)
         return p
@@ -812,5 +815,113 @@ final class LineNow {
     func words(_ line: LyricLine) -> [LyricSpan] {
         if !isTimed { return [] }
         return wordsOf(line, lines.first { !$0.translates && $0.at > line.at }?.at ?? line.at + 6000)
+    }
+}
+
+// MARK: - On a page written in Swift
+
+/// The running words as a view: `Lyrics` with the lines, where the song is (to set it is to go there), whether it plays and how fast.
+final class LyricsPiece: Piece {
+    private var words: RunningWords?
+    private var lines: [LyricLine] = []
+    private var speed = 0.0
+    private var last = 0.0
+
+    private var dots: Double { (phone as? Host)?.density ?? 1 }
+
+    override func read() {
+        guard let h = phone as? Host else { return }
+        let all = _as(node.any(0)) as [LyricLine]
+        let now = Int(node.numbers(1)!.wrappedValue * 1000)
+        if words == nil || !same(all, lines) {
+            lines = all
+            let letters = LyricFace(h.font, 31 * dots, 18 * dots, 0.3, dots, true)
+            letters.weight = 700
+            words = RunningWords(all, Int((node.number(4) ?? 0) * 1000), letters, now)
+            if w > 0 { fitWords() }
+        }
+        words!.tell(now)
+        words!.turn(node.flag(2), node.number(3) ?? 1)
+        phone.wake()
+    }
+
+    /// Ten times a second it learns where the song is: nothing around it has to be laid out for that.
+    override func loosen() { if w <= 0 { super.loosen() } }
+
+    private func fitWords() {
+        let t = Beat.now, b = Beat.busy
+        words?.fit(w * dots, h * dots)
+        Beat.now = t
+        Beat.busy = b
+    }
+
+    override func measure(_ ow: Double, _ oh: Double) {
+        sw = ow.isNaN || ow.isInfinite ? 320 : ow
+        sh = oh.isNaN || oh.isInfinite ? 400 : oh
+    }
+    override func arrange() { fitWords() }
+
+    override func paint(_ p: Paper) {
+        guard let r = words, let s = p as? Sheet, !p.small else { return }
+        let t = Beat.now, b = Beat.busy
+        let step = min(0.05, t - last)
+        last = t
+        if speed != 0 {
+            if r.scroll(speed * step * dots) == 0 { speed = 0 }
+            speed *= exp(-2.4 * step)
+            if abs(speed) < 12 {
+                speed = 0
+                r.hold(false)
+            }
+        }
+        let more = r.frame(t)
+        s.dotted(dots) { r.draw($0) }
+        Beat.now = t
+        Beat.busy = b || more || speed != 0
+    }
+
+    override var solid: Bool { true }
+    override var wants: Bool { true }
+    override var taps: Bool { true }
+    private var lastY = 0.0
+    override func press(_ on: Bool) { if on && speed != 0 { speed = 0 } }
+    override func grabs(_ mx: Double, _ my: Double, _ t: Touching) -> Bool { abs(my) > abs(mx) }
+    override func dragBegan(_ t: Touching) {
+        speed = 0
+        lastY = t.y
+        words?.hold(true)
+    }
+    override func dragged(_ t: Touching) {
+        _ = words?.scroll((t.y - lastY) * dots)
+        lastY = t.y
+    }
+    override func dropped(_ t: Touching) {
+        speed = abs(t.vy) < 60 ? 0 : max(-5000, min(5000, t.vy))
+        if speed == 0 { words?.hold(false) }
+        phone.wake()
+    }
+
+    private func go(_ i: Int) {
+        words?.choose()
+        node.numbers(1)!.wrappedValue = Double(lines[i].at) / 1000
+        phone.wake()
+    }
+
+    override func tap(_ px: Double, _ py: Double) {
+        guard let r = words, r.lowest >= 0 else { return }
+        for i in r.highest...max(r.highest, r.lowest) where i < lines.count && py * dots >= r.top(i) && py * dots < r.top(i) + r.tall(i) {
+            phone.buzz("tick")
+            go(i)
+            return
+        }
+    }
+
+    override func tell(_ to: Telling, _ px: Double, _ py: Double) {
+        guard let r = words, r.lowest >= 0 else { return }
+        for i in r.highest...max(r.highest, r.lowest) where i < lines.count && !lines[i].text.isEmpty {
+            let t = Told(lines[i].text, "button", self, px, py + r.top(i) / dots, w, r.tall(i) / dots)
+            t.act = { self.go(i) }
+            to.all.append(t)
+        }
     }
 }

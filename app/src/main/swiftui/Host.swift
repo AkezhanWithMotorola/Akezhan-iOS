@@ -13,7 +13,7 @@ final class Host: AndroidView, Phone {
     var shade: (Bool) -> Void = { _ in }
 
     private let dots: Double
-    private let font: Typeface
+    let font: Typeface
     private let sheet: Sheet
     private var screen: Screen!
     private var dark: Bool
@@ -433,6 +433,13 @@ final class Sheet: Paper {
         at[n] = at[n - 3]; at[n + 1] = at[n - 2]; at[n + 2] = at[n - 1]
     }
 
+    /** For what measures in the dots of the screen itself. */
+    func dotted(_ dots: Double, _ f: (Canvas) -> Void) {
+        c.save()
+        c.zoom(1 / dots, 1 / dots)
+        f(c)
+        c.restore()
+    }
     func small() -> Bool { tiny }
     func x() -> Double { at[n] }
     func y() -> Double { at[n + 1] }

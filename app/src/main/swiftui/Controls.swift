@@ -330,7 +330,9 @@ struct PickerView: View {
 
     var body: some View {
         let at = all.firstIndex { same($0.tag, chosen.wrappedValue) }
-        if style == "segmented" { Segments(chosen: chosen, all: all, at: at ?? -1) } else if style == "inline" {
+        if style == "segmented" { Segments(chosen: chosen, all: all, at: at ?? -1) } else if style == "wheel" {
+            Node.one("Wheel", Reel(all, at ?? 0) { chosen.wrappedValue = all[$0].tag })
+        } else if style == "inline" {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(0..<all.count) { i in
                     Button { chosen.wrappedValue = all[i].tag } label: {

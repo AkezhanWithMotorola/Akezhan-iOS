@@ -231,9 +231,16 @@ class Piece {
     var whole: Bool { kids.count == 1 && kids[0].whole }
 
     /// Goes one page back, if there is one.
-    func pop() -> Bool { kids.isEmpty ? false : kids[kids.count - 1].pop() }
+    /// What lies in front is asked first; an overlay with nothing to close leaves the word to what is under it.
+    func pop() -> Bool {
+        for k in kids.reversed() { if k.pop() { return true } }
+        return false
+    }
 
-    func lean(_ part: Double) -> Bool { kids.isEmpty ? false : kids[kids.count - 1].lean(part) }
+    func lean(_ part: Double) -> Bool {
+        for k in kids.reversed() { if k.lean(part) { return true } }
+        return false
+    }
 
     // How it looks
 
@@ -351,6 +358,15 @@ final class Told {
         y = py
         w = p.w
         h = p.h
+    }
+
+    init(_ label: String, _ role: String, _ p: Piece, _ px: Double, _ py: Double, _ w: Double, _ h: Double) {
+        self.label = label
+        self.role = role
+        x = px
+        y = py
+        self.w = w
+        self.h = h
     }
 }
 

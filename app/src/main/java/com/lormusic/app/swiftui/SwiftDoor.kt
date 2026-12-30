@@ -24,6 +24,8 @@ import com.akezhan.screens.Door
 import com.akezhan.screens.ForYou
 import com.akezhan.screens.ForYouView
 import com.akezhan.screens.Mix
+import com.akezhan.screens.SleepTimer
+import com.akezhan.screens.SleepTimerDoor
 import com.akezhan.swift.F0
 import com.akezhan.swift.F1
 import com.akezhan.swift.F2
@@ -95,6 +97,26 @@ internal fun SwiftAlert(
         var host by remember { mutableStateOf<Host?>(null) }
         AndroidView({ c -> door.hostContextViewDarkClose(c, AskScreen.makeAsk(ask), dark, F0 { leave(); null }).also { host = it } }, Modifier.fillMaxSize()) { it.fit(top.value.toDouble(), bottom.value.toDouble(), 0.0, dark) }
         PredictiveBackHandler { going -> try { going.collect { }; if (host?.back() != true) leave() } catch (e: CancellationException) { throw e } }
+    }
+}
+
+/** The sleep timer, one for the whole app. @param left seconds until the music stops. @param choose so many minutes, null switches it off. */
+@Composable
+internal fun SwiftSleepTimer(left: Int?, choose: (Int?) -> Unit, close: () -> Unit) {
+    val context = LocalContext.current; val language = LocalStrings.current; val total = com.lormusic.app.viewmodel.sleepFrom
+    val pick by rememberUpdatedState(choose); val shut by rememberUpdatedState(close)
+    val timer = remember { Door.prepare(context.applicationContext); SleepTimer.make().apply { setSet(F1 { m -> pick(m?.toInt()); null }); setLeave(F0 { shut(); null }) } }
+    val door = remember { Door.makeContextLanguageSongs(context.applicationContext, language, F1 { null }) }
+    DisposableEffect(door) { onDispose { door.leave() } }
+    SideEffect { timer.tell(left?.toLong(), total.toLong(), language) }
+    val dark = isDark()
+    FullWindowDialog(onDismissRequest = { shut() }, whole = true) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        DisposableEffect(window) { window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); window?.setWindowAnimations(R.style.AskAnimation); onDispose { } }
+        val top = LocalDialogTopInset.current; val bottom = LocalDialogBottomInset.current
+        var host by remember { mutableStateOf<Host?>(null) }
+        AndroidView({ c -> door.hostContextViewDarkClose(c, SleepTimerDoor.makeTimer(timer), dark, F0 { shut(); null }).also { host = it } }, Modifier.fillMaxSize()) { it.fit(top.value.toDouble(), bottom.value.toDouble(), 0.0, dark) }
+        PredictiveBackHandler { going -> try { going.collect { }; if (host?.back() != true) shut() } catch (e: CancellationException) { throw e } }
     }
 }
 
