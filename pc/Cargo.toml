@@ -1,0 +1,39 @@
+[package]
+name = "akehook"
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "AkeHook for the desktop: a music player with AutoMix"
+publish = false
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow", "x11", "wayland"] }
+egui-phosphor = { version = "0.15", default-features = false, features = ["regular", "fill"] }
+symphonia = { version = "0.6", default-features = false, features = ["mp3", "aac", "alac", "flac", "vorbis", "pcm", "adpcm", "isomp4", "ogg", "wav", "aiff", "mkv", "caf"] }
+lofty = "0.26"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tract-onnx = "0.23"
+rfd = "0.18"
+souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] }
+
+[target."cfg(windows)".dependencies]
+raw-window-handle = "0.6"
+
+[build-dependencies]
+cc = "1"
+
+[profile.release]
+opt-level = 3
+debug = 0
+strip = true
+panic = "unwind"
+lto = "thin"
+
+[profile.dev]
+opt-level = 1
+debug = 0
+[profile.dev.package."*"]
+opt-level = 2

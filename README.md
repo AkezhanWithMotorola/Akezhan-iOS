@@ -91,6 +91,7 @@ AkeHook follows modern Android architectural recommendations and unidirectional 
 - **Audio Engine**: [AndroidX Media3 ExoPlayer](https://developer.android.com/media/media3) + HLS playback running inside a foreground `MediaSessionService` with lockscreen controls.
 - **Own player**: a sound bus and a player written in Swift and translated to Java during the build ([details](buildSrc/README.md)); Media3 takes over what it cannot read. The switch is in the sound settings.
 - **iOS-свифтер**: a switch in the settings which turns the whole interface into an iOS one, written in Swift, without Material 3: library, search, player, lyrics, equalizer, sleep timer. The same switch leads back.
+- **AkeHook for the desktop**: a player for Windows and Linux of its own, written in Rust and C++, with AutoMix and Радио Акежана ([pc/](pc/README.md)). The folder `Desktop` is the older one of LorMusic.
 - **Networking**: OkHttp 4, native JSON parsing, YouTube Music API client, and SoundCloud streaming engine.
 - **Storage & State**: DataStore Preferences and MediaStore content resolvers.
 - **Image Loading**: [Coil 3](https://coil-kt.github.io/coil/) with crossfade transitions and custom decoders.
