@@ -76,6 +76,8 @@ internal object WebKit {
     fun serves(process: String): Boolean {
         val kind = process.substringAfter(':', "").trimEnd { it.isDigit() }
         val libraries = when (kind) { "WPEWebProcess" -> listOf("gstreamer-1.0", "WPEAndroidService"); "WPENetworkProcess" -> listOf("WPEAndroidService"); else -> return false }
+        // The pages are painted by the processor and put together by the graphics card. Painted by the card, parts of them stayed empty where this was tried.
+        runCatching { android.system.Os.setenv("WEBKIT_SKIA_ENABLE_CPU_RENDERING", "1", true) }
         libraries.forEach(System::loadLibrary); return true
     }
 }
@@ -124,13 +126,10 @@ internal class KitWeb(context: Context) : Web {
     override fun clear() = js("window.__akeFind&&__akeFind.clear()")
     private fun told(s: String?) { Regex("(\\d+)/(\\d+)").find(s.orEmpty())?.destructured?.let { (n, all) -> tell(n.toInt(), all.toInt()) } }
     override fun zoom() = size
-    override fun zoom(to: Int) { size = to; js("document.documentElement.style.webkitTextSizeAdjust='$to%'") }
+    override fun zoom(to: Int) { size = to; js("document.documentElement.style.zoom='${to / 100.0}'") }
     override fun desktop(on: Boolean) { web.settings.setUserAgentString(if (on) "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15" else ua); web.reload() }
-    override fun picture(then: (Bitmap) -> Unit) {
-        // WebKit draws on a surface of its own, which has to be copied.
-        val from = web.getChildAt(0) as? android.view.SurfaceView ?: return; if (from.width < 1 || !from.holder.surface.isValid) return
-        runCatching { val b = Bitmap.createBitmap(360, (from.height * 360f / from.width).toInt().coerceIn(1, 900), Bitmap.Config.ARGB_8888); android.view.PixelCopy.request(from, b, { if (it == android.view.PixelCopy.SUCCESS) then(b) }, android.os.Handler(android.os.Looper.getMainLooper())) }
-    }
+    /** WebKit draws on a surface beneath its view, and Android gives no copy of it. The list of tabs shows its star instead. */
+    override fun picture(then: (Bitmap) -> Unit) {}
     private var open = true
     override fun close() { if (!open) return; open = false; (web.parent as? ViewGroup)?.removeView(web); web.destroy(); KitProxy.count(-1) }
 
