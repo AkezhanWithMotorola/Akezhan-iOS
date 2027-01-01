@@ -124,6 +124,100 @@ class SystemTest {
         for (x in listOf("implements com.akezhan.media.AVAudioPlayerDelegate", "com.akezhan.media.AVPlayer.makeItemsBus(", "com.akezhan.media.AVAudioPlayer.makeContentsOfBus(", ".seekTo(com.akezhan.media.CMTime.makeSecondsPreferredTimescale(1.5, 600))", "com.akezhan.media.AVPlayerTimeControlStatus.playing", "void audioPlayerDidFinishPlayingSuccessfully(")) org.junit.Assert.assertTrue("$x is not in\n$java", x in java)
     }
 
+    /** kqueue as programs for XNU use it. The answers are those of XNU itself: src/test/xnu. */
+    @Test fun kqueues() = prints("""
+        import Darwin
+        let kq = kqueue()
+        var ends: [Int32] = [0, 0]
+        pipe(&ends)
+        var change = kevent(ident: UInt(ends[0]), filter: Int16(EVFILT_READ), flags: UInt16(EV_ADD | EV_ENABLE), fflags: 0, data: 0, udata: nil)
+        print(kevent(kq, &change, 1, nil, 0, nil))
+        var events = [kevent](repeating: kevent(), count: 4)
+        var soon = timespec(tv_sec: 0, tv_nsec: 5_000_000)
+        print(kevent(kq, nil, 0, &events, 4, &soon))
+        let b: [UInt8] = [1]
+        write(ends[1], b, 1)
+        print(kevent(kq, nil, 0, &events, 4, nil), events[0].ident == UInt(ends[0]), events[0].filter == EVFILT_READ)
+        var got = [UInt8](repeating: 0, count: 8)
+        read(ends[0], &got, 8)
+        change.flags = UInt16(EV_DELETE)
+        print(kevent(kq, &change, 1, nil, 0, nil), kevent(kq, &change, 1, nil, 0, nil), errno == ENOENT)
+        var timer = [kevent(ident: 7, filter: Int16(EVFILT_TIMER), flags: UInt16(EV_ADD | EV_ONESHOT), fflags: 0, data: 10, udata: nil)]
+        print(kevent(kq, &timer, 1, &events, 4, nil), events[0].ident, events[0].data, kevent(kq, nil, 0, &events, 4, &soon))
+        var call = kevent(ident: 1, filter: Int16(EVFILT_USER), flags: UInt16(EV_ADD | EV_CLEAR), fflags: 0, data: 0, udata: nil)
+        kevent(kq, &call, 1, nil, 0, nil)
+        Thread { usleep(10_000); var c = kevent(ident: 1, filter: Int16(EVFILT_USER), flags: 0, fflags: NOTE_TRIGGER | NOTE_FFCOPY | 5, data: 3, udata: nil); kevent(kq, &c, 1, nil, 0, nil) }.start()
+        var one = kevent()
+        print(kevent(kq, nil, 0, &one, 1, nil), one.ident, one.fflags, one.data, kevent(kq, nil, 0, &one, 1, &soon))
+        var two = kevent(ident: 2, filter: Int16(EVFILT_USER), flags: UInt16(EV_ADD), fflags: 0, data: 0, udata: nil)
+        kevent(kq, &two, 1, nil, 0, nil)
+        two.flags = 0
+        two.fflags = NOTE_TRIGGER | NOTE_FFOR | 6
+        two.data = 9
+        kevent(kq, &two, 1, nil, 0, nil)
+        for _ in 0..<2 { print(kevent(kq, nil, 0, &one, 1, &soon), one.fflags, one.data) }
+        var bad = kevent(ident: 999, filter: Int16(EVFILT_READ), flags: UInt16(EV_ADD), fflags: 0, data: 0, udata: nil)
+        print(kevent(kq, &bad, 1, nil, 0, nil), errno == EBADF)
+        print(close(kq), kevent(kq, nil, 0, &one, 1, &soon), errno == EBADF, close(ends[0]), close(ends[1]))
+    """, """
+        0
+        0
+        1 true true
+        0 -1 true
+        1 7 1 0
+        1 1 5 3 0
+        1 6 9
+        1 6 9
+        -1 true
+        0 -1 true 0 0
+    """)
+
+    /** The time, the locks and the questions of Mach and XNU. */
+    @Test fun mach() = prints("""
+        import Darwin
+        import Dispatch
+        var info = mach_timebase_info_data_t()
+        print(mach_timebase_info(&info) == KERN_SUCCESS, info.numer, info.denom)
+        let a = mach_absolute_time()
+        mach_wait_until(a + 3_000_000 * UInt64(info.denom) / UInt64(info.numer))
+        print(mach_absolute_time() - a >= 3_000_000, mach_continuous_time() > 0)
+        var lock = os_unfair_lock()
+        os_unfair_lock_lock(&lock)
+        print(os_unfair_lock_trylock(&lock))
+        os_unfair_lock_unlock(&lock)
+        print(os_unfair_lock_trylock(&lock))
+        var n: Int32 = 0
+        var size = 4
+        print(sysctlbyname("hw.ncpu", &n, &size, nil, 0), n > 0)
+        var memory: UInt64 = 0
+        size = 8
+        print(sysctlbyname("hw.memsize", &memory, &size, nil, 0), memory > 1_000_000, size)
+        print(sysctlbyname("hw.nothing", &n, &size, nil, 0), errno == ENOENT)
+        sysctlbyname("kern.ostype", nil, &size, nil, 0)
+        var name = [UInt8](repeating: 0, count: size)
+        sysctlbyname("kern.ostype", &name, &size, nil, 0)
+        print(String(decoding: name.dropLast(), as: UTF8.self))
+        let group = DispatchGroup()
+        let sum = NSLock()
+        var all = 0
+        for i in 1...4 { DispatchQueue.global().async(group: group) { sum.withLock { all += i } } }
+        group.wait()
+        let end = DispatchSemaphore(value: 0)
+        group.notify(queue: .global()) { end.signal() }
+        end.wait()
+        print(all, EAGAIN == EWOULDBLOCK, ETIMEDOUT, strerror(ETIMEDOUT))
+    """, """
+        true 1 1
+        true true
+        false
+        true
+        0 true
+        0 true 8
+        -1 true
+        Linux
+        10 true 110 Connection timed out
+    """)
+
     /** Without an import the names of C belong to the program. */
     @Test fun onlyWhenImported() = prints("""
         func open(_ s: String) -> String { "open " + s }

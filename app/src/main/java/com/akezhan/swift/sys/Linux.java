@@ -23,7 +23,7 @@ public final class Linux {
         for (int i = 3; i < files.size(); i++) if (files.get(i) == null) { files.set(i, file); return i; }
         files.add(file); return files.size() - 1;
     }
-    private static synchronized Object file(int n) throws Kernel.Refused {
+    static synchronized Object file(int n) throws Kernel.Refused {
         final Object f = n >= 0 && n < files.size() ? files.get(n) : null;
         if (f == null) throw new Kernel.Refused(BADF, null);
         return f;
@@ -31,7 +31,7 @@ public final class Linux {
 
     public static int open(String path, int flags, int mode) { try { return number(kernel.open(path, flags, mode)); } catch (Kernel.Refused r) { return no(r); } }
     public static int close(int n) {
-        try { final Object f; synchronized (Linux.class) { f = file(n); files.set(n, null); } kernel.close(f); return 0; } catch (Kernel.Refused r) { return no(r); }
+        try { final Object f; synchronized (Linux.class) { f = file(n); files.set(n, null); } if (f instanceof Kqueue) ((Kqueue) f).close(); else kernel.close(f); return 0; } catch (Kernel.Refused r) { return no(r); }
     }
     public static long read(int n, Pointer to, long count) { try { return kernel.read(file(n), to.part(count)); } catch (Kernel.Refused r) { return no(r); } }
     public static long pread(int n, Pointer to, long count, long at) { try { return kernel.pread(file(n), to.part(count), at); } catch (Kernel.Refused r) { return no(r); } }

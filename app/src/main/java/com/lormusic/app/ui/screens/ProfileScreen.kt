@@ -89,6 +89,7 @@ import dev.chrisbanes.haze.hazeSource
 enum class SettingsCategory {
     APPEARANCE,
     LIQUID_GLASS,
+    VOID,
     NAVIGATION,
     MATERIAL_YOU,
     ACHIEVEMENTS,
@@ -1325,6 +1326,15 @@ internal fun ProfileScreen(
                                         SettingsDivider()
                                         ListItem(
                                             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                            headlineContent = { Text("Void Linux", fontWeight = FontWeight.SemiBold) },
+                                            supportingContent = { Text(beta190Text("Контейнер внутри приложения: через него приложение ходит в сеть", "A container inside the app: the way of the app into the network", "Контейнер усередині застосунку: через нього застосунок виходить у мережу", "Ein Container in der App: durch ihn geht die App ins Netz", "Kontener w aplikacji: przez niego aplikacja łączy się z siecią")) },
+                                            leadingContent = { CategoryIconBadge(Icons.Filled.Terminal, Color(0xFF478061), Color(0xFF2B6E4F)) },
+                                            trailingContent = { Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = .5f)) },
+                                            modifier = Modifier.clickable { activeCategory = SettingsCategory.VOID }
+                                        )
+                                        SettingsDivider()
+                                        ListItem(
+                                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                             headlineContent = { Text("Liquid Glass", fontWeight = FontWeight.SemiBold) },
                                             supportingContent = { Text(strings.betaText("glassCategoryDesc")) },
                                             leadingContent = {
@@ -1469,6 +1479,7 @@ internal fun ProfileScreen(
                                 }
                                 when (category) {
                                     SettingsCategory.LIQUID_GLASS -> LiquidGlassContent()
+                                    SettingsCategory.VOID -> com.lormusic.app.voids.VoidSettings()
                                     SettingsCategory.APPEARANCE -> AppearanceContent(includeIconSelector = true)
                                     SettingsCategory.MATERIAL_YOU -> MaterialYouContent()
                                     SettingsCategory.NAVIGATION -> NavigationContent()
@@ -1502,6 +1513,7 @@ internal fun ProfileScreen(
         ) {
             val title = if (activeCategory != null) when (activeCategory) {
                 SettingsCategory.LIQUID_GLASS -> "Liquid Glass"
+                SettingsCategory.VOID -> "Void Linux"
                 SettingsCategory.APPEARANCE -> strings.settingsCategoryAppearance
                 SettingsCategory.MATERIAL_YOU -> strings.betaText("materialDesign")
                 SettingsCategory.NAVIGATION -> strings.settingsCategoryNavigation
@@ -1937,6 +1949,7 @@ private fun BetaTesterPasswordDialog(onUnlock: (String) -> Boolean, onDismiss: (
 private fun settingsCategoryIcon(category: SettingsCategory) = when (category) {
     SettingsCategory.APPEARANCE -> Icons.Filled.Palette
     SettingsCategory.LIQUID_GLASS -> Icons.Filled.Layers
+    SettingsCategory.VOID -> Icons.Filled.Terminal
     SettingsCategory.MATERIAL_YOU -> Icons.Filled.ColorLens
     SettingsCategory.NAVIGATION -> Icons.Filled.Navigation
     SettingsCategory.PLAYBACK -> Icons.Filled.MusicNote

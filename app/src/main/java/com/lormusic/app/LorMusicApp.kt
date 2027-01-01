@@ -11,8 +11,11 @@ class LorMusicApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // WebKit loads pages in processes of its own. They have nothing to do with the player.
+        if (android.os.Build.VERSION.SDK_INT >= 28 && com.lormusic.app.browser.WebKit.serves(getProcessName())) return
         Strength.watch(this)
         Toasts.watch(this)
+        com.lormusic.app.voids.VoidLinux.start(this)
         com.lormusic.app.ui.theme.EmojiFont.load(this)
 
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()

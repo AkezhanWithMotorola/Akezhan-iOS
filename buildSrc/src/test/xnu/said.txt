@@ -1,0 +1,31 @@
+What ask.c says on PureDarwin of 31 December 2026: Darwin Kernel Version 25.5.0, xnu-12377.121.6, x86_64, in QEMU.
+SystemTest wants the same of the translated Swift, but for what belongs to the machine.
+
+0
+0
+1 1 1
+0 -1 1
+1 7 1 0
+1 1 5 3 0
+or 1 6 9 1 6 9
+eof 1 1 0
+bad -1 9
+0 -1 1
+base 0 1 1
+1 1
+0 1
+hw.ncpu 0 4 2
+hw.logicalcpu 0 4 2
+hw.logicalcpu_max 0 4 2
+hw.activecpu 0 4 2
+hw.physicalcpu 0 4 2
+hw.physicalcpu_max 0 4 2
+hw.byteorder 0 4 1234
+hw.pagesize 0 8 4096
+hw.memsize 0 8 -1074659328
+kern.ostype 0 7 2003984708
+kern.osrelease 0 7 892220722
+hw.machine 0 7 1597388920
+hw.nothing -1 64 2
+mem4 -1 34 short -1 12 0
+35 Resource temporarily unavailable 60 Operation timed out

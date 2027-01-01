@@ -90,6 +90,8 @@ AkeHook follows modern Android architectural recommendations and unidirectional 
 - **UI Layer**: [Jetpack Compose](https://developer.android.com/jetpack/compose) with [Material 3 Expressive](https://m3.material.io).
 - **Audio Engine**: [AndroidX Media3 ExoPlayer](https://developer.android.com/media/media3) + HLS playback running inside a foreground `MediaSessionService` with lockscreen controls.
 - **Own player**: a sound bus and a player written in Swift and translated to Java during the build ([details](buildSrc/README.md)); Media3 takes over what it cannot read. The switch is in the sound settings.
+- **Void Linux inside** (`void`): a container started with proot, without root rights, through which the app goes into the network. If it does not start, the app goes by itself.
+- **WebKit in the browser**: on Android 12 and later with 64 bits the pages are drawn by WebKit, the engine of Safari. Sign-ins stay with the web view of the phone.
 - **iOS-свифтер**: a switch in the settings which turns the whole interface into an iOS one, written in Swift, without Material 3: library, search, player, lyrics, equalizer, sleep timer. The same switch leads back.
 - **AkeHook for the desktop**: a player for Windows and Linux of its own, written in Rust and C++, with AutoMix and Радио Акежана ([pc/](pc/README.md)). The folder `Desktop` is the older one of LorMusic.
 - **Networking**: OkHttp 4, native JSON parsing, YouTube Music API client, and SoundCloud streaming engine.

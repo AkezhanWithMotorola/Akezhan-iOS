@@ -32,6 +32,9 @@ var asked=null;
 document.addEventListener('click',function(v){var e=v.composedPath?v.composedPath()[0]:v.target;if(e&&e.tagName==='INPUT'&&/^(date|time|datetime-local|month)$/.test(e.type)&&!e.readOnly&&!e.disabled){v.preventDefault();asked=e;e.blur();AkeHookPage.moment(JSON.stringify({t:e.type,v:e.value,i:e.min||'',x:e.max||''}))}},true);
 window.__ake={
 type:function(s){var e=deep();if(!text(e))return;if(!document.execCommand('insertText',false,s)){var p=Object.getOwnPropertyDescriptor(e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value');if(p){p.set.call(e,e.value+s);e.dispatchEvent(new InputEvent('input',{bubbles:true,data:s,inputType:'insertText'}))}}later()},
+erase:function(){if(text(deep()))document.execCommand('delete');later()},
+move:function(d){var e=deep();if(!text(e))return;if(e.isContentEditable)getSelection().modify('move',d<0?'backward':'forward','character');else try{var n=Math.max(0,Math.min(e.value.length,(d<0?e.selectionStart:e.selectionEnd)+d));e.setSelectionRange(n,n)}catch(x){}later()},
+enter:function(){var e=deep();if(!text(e))return;var o={key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true,composed:true},go=e.dispatchEvent(new KeyboardEvent('keydown',o));if(go)go=e.dispatchEvent(new KeyboardEvent('keypress',o));if(go){if(e.tagName==='TEXTAREA'||e.isContentEditable)document.execCommand('insertText',false,'\\n');else if(e.form)e.form.requestSubmit?e.form.requestSubmit():e.form.submit()}e.dispatchEvent(new KeyboardEvent('keyup',o));later()},
 step:function(d){var l=all(),i=l.indexOf(deep())+d;if(l[i]){l[i].focus();l[i].scrollIntoView({block:'center',behavior:'smooth'})}later()},
 show:function(){var e=deep();if(text(e))e.scrollIntoView({block:'center',behavior:'smooth'})},
 done:function(){var e=deep();if(e&&e.blur)e.blur();later()},
@@ -57,3 +60,12 @@ internal fun addressOf(text: String): String {
 }
 /** The site as Safari names it. */
 internal fun siteOf(url: String?): String = runCatching { java.net.URI(url ?: "").host.orEmpty().removePrefix("www.") }.getOrDefault("")
+
+/** In WebKit a page speaks with the app through questions which nobody sees. It also tells where it is scrolled to and where it has gone without loading anew. */
+internal const val KIT_SCRIPT = """(function(){
+if(window.AkeHookPage)return;
+function say(n,t){try{prompt('akehook:'+n,t)}catch(x){}}
+window.AkeHookPage={field:function(t){say('field',t)},moment:function(t){say('moment',t)}};
+var y=0,u=location.href,w=0;addEventListener('scroll',function(){if(!w)w=setTimeout(function(){w=0;var n=Math.round(scrollY);if(Math.abs(n-y)>28||n<24&&y>=24){y=n;say('scroll',String(n))}},120)},{passive:true});
+setInterval(function(){if(location.href!==u){u=location.href;say('url',u)}},700);
+})();"""

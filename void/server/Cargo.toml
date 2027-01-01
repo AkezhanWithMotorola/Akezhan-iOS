@@ -1,0 +1,15 @@
+[package]
+name = "akehook-void"
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "What runs inside the Void Linux container of AkeHook: the way of the app into the network"
+publish = false
+
+[dependencies]
+
+[profile.release]
+opt-level = "s"
+strip = true
+lto = "fat"
+codegen-units = 1

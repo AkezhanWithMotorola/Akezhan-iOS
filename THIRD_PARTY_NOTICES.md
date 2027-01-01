@@ -121,3 +121,19 @@ Changed: cut to the most frequent words, numbers and rude words left out. The li
 - egui and eframe by Emil Ernerfeldt and contributors (MIT or Apache License 2.0), https://github.com/emilk/egui; Phosphor Icons (MIT), https://github.com/phosphor-icons/core, through egui-phosphor; Inter, see above, as three fixed weights
 - Symphonia (Mozilla Public License 2.0), https://github.com/pdeljanov/Symphonia; tract by Sonos (MIT or Apache License 2.0), https://github.com/sonos/tract; lofty, souvlaki, ureq, rustls, rfd, image and what they need
 - The whole list with all texts is written by pc/tools/licenses.py and lies beside the program as LICENSES.txt
+
+## Void Linux in the app (void, app/src/main/assets/void, app/src/main/jniLibs)
+
+- The image is the official one of the Void Linux project, `ghcr.io/void-linux/void-musl`, without manuals and translations, and with the small server of AkeHook from `void/server`. Every package in it has a licence of its own; `xbps-query -l` lists them, and how each is built from which source is at https://github.com/void-linux/void-packages. Void Linux is a trademark of its project, which has nothing to do with this app.
+- `libproot.so` and `libprootloader.so` are proot, GPL-2.0-or-later, from https://github.com/termux/proot at commit 38186ea, unchanged. Its text: `licenses/proot-GPL-2.0.txt`.
+- proot contains talloc 2.4.2 of the Samba project, LGPL-3.0-or-later, https://talloc.samba.org.
+
+How both are built is written in `void/README.md`.
+
+## WebKit in the browser
+
+WPE WebKit for Android, `org.wpewebkit.wpeview:wpeview:0.3.3` from Maven Central, by Igalia and the WebKit project: LGPL-2.1 and BSD. Sources: https://github.com/Igalia/wpe-android and https://github.com/webkit/webkit. Its libraries lie in the app as separate files, and can be replaced in a build of one's own. With it come GLib, GStreamer, FFmpeg, ICU, libsoup, HarfBuzz, Cairo, x264, OpenSSL and others under their own licences, see the folder `tools` of wpe-android and https://gitlab.freedesktop.org/gstreamer/cerbero.
+
+## XNU and PureDarwin
+
+The names and the behaviour of errno, kqueue, Mach time, `os_unfair_lock` and sysctl in the Swift translator were written after the headers of XNU (Apple Public Source License 2.0) as they are in https://github.com/PureDarwin/PureDarwin. No code of XNU is in the app.
