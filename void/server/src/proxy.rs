@@ -42,8 +42,11 @@ fn both(a: &TcpStream, b: TcpStream, w: &Arc<Way>) {
 fn pour(mut from: TcpStream, mut to: TcpStream, count: impl Fn(u64)) { let mut b = vec![0u8; 32 << 10]; loop { match from.read(&mut b) { Ok(0) => break, Ok(n) => { if to.write_all(&b[..n]).is_err() { let _ = from.shutdown(Shutdown::Both); break; } count(n as u64); } Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {} Err(_) => break } } let _ = to.shutdown(Shutdown::Write); }
 
 /// HTTP without S: the request is passed on without what was meant for this server alone. One request for each connection to the other side.
-pub fn plain(s: &mut TcpStream, rest: &mut Vec<u8>, a: &Ask, d: &Desk) -> bool {
-    if !allowed(a, d) { return ask(s, rest, a); } let u = &a.target[7..]; let (place, path) = match u.find('/') { Some(i) => (&u[..i], &u[i..]), None => (u, "/") }; let Some((host, port)) = split(place.rsplit('@').next().unwrap_or(place), 80) else { return false }; let w = d.way(&host, port);
+/// libsoup, which WebKit uses, puts the address of this server in the place of the site when it asks again with the word. So [asked] keeps what the line has asked for before.
+pub fn plain(s: &mut TcpStream, rest: &mut Vec<u8>, a: &mut Ask, d: &Desk, asked: &mut Option<String>) -> bool {
+    if !allowed(a, d) { *asked = Some(a.target.clone()); return ask(s, rest, a); }
+    if let Some(t) = asked.take() { let site = |t: &str| t[7..].split(['/', '?']).next().unwrap_or("").to_owned(); if site(&a.target).starts_with("127.0.0.1:") && a.head("host").is_some_and(|h| h.eq_ignore_ascii_case(&site(&t))) { a.target = t; } }
+    let u = &a.target[7..]; let (place, path) = match u.find('/') { Some(i) => (&u[..i], &u[i..]), None => (u, "/") }; let Some((host, port)) = split(place.rsplit('@').next().unwrap_or(place), 80) else { return false }; let w = d.way(&host, port);
     let Ok(mut out) = reach(&host, port).map_err(|e| { w.state.store(3, Ordering::Relaxed); let _ = http::answer(s, 502, "text/plain; charset=utf-8", "Connection: close\r\n", e.as_bytes()); }) else { return false }; w.took.store(w.begun.elapsed().as_millis() as u64, Ordering::Relaxed); w.state.store(1, Ordering::Relaxed);
     let mut head = format!("{} {path} {}\r\n", a.method, a.version); for (k, v) in &a.heads { if !["proxy-authorization", "proxy-connection", "connection", "keep-alive"].contains(&k.to_lowercase().as_str()) { head += &format!("{k}: {v}\r\n"); } } head += "Connection: close\r\n\r\n";
     if out.write_all(head.as_bytes()).is_err() || !rest.is_empty() && out.write_all(rest).is_err() { return false; } w.up.fetch_add((head.len() + rest.len()) as u64, Ordering::Relaxed); rest.clear(); both(s, out, &w); w.state.store(2, Ordering::Relaxed); false

@@ -29,9 +29,9 @@ pub fn answer(s: &mut TcpStream, code: u16, kind: &str, more: &str, body: &[u8])
     let mut b = format!("HTTP/1.1 {code} {why}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n{more}\r\n", body.len()).into_bytes(); b.extend_from_slice(body); s.write_all(&b)
 }
 pub fn serve(mut s: TcpStream, d: &Desk) {
-    let _ = s.set_nodelay(true); let _ = s.set_read_timeout(Some(Duration::from_secs(90))); let mut rest = Vec::new();
-    while let Ok(Some(a)) = read(&mut s, &mut rest) {
-        let go_on = if a.method == "CONNECT" { proxy::tunnel(&mut s, &mut rest, &a, d) } else if a.target.starts_with("http://") { proxy::plain(&mut s, &mut rest, &a, d) } else { d.page(&mut s, &mut rest, &a).is_ok() && !a.head("connection").is_some_and(|c| c.eq_ignore_ascii_case("close")) };
+    let _ = s.set_nodelay(true); let _ = s.set_read_timeout(Some(Duration::from_secs(90))); let mut rest = Vec::new(); let mut asked = None;
+    while let Ok(Some(mut a)) = read(&mut s, &mut rest) {
+        let go_on = if a.method == "CONNECT" { proxy::tunnel(&mut s, &mut rest, &a, d) } else if a.target.starts_with("http://") { proxy::plain(&mut s, &mut rest, &mut a, d, &mut asked) } else { d.page(&mut s, &mut rest, &a).is_ok() && !a.head("connection").is_some_and(|c| c.eq_ignore_ascii_case("close")) };
         if !go_on { break; }
     }
 }

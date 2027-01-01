@@ -38,6 +38,9 @@ mod tests {
         let Ok(u) = std::net::UdpSocket::bind("0.0.0.0:0") else { return }; if u.connect("192.0.2.1:9").is_err() { return; } let ip = u.local_addr().unwrap().ip(); if ip.is_loopback() { return; } let l = TcpListener::bind((ip, 0)).unwrap(); let at = l.local_addr().unwrap();
         std::thread::spawn(move || for s in l.incoming().flatten() { let mut s = s; std::thread::spawn(move || { let mut b = [0u8; 512]; let n = s.read(&mut b).unwrap(); let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {n}\r\n\r\n").as_bytes()); let _ = s.write_all(&b[..n]); }); });
         let (p, d) = server(); let r = say(p, &format!("GET http://{at}/x HTTP/1.1\r\nHost: {at}\r\nProxy-Authorization: Basic {KEY}\r\n\r\n")); assert!(r.contains("GET /x HTTP/1.1") && !r.contains(KEY), "{r}");
+        // libsoup loses the address when it is asked for the word.
+        let mut s = TcpStream::connect(("127.0.0.1", p)).unwrap(); let mut b = [0u8; 600]; s.write_all(format!("GET http://{at}/a?b=1 HTTP/1.1\r\nHost: {at}\r\n\r\n").as_bytes()).unwrap(); let n = s.read(&mut b).unwrap(); assert!(b[..n].starts_with(b"HTTP/1.1 407"));
+        s.write_all(format!("GET http://127.0.0.1:{p}/ HTTP/1.1\r\nHost: {at}\r\nProxy-Authorization: Basic {KEY}\r\n\r\n").as_bytes()).unwrap(); let mut r = Vec::new(); let _ = s.read_to_end(&mut r); assert!(String::from_utf8_lossy(&r).contains("GET /a?b=1 HTTP/1.1"), "{}", String::from_utf8_lossy(&r));
         let mut s = TcpStream::connect(("127.0.0.1", p)).unwrap();
         // Android asks without the word first and then again on the same line.
         s.write_all(format!("CONNECT {at} HTTP/1.1\r\n\r\n").as_bytes()).unwrap(); let mut b = [0u8; 600]; let n = s.read(&mut b).unwrap(); let t = String::from_utf8_lossy(&b[..n]); assert!(t.starts_with("HTTP/1.1 407") && t.ends_with("Only for AkeHook"), "{t}");

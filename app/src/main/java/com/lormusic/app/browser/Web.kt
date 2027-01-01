@@ -67,7 +67,7 @@ internal object WebKit {
     @Synchronized fun ready(context: Context): Boolean {
         if (!fits() || broken || !isOn(context)) return false
         // WPE would also follow the activities, but it keeps a reference which is gone a moment later. Nothing here needs it.
-        if (!loaded) runCatching { System.loadLibrary("WPEAndroidRuntime"); KitProxy.repair(); loaded = true }.onFailure { Log.w("WebKit", "It cannot be loaded", it); broken = true }
+        if (!loaded) runCatching { System.loadLibrary("WPEAndroidRuntime"); check(KitProxy.repair()) { "not the library it was written for" }; loaded = true }.onFailure { Log.w("WebKit", "It cannot be loaded", it); broken = true }
         return loaded
     }
     /** A page drawn by WebKit, or null when this phone cannot have it or the listener has switched it off. */
@@ -91,7 +91,7 @@ internal class KitWeb(context: Context) : Web {
     private var size = 100
 
     init {
-        web.layoutParams = ViewGroup.LayoutParams(-1, -1); web.isFocusableInTouchMode = true
+        web.layoutParams = ViewGroup.LayoutParams(-1, -1); web.isFocusableInTouchMode = true; KitProxy.count(1)
         web.settings.setUserAgentString(ua)
         web.setWPEViewClient(object : WPEViewClient() {
             override fun onPageStarted(view: WPEView, url: String) { started(url); moved() }
@@ -131,7 +131,8 @@ internal class KitWeb(context: Context) : Web {
         val from = web.getChildAt(0) as? android.view.SurfaceView ?: return; if (from.width < 1 || !from.holder.surface.isValid) return
         runCatching { val b = Bitmap.createBitmap(360, (from.height * 360f / from.width).toInt().coerceIn(1, 900), Bitmap.Config.ARGB_8888); android.view.PixelCopy.request(from, b, { if (it == android.view.PixelCopy.SUCCESS) then(b) }, android.os.Handler(android.os.Looper.getMainLooper())) }
     }
-    override fun close() { (web.parent as? ViewGroup)?.removeView(web); web.destroy() }
+    private var open = true
+    override fun close() { if (!open) return; open = false; (web.parent as? ViewGroup)?.removeView(web); web.destroy(); KitProxy.count(-1) }
 
     private companion object {
         /** Marks what is found with the means of CSS, so that the page itself is not changed. */
@@ -146,8 +147,11 @@ internal object KitProxy {
     private val there by lazy { runCatching { System.loadLibrary("kitproxy"); true }.getOrElse { Log.w("WebKit", "No way to its proxy", it); false } }
     @JvmStatic private external fun set(url: String?): Boolean
     @JvmStatic private external fun mend(): Boolean
-    /** Without it the picture of a page could stand still on a slow phone: see void/kitproxy.c. */
-    fun repair() { if (there) runCatching { if (!mend()) Log.w("WebKit", "Its fences are as they were") }.onFailure { Log.w("WebKit", "Its fences are as they were", it) } }
+    @JvmStatic private external fun pages(more: Int)
+    /** Two mistakes of WPE: without this a page keeps one core busy for ever, and its picture can stand still. See void/kitproxy.c. False when it did not work out. */
+    fun repair(): Boolean = there && runCatching { mend() }.getOrElse { Log.w("WebKit", "It cannot be mended", it); false }
+    /** How many pages are open: one more or one less. */
+    fun count(more: Int) { if (there) runCatching { pages(more) } }
     fun use(port: Int) { if (there) runCatching { if (!set(if (port == 0) null else "http://${VoidLinux.USER}:${VoidLinux.word}@127.0.0.1:$port")) Log.w("WebKit", "The proxy was not taken") }.onFailure { Log.w("WebKit", "The proxy was not taken", it) } }
 }
 

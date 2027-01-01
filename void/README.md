@@ -6,5 +6,5 @@ What goes through the container is not read there: HTTPS stays closed between th
 
 - `server/`: the program in the container, in Rust without any library. `cargo test` tests it, `cargo build --release --target aarch64-unknown-linux-musl` builds it (linker `rust-lld`).
 - `image.py`: puts the layers of the official image `ghcr.io/void-linux/void-musl` and the server into `app/src/main/assets/void/arm64-v8a.bin`.
-- `kitproxy.c`: tells WebKit the way through the container, and mends how WPE 0.3.3 gives buffers back. `clang --target=aarch64-linux-android26 -O2 -shared -fPIC -Wl,-z,max-page-size=16384 -o libkitproxy.so kitproxy.c -ldl -lsync`
+- `kitproxy.c`: tells WebKit the way through the container, and mends two mistakes of WPE 0.3.3: the main thread which never rested, and a picture which could stand still. `clang --target=aarch64-linux-android26 -O2 -shared -fPIC -Wl,-z,max-page-size=16384 -o libkitproxy.so kitproxy.c -ldl -lsync -landroid`
 - proot: commit 38186ea of termux/proot with talloc 2.4.2, built by `make proot` in `src` with the compiler of NDK r28c for Android 26, `PROOT_UNBUNDLE_LOADER=.` and `-Wl,-z,max-page-size=16384`. `proot` is `libproot.so` in the app, `loader/loader` is `libprootloader.so`: Android starts programs only from the folder of libraries.
