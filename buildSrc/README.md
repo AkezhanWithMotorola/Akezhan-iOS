@@ -48,7 +48,9 @@ switch goes off by itself, so the next start is in the usual one.
 | `open`, `read`, `pread`, `write`, `pwrite`, `lseek`, `ftruncate`, `fsync`, `stat`, `fstat`, `access`, `unlink`, `rename`, `mkdir`, `pipe`, `poll`, `close`, `errno` | the calls of the Linux kernel, through `android.system.Os` (`com.akezhan.phone.AndroidKernel`) |
 | `clock_gettime`, `usleep`, `nanosleep`, `sched_yield`, `getpid`, `gettid`, `setpriority`, `sysconf`, `getenv` | the same |
 | `UnsafeMutableRawPointer`, `malloc`, `free`, `memcpy`, `memset` | memory outside of the heap; reading beside it is an error and no crash |
-| `Thread`, `NSLock`, `NSCondition`, `DispatchSemaphore`, `DispatchQueue` | threads of Linux as Java has them; the main queue is the main looper |
+| `kqueue`, `kevent` with files, timers and calls of the program itself | `poll` for the files, the rest in `Kqueue.java`. Of a file it is only told that there is something, not how many bytes; processes, signals, folders and Mach ports are refused with `EINVAL` |
+| `mach_absolute_time`, `mach_continuous_time`, `mach_timebase_info`, `mach_wait_until`, `os_unfair_lock`, `sysctlbyname` for `hw.*` and `kern.ostype`, `kern.osrelease` | the clocks and the numbers of Linux. `ask.c` in `src/test/xnu` asks a real XNU the same questions, `said.txt` is its answer |
+| `Thread`, `NSLock`, `NSCondition`, `DispatchSemaphore`, `DispatchGroup`, `DispatchQueue` | threads of Linux as Java has them; the main queue is the main looper |
 | `URL`, `NSTemporaryDirectory`, `ProcessInfo`, `NSLog` | `java.net.URI`, the cache of the app, the log |
 | `AVPlayer`, `AVQueuePlayer`, `AVPlayerItem`, `AVAudioPlayer`, `AVAudioSession`, `CMTime` | the player below |
 

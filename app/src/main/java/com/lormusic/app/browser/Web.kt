@@ -67,7 +67,7 @@ internal object WebKit {
     @Synchronized fun ready(context: Context): Boolean {
         if (!fits() || broken || !isOn(context)) return false
         // WPE would also follow the activities, but it keeps a reference which is gone a moment later. Nothing here needs it.
-        if (!loaded) runCatching { System.loadLibrary("WPEAndroidRuntime"); loaded = true }.onFailure { Log.w("WebKit", "It cannot be loaded", it); broken = true }
+        if (!loaded) runCatching { System.loadLibrary("WPEAndroidRuntime"); KitProxy.repair(); loaded = true }.onFailure { Log.w("WebKit", "It cannot be loaded", it); broken = true }
         return loaded
     }
     /** A page drawn by WebKit, or null when this phone cannot have it or the listener has switched it off. */
@@ -109,7 +109,7 @@ internal class KitWeb(context: Context) : Web {
     }
     private var way = -1
     /** Through the container when it is there, else straight. */
-    fun route() { val port = VoidLinux.port; if (port != way) { way = port; KitProxy.use(web, port) } }
+    fun route() { val port = VoidLinux.port; if (port != way) { way = port; KitProxy.use(port) } }
     override fun load(url: String) { route(); web.loadUrl(url) }
     override fun back() = web.goBack()
     override fun forward() = web.goForward()
@@ -141,16 +141,14 @@ return{look:function(t){all=[];at=0;t=t.toLowerCase();if(t){var w=document.creat
     }
 }
 
-/** Tells WebKit to go through the container. Its Android side has no way to say that, so a few lines of C ask the library itself (void/kitproxy.c). */
+/** What the Android side of WebKit has no way for: a few lines of C speak with its libraries (void/kitproxy.c). Here it is told to go through the container. */
 internal object KitProxy {
     private val there by lazy { runCatching { System.loadLibrary("kitproxy"); true }.getOrElse { Log.w("WebKit", "No way to its proxy", it); false } }
-    @JvmStatic private external fun set(session: Long, url: String?): Boolean
-    /** The session of WebKit lies three steps inside of the view, and none of them has a door. */
-    private fun session(web: WPEView): Long {
-        fun inside(o: Any, name: String): Any = checkNotNull(o.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(o))
-        return (inside(inside(web, "wpeContext"), "context") as org.wpewebkit.wpe.WKWebContext).networkSession.nativePtr
-    }
-    fun use(web: WPEView, port: Int) { if (there) runCatching { if (!set(session(web), if (port == 0) null else "http://${VoidLinux.USER}:${VoidLinux.word}@127.0.0.1:$port")) Log.w("WebKit", "The proxy was not taken") }.onFailure { Log.w("WebKit", "The proxy was not taken", it) } }
+    @JvmStatic private external fun set(url: String?): Boolean
+    @JvmStatic private external fun mend(): Boolean
+    /** Without it the picture of a page could stand still on a slow phone: see void/kitproxy.c. */
+    fun repair() { if (there) runCatching { if (!mend()) Log.w("WebKit", "Its fences are as they were") }.onFailure { Log.w("WebKit", "Its fences are as they were", it) } }
+    fun use(port: Int) { if (there) runCatching { if (!set(if (port == 0) null else "http://${VoidLinux.USER}:${VoidLinux.word}@127.0.0.1:$port")) Log.w("WebKit", "The proxy was not taken") }.onFailure { Log.w("WebKit", "The proxy was not taken", it) } }
 }
 
 /** The same for the web view of the phone, where it can be told. */
