@@ -289,7 +289,7 @@ private fun ExternalAudioCard(model: ExternalAudioViewModel, useSquigglySlider: 
                     }
                     if (useSquigglySlider) {
                         SquigglySlider(
-                            value = progress, valueRange = 0f..1f, isPlaying = model.playing,
+                            value = { progress }, valueRange = 0f..1f, isPlaying = model.playing,
                             onValueChange = { drag = it }, onValueChangeFinished = finishSeek,
                             enabled = seekEnabled
                         )

@@ -61,6 +61,15 @@ internal fun AnimatedCover(song: Song, playing: Boolean, modifier: Modifier = Mo
     key(address) { Film(address, playing, { AnimatedCovers.forget(context, song); film = null }, modifier) }
 }
 
+/** The moving photo of an artist; when it cannot be played, the still one stays. */
+@OptIn(UnstableApi::class)
+@Composable
+internal fun ArtistFilm(address: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current; var broken by remember(address) { mutableStateOf(false) }; var ready by remember(address) { mutableStateOf(false) }
+    LaunchedEffect(address) { kotlinx.coroutines.delay(700); ready = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode != true }
+    if (ready && !broken) key(address) { Film(address, true, { broken = true }, modifier) }
+}
+
 @OptIn(UnstableApi::class)
 @Composable
 private fun Film(address: String, playing: Boolean, onBroken: () -> Unit, modifier: Modifier) {

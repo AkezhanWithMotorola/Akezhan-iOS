@@ -17,7 +17,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
 import com.lormusic.app.BuildConfig
 import com.lormusic.app.data.*
 import com.lormusic.app.model.*
@@ -32,6 +31,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** How many seconds the sleep timer was given. There is one timer in the app. */
+internal val sleepFrom get() = sleepSpan.intValue
+private val sleepSpan = androidx.compose.runtime.mutableIntStateOf(0)
 
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
     internal val achievements = com.lormusic.app.Achievements.of(application)
@@ -55,7 +58,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /** One at a time, in order, and not cancelled with the screen: the last seconds still have to reach the disk. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val statsScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
-    private val exoPlayer: ExoPlayer = SharedPlayerHolder.getOrCreate(application)
+    private val exoPlayer: com.lormusic.app.service.Deck = SharedPlayerHolder.getOrCreate(application)
 
     private var rawAllSongs: List<Song> = emptyList()
     val tagOverrides = mutableStateOf(prefs.getTagOverrides())
@@ -110,6 +113,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var wordsNext: Song? = null
 
     val sleepTimerRemainingSec = mutableStateOf<Int?>(null)
+    val sleepTimerTotalSec get() = sleepFrom
     private var sleepTimerJob: Job? = null
 
     val themeMode = mutableStateOf(prefs.getThemeMode())
@@ -118,7 +122,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val useSquigglySlider = mutableStateOf(prefs.getUseSquigglySlider())
     val enableBlur = mutableStateOf(prefs.getEnableBlur())
     val useLiquidGlass = mutableStateOf(prefs.getUseLiquidGlass())
-    internal val effectiveAppLanguage: AppLanguage
+    val effectiveAppLanguage: AppLanguage
         get() = if (appLanguage.value == AppLanguage.SYSTEM)
             AppLanguage.fromCode(java.util.Locale.getDefault().language).takeUnless { it == AppLanguage.SYSTEM } ?: AppLanguage.RU
         else if(appLanguage.value==AppLanguage.RANDOM)AppLanguage.RU else appLanguage.value
@@ -131,6 +135,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
     val glassTint = mutableStateOf(prefs.getGlassTint())
     fun setGlassTint(tint: com.lormusic.app.data.GlassTint) { prefs.saveGlassTint(tint); glassTint.value = tint }
+    /** The interface written in Swift instead of the usual one. */
+    val iosSwifter = mutableStateOf(prefs.getIosSwifter())
+    fun setIosSwifter(enabled: Boolean) { prefs.saveIosSwifter(enabled); iosSwifter.value = enabled }
     val dockSnow = mutableStateOf(prefs.getDockSnow())
     fun setDockSnow(enabled: Boolean) { prefs.saveDockSnow(enabled); dockSnow.value = enabled }
     val enableBetaUpdates = mutableStateOf(prefs.getEnableBetaUpdates())
@@ -301,6 +308,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 recordRecentlyPlayed(withTags)
                 recordSongPlay(withTags)
                 loadLyricsFor(withTags)
+                followSong(withTags)
                 com.lormusic.app.data.EqualizerManager.initAudioSession(exoPlayer.audioSessionId, prefs)
             }
         }
@@ -322,19 +330,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         override fun onPlayerError(error: PlaybackException) {
             if (com.lormusic.app.service.ExternalPlaybackSession.active) return
-            val currentItem = exoPlayer.currentMediaItem
-            val hlsUri = currentItem?.localConfiguration?.uri
-            if (hlsUri?.scheme == "yt-hls") {
-                val index = exoPlayer.currentMediaItemIndex
-                val position = exoPlayer.currentPosition.coerceAtLeast(0L)
-                val fallback = currentItem.buildUpon()
-                    .setUri(hlsUri.buildUpon().scheme("yt").build())
-                    .setMimeType(null)
-                    .build()
-                exoPlayer.replaceMediaItem(index, fallback)
-                exoPlayer.seekTo(index, position)
-                exoPlayer.prepare()
-                return
+            // The player has helped itself where it could.
+            when (com.lormusic.app.service.Rescue.stepAfter(error)) {
+                com.lormusic.app.service.Step.OTHER_KIND, com.lormusic.app.service.Step.AGAIN -> return
+                com.lormusic.app.service.Step.WAIT -> {
+                    isPlaying.value = false
+                    statusMessage.value = effectiveAppLanguage.say("Нет сети. Музыка продолжится, когда она появится", "No network. The music goes on when it is back", "Немає мережі. Музика продовжиться, коли вона з’явиться",
+                        "Kein Netz. Die Musik läuft weiter, sobald es wieder da ist", "Brak sieci. Muzyka wróci razem z nią")
+                    return
+                }
+                com.lormusic.app.service.Step.SKIP -> {
+                    statusMessage.value = effectiveAppLanguage.say("SoundCloud не отдаёт этот трек, включаю следующий", "SoundCloud does not give this track, playing the next one", "SoundCloud не віддає цей трек, вмикаю наступний",
+                        "SoundCloud gibt diesen Titel nicht her, weiter mit dem nächsten", "SoundCloud nie udostępnia tego utworu, włączam następny")
+                    return
+                }
+                com.lormusic.app.service.Step.GIVE_UP -> Unit
             }
             statusMessage.value = when (effectiveAppLanguage) {
                 AppLanguage.EN -> "Failed to play track: ${error.localizedMessage ?: "source error"}"
@@ -433,19 +443,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         viewModelScope.launch {
-            var counter = 0
+            var last = android.os.SystemClock.elapsedRealtime(); var heard = 0L
             while (true) {
-                delay(100)
+                // In the pocket nobody looks at the place in the song: once in two seconds is enough for the statistics, and the phone may sleep.
+                com.lormusic.app.Strength.pause(100, away = 2000)
+                val now = android.os.SystemClock.elapsedRealtime(); val since = now - last; last = now
                 if (exoPlayer.isPlaying && !com.lormusic.app.service.ExternalPlaybackSession.active) {
                     positionMs.value = exoPlayer.currentPosition.coerceAtLeast(0L)
                     val realDur = exoPlayer.duration
                     if (realDur > 0 && realDur != durationMs.value) {
                         durationMs.value = realDur
                     }
-                    counter++
-                    if (counter >= 10) {
-                        counter = 0
-                        unsavedListeningMs += 1000L
+                    heard += since.coerceAtMost(3000)
+                    if (heard >= 1000L) {
+                        unsavedListeningMs += heard; heard = 0L
                         if (unsavedListeningMs >= 30_000L) saveListeningTime()
                     }
                 } else if (unsavedListeningMs > 0L) saveListeningTime()
@@ -529,7 +540,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 .distinctBy { it.id }
                 .take(60)
             savedYtSongs.value = updatedSaved
-            prefs.saveYtSongs(updatedSaved)
+            // Sixty songs as text: not on the thread which draws, just when the next song begins.
+            statsScope.launch { prefs.saveYtSongs(updatedSaved) }
         }
     }
 
@@ -687,7 +699,78 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** The rows which were made for this listener, and before there are any what YouTube Music gives. */
+    private fun mixesOf(recs: List<Song>, radio: List<Song>): List<Pair<String, List<Song>>> = com.lormusic.app.service.Suggestions.shelves.map { it.title(effectiveAppLanguage) to it.songs } + listOfNotNull(
+        if (recs.isEmpty()) null else effectiveAppLanguage.say("Микс для тебя", "Mix for You", "Мікс для тебе", "Mix für dich", "Miks dla Ciebie") to recs.take(20),
+        if (radio.isEmpty()) null else effectiveAppLanguage.say("Радио YouTube Music", "YouTube Music Radio", "Радіо YouTube Music", "YouTube-Music-Radio", "Radio YouTube Music") to radio.take(20))
+
+    /** Makes the rows «Для тебя»: they stay for half a day, or until somebody asks for new ones. */
+    fun refreshSuggestions(force: Boolean = false) {
+        if (com.lormusic.app.service.Suggestions.filling) return
+        viewModelScope.launch {
+            val (taste, lately) = withContext(Dispatchers.IO) {
+                val played = prefs.getPlayedSongs(); val recent = prefs.getRecentlyPlayedIds(); val place = recent.withIndex().associate { it.value to it.index }
+                val most = kotlin.math.ln(1f + (played.values.maxOfOrNull { it.third } ?: 1))
+                // How often, how lately, and whether it is loved.
+                val all = played.map { (id, song) -> com.lormusic.app.service.Taste(song.first, song.second, .55f * kotlin.math.ln(1f + song.third) / most + .3f * (1f - (place[id] ?: 40) / 40f).coerceIn(0f, 1f) + if (isFavorite(id)) .15f else 0f, id) }
+                val loved = allSongs.value.filter { it.id !in played && isFavorite(it.id) }.map { com.lormusic.app.service.Taste(it.title, it.artist, .2f, it.id) }
+                (all + loved) to recent.take(10).mapNotNull { id -> played[id]?.let { com.lormusic.app.service.Taste(it.first, it.second, 0f, id) } }
+            }
+            if (com.lormusic.app.service.Suggestions.fill(getApplication(), taste, lately, force) && isYtMusicMode.value) ytRadioMixes.value = mixesOf(ytRecommendations.value, emptyList())
+        }
+    }
+
+    private var following: Job? = null
+    /** Songs which the player has put behind the queue by itself. */
+    private val added = HashSet<String>()
+
+    /** Finds what fits after [song], and when nothing is left in the queue the music goes on with it. */
+    private fun followSong(song: Song) {
+        following?.cancel()
+        if (com.lormusic.app.service.RadioStation.on || com.lormusic.app.service.Breaks.isOne(song.id)) return
+        following = viewModelScope.launch {
+            // Whoever skips through the songs asks for nothing.
+            delay(2500)
+            com.lormusic.app.service.Suggestions.follow(song, queue.value)
+            if (currentSong.value?.id == song.id) goOn()
+        }
+    }
+
+    private fun goOn() {
+        val app = getApplication<Application>()
+        if (!com.lormusic.app.service.Suggestions.goesOn(app) || repeatMode.value != RepeatMode.OFF || exoPlayer.hasNextMediaItem() || com.lormusic.app.service.RadioStation.on || com.lormusic.app.service.ExternalPlaybackSession.active) return
+        val there = queue.value.mapTo(HashSet()) { it.id }
+        val more = com.lormusic.app.service.Suggestions.after.filter { it.id !in there && it.id !in hiddenSongIds.value }.take(10); if (more.isEmpty()) return
+        added += more.map { it.id }
+        com.lormusic.app.service.PlayerMemory.know(more)
+        queue.value = queue.value + more
+        exoPlayer.addMediaItems(more.map { it.toMediaItem() })
+    }
+
+    /** Whether the music goes on by itself when the queue is over. Switched off, what is not heard yet leaves the queue. */
+    fun setGoesOn(on: Boolean) {
+        com.lormusic.app.service.Suggestions.goOn(getApplication(), on)
+        if (on) { goOn(); return }
+        for (i in exoPlayer.mediaItemCount - 1 downTo exoPlayer.currentMediaItemIndex + 1) if (exoPlayer.getMediaItemAt(i).mediaId in added) { exoPlayer.removeMediaItem(i); queue.value = queue.value.toMutableList().also { if (i in it.indices) it.removeAt(i) } }
+        added.clear()
+    }
+
+    /** The favourite song on the page of the account. */
+    fun putInProfile(song: Song) {
+        val app = getApplication<Application>(); val language = effectiveAppLanguage
+        viewModelScope.launch {
+            try {
+                com.lormusic.app.data.Verification.track(app, com.lormusic.app.data.ProfileTrack(song.id, song.title, song.artist, song.albumArtUri?.takeIf { it.startsWith("https://") }))
+                com.lormusic.app.Toasts.done(app, language.say("В профиле", "In your profile", "У профілі", "Im Profil", "W profilu"), song.title)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { com.lormusic.app.Toasts.error(app, language.say("Сервер не отвечает", "The server does not answer", "Сервер не відповідає", "Der Server antwortet nicht", "Serwer nie odpowiada")) }
+        }
+    }
+
+    /** Plays one of the songs which fit after the current one, right after it. */
+    fun playAfter(song: Song) = playNextInQueue(song)
+
     fun refreshYtHomeFeed() {
+        refreshSuggestions()
         val cookie = ytMusicCookie.value
         if (googleAccount.value == null) {
             ytRecommendations.value = emptyList()
@@ -700,37 +783,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val seedSongs = getRecentlyPlayedSongs() + allSongs.value.filter { favoriteIds.value.contains(it.id) }
             val (recs, radioTracks) = YouTubeMusicRepository.loadPersonalizedHomeFeed(seedSongs, cookie)
             ytRecommendations.value = recs
-            val mixes = buildList {
-                if (recs.isNotEmpty()) {
-                    val mixLabel = when (effectiveAppLanguage) {
-                        AppLanguage.EN -> "Mix for You"
-                        AppLanguage.UK -> "Мікс для тебе"
-                        AppLanguage.DE -> "Mix für dich"
-                        AppLanguage.PL -> "Miks dla Ciebie"
-                        else -> "Микс для тебя"
-                    }
-                    add(mixLabel to recs.take(10))
-                }
-                if (radioTracks.isNotEmpty()) {
-                    val radioLabel = when (effectiveAppLanguage) {
-                        AppLanguage.EN -> "YouTube Music Radio"
-                        AppLanguage.UK -> "Радіо YouTube Music"
-                        AppLanguage.DE -> "YouTube-Music-Radio"
-                        AppLanguage.PL -> "Radio YouTube Music"
-                        else -> "Радио YouTube Music"
-                    }
-                    add(radioLabel to radioTracks.take(10))
-                    val nightLabel = when (effectiveAppLanguage) {
-                        AppLanguage.EN -> "Night Vibe"
-                        AppLanguage.UK -> "Нічний вайб"
-                        AppLanguage.DE -> "Nachtstimmung"
-                        AppLanguage.PL -> "Nocny klimat"
-                        else -> "Ночной вайб"
-                    }
-                    add(nightLabel to radioTracks.shuffled().take(8))
-                }
-            }
-            ytRadioMixes.value = mixes
+            ytRadioMixes.value = mixesOf(recs, radioTracks)
             if (ytMyWaveSongs.value.isEmpty() && recs.isNotEmpty()) {
                 ytMyWaveSongs.value = (recs + radioTracks).distinctBy { it.id }.shuffled()
             }
@@ -747,7 +800,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val r2 = if (r1.size < 50) YouTubeMusicRepository.searchYtMusic("$moodQuery hits radio", limit = 35, cookie = cookie) else emptyList()
                 (r1 + r2).distinctBy { it.id }.take(50)
             } else {
-                YouTubeMusicRepository.loadMyWaveTracks(seedSongs, YouTubeMusicRepository.WaveMood.FOR_YOU, cookie = cookie)
+                // What fits the taste goes first; the queries by mood only fill it up.
+                val own = com.lormusic.app.service.Suggestions.shelves.filter { it.kind != com.lormusic.app.service.Shelf.Kind.LIKE }.flatMap { it.songs }.distinctBy { it.id }.shuffled()
+                if (own.size >= 30) own else (own + YouTubeMusicRepository.loadMyWaveTracks(seedSongs, YouTubeMusicRepository.WaveMood.FOR_YOU, cookie = cookie)).distinctBy { it.id }
             }
             ytMyWaveSongs.value = wave.take(50)
         }
@@ -917,34 +972,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val recs = syncData.homeRecommendations.ifEmpty { syncData.likedSongs }
                 val radioPool = (syncData.likedSongs + syncData.homeRecommendations).distinctBy { it.id }
                 ytRecommendations.value = recs
-                ytRadioMixes.value = buildList {
-                    val mixLabel = when (effectiveAppLanguage) {
-                        AppLanguage.EN -> "Mix for You"
-                        AppLanguage.UK -> "Мікс для тебе"
-                        AppLanguage.DE -> "Mix für dich"
-                        AppLanguage.PL -> "Miks dla Ciebie"
-                        else -> "Микс для тебя"
-                    }
-                    add(mixLabel to recs.take(10))
-                    if (radioPool.isNotEmpty()) {
-                        val radioLabel = when (effectiveAppLanguage) {
-                            AppLanguage.EN -> "YouTube Music Radio"
-                            AppLanguage.UK -> "Радіо YouTube Music"
-                            AppLanguage.DE -> "YouTube-Music-Radio"
-                            AppLanguage.PL -> "Radio YouTube Music"
-                            else -> "Радио YouTube Music"
-                        }
-                        add(radioLabel to radioPool.take(10))
-                        val nightLabel = when (effectiveAppLanguage) {
-                            AppLanguage.EN -> "Night Vibe"
-                            AppLanguage.UK -> "Нічний вайб"
-                            AppLanguage.DE -> "Nachtstimmung"
-                            AppLanguage.PL -> "Nocny klimat"
-                            else -> "Ночной вайб"
-                        }
-                        add(nightLabel to radioPool.shuffled().take(8))
-                    }
-                }
+                ytRadioMixes.value = mixesOf(recs, radioPool)
                 ytMyWaveSongs.value = radioPool.shuffled()
             } else {
                 isLoadingYtFeed.value = false
@@ -1691,6 +1719,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         recordRecentlyPlayed(targetSong)
         recordSongPlay(targetSong)
         loadLyricsFor(targetSong)
+        followSong(targetSong)
 
         startPlaybackServiceIfNeeded()
 
@@ -1806,6 +1835,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             else -> "«${song.title}» сыграет следующим"
         }
     }
+
+    /** The kind of sound which is played right now, as the player reads it from the stream or the file. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun playedFormat(): String? = com.lormusic.app.data.AudioFormats.played(exoPlayer.audioFormat)
 
     fun togglePlayPause() {
         com.lormusic.app.service.ExternalPlaybackSession.end(exoPlayer)
@@ -2003,6 +2036,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val totalSeconds = minutes * 60
+        sleepSpan.intValue = totalSeconds
         sleepTimerRemainingSec.value = totalSeconds
         statusMessage.value = when (effectiveAppLanguage) {
             AppLanguage.EN -> "Sleep timer set for $minutes min."
@@ -2131,6 +2165,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         glassTransparency.value = prefs.getGlassTransparency()
         glassTint.value = prefs.getGlassTint()
         dockSnow.value = prefs.getDockSnow()
+        iosSwifter.value = prefs.getIosSwifter()
         classicLibraryDesign.value = prefs.getClassicLibraryDesign()
         useDynamicPlayerColors.value = prefs.getUseDynamicPlayerColors()
         enableBetaUpdates.value = prefs.getEnableBetaUpdates()
@@ -2281,6 +2316,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
+    }
+
+    /** Puts the songs of a record into the library of YouTube Music here. */
+    fun takeAlbum(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        val saved = (songs + savedYtSongs.value).distinctBy { it.id }
+        savedYtSongs.value = saved; prefs.saveYtSongs(saved)
     }
 
     fun closeArtistProfile() {

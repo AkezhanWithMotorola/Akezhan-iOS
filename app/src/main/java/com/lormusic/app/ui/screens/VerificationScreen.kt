@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -61,7 +62,7 @@ internal fun ProfileCard(open: () -> Unit) {
             Avatar(me?.name)
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(me?.name ?: beta190Text("Верификация", "Verification", "Верифікація", "Verifizierung", "Weryfikacja"), Modifier.weight(1f, false), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(me?.name ?: beta190Text("Войти в AkeHook", "Sign in to AkeHook", "Увійти в AkeHook", "Bei AkeHook anmelden", "Zaloguj się do AkeHook"), Modifier.weight(1f, false), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     me?.badge?.let { Spacer(Modifier.width(6.dp)); BadgeMark(it, 20.dp) }
                 }
                 Text(line(me), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -73,7 +74,7 @@ internal fun ProfileCard(open: () -> Unit) {
 
 @Composable
 private fun line(me: VerifiedUser?) = when {
-    me == null -> beta190Text("Имя и синяя галочка", "A name and a blue check", "Ім'я та синя галочка", "Ein Name und ein blaues Häkchen", "Nazwa i niebieski znaczek")
+    me == null -> beta190Text("Telegram, Google, GitHub или просто имя", "Telegram, Google, GitHub or just a name", "Telegram, Google, GitHub або просто ім'я", "Telegram, Google, GitHub oder nur ein Name", "Telegram, Google, GitHub albo sama nazwa")
     me.badge == Badge.AUTHOR -> Badge.AUTHOR.title()
     me.badge != null -> note(me)
     me.state == VerifiedUser.State.WAITING -> beta190Text("Заявка в очереди: ${me.place ?: "…"}", "In the queue: ${me.place ?: "…"}", "Заявка в черзі: ${me.place ?: "…"}", "In der Warteschlange: ${me.place ?: "…"}", "W kolejce: ${me.place ?: "…"}")
@@ -98,6 +99,7 @@ private fun Avatar(name: String?, size: androidx.compose.ui.unit.Dp = 52.dp) {
 private fun words(code: String?): String? = when (code) {
     null -> null
     "no_server" -> beta190Text("Сервер верификации не отвечает. Проверь адрес и интернет.", "The verification server does not answer. Check the address and the connection.", "Сервер верифікації не відповідає. Перевір адресу та інтернет.", "Der Server antwortet nicht. Prüfe Adresse und Verbindung.", "Serwer nie odpowiada. Sprawdź adres i połączenie.")
+    "guarded" -> beta190Text("Защита Vercel приняла эту сеть за бота. Попробуй другую сеть: мобильный интернет, Wi-Fi или VPN.", "The guard of Vercel takes this network for a bot. Try another one: mobile data, Wi-Fi or a VPN.", "Захист Vercel прийняв цю мережу за бота. Спробуй іншу: мобільний інтернет, Wi-Fi або VPN.", "Der Schutz von Vercel hält dieses Netz für einen Bot. Versuche ein anderes: Mobilfunk, WLAN oder VPN.", "Ochrona Vercel uznała tę sieć za bota. Spróbuj innej: danych mobilnych, Wi-Fi lub VPN.")
     "bad_name" -> beta190Text("Имя от 2 до 32 знаков, без значков", "2 to 32 characters, without symbols", "Ім'я від 2 до 32 знаків, без значків", "2 bis 32 Zeichen, ohne Symbole", "Od 2 do 32 znaków, bez symboli")
     "name_taken" -> beta190Text("Это имя уже занято", "This name is taken", "Це ім'я вже зайняте", "Dieser Name ist vergeben", "Ta nazwa jest zajęta")
     "name_is_fixed" -> beta190Text("С бейджем или заявкой имя не меняется", "The name is fixed while there is a badge or a request", "З бейджем або заявкою ім'я не змінюється", "Mit Abzeichen oder Anfrage bleibt der Name", "Z odznaką lub prośbą nazwa się nie zmienia")
@@ -106,6 +108,11 @@ private fun words(code: String?): String? = when (code) {
     "slow_down" -> beta190Text("Слишком много попыток, попробуй позже", "Too many attempts, try later", "Забагато спроб, спробуй пізніше", "Zu viele Versuche, später noch einmal", "Za dużo prób, spróbuj później")
     "wrong_key" -> beta190Text("Ключ не подходит", "The key is wrong", "Ключ не підходить", "Der Schlüssel stimmt nicht", "Klucz nie pasuje")
     "no_such_user" -> beta190Text("Такого пользователя нет", "There is no such user", "Такого користувача немає", "Diesen Nutzer gibt es nicht", "Nie ma takiego użytkownika")
+    "wrong_code" -> beta190Text("Код не подходит", "The code is wrong", "Код не підходить", "Der Code stimmt nicht", "Kod nie pasuje")
+    "not_yet" -> beta190Text("Платформа ещё не подтвердила вход", "The platform has not confirmed yet", "Платформа ще не підтвердила вхід", "Die Plattform hat noch nicht bestätigt", "Platforma jeszcze nie potwierdziła")
+    "login_is_over" -> beta190Text("Время вышло. Начни вход заново", "Too late. Start again", "Час вийшов. Почни вхід заново", "Zu spät. Beginne neu", "Czas minął. Zacznij od nowa")
+    "linked_elsewhere" -> beta190Text("Этот аккаунт уже подключён к другому имени", "This account belongs to another name already", "Цей акаунт уже підключено до іншого імені", "Dieses Konto gehört schon zu einem anderen Namen", "To konto należy już do innej nazwy")
+    "no_browser" -> beta190Text("На телефоне нет браузера", "There is no browser on this phone", "На телефоні немає браузера", "Kein Browser auf diesem Telefon", "Brak przeglądarki")
     "already_done" -> beta190Text("Заявку уже разобрали", "Somebody has decided already", "Заявку вже розглянули", "Schon entschieden", "Już rozpatrzono")
     else -> beta190Text("Не получилось, попробуй ещё раз", "That did not work, try again", "Не вийшло, спробуй ще раз", "Das hat nicht geklappt", "Nie udało się, spróbuj ponownie")
 }
@@ -120,7 +127,7 @@ internal fun VerificationContent() {
     LaunchedEffect(Unit) { go { Verification.refresh(context) } }
     val me = Verification.me
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
-        if (Verification.server.isEmpty()) Address(null) else if (me == null) NewName(busy) { name -> go { Verification.register(context, name); view.haptic(Haptic.SNAP) } } else {
+        if (Verification.server.isEmpty()) Address(null) else if (me == null) { SignInCard(busy, ::go); if (Verification.signIn == null) NewName(busy) { name -> go { Verification.register(context, name); view.haptic(Haptic.SNAP) } } } else {
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Avatar(me.name, 92.dp); Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -130,11 +137,13 @@ internal fun VerificationContent() {
                 me.badge?.let { Spacer(Modifier.height(10.dp)); BadgeChip(it) }
                 if (me.badge != Badge.AUTHOR) { Spacer(Modifier.height(8.dp)); Text(line(me), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
             }
+            me.track?.let { t -> FavouriteSong(t, busy) { go { Verification.track(context, null) } } }
             if (me.badge == null) Button({ if (me.state == VerifiedUser.State.WAITING) queue = true else go { Verification.request(context); view.haptic(Haptic.SNAP); queue = true } }, Modifier.fillMaxWidth().height(52.dp), enabled = !busy) {
                 if (busy) IosSpinner(size = 20.dp) else Text(if (me.state == VerifiedUser.State.WAITING) beta190Text("Открыть очередь", "Open the queue", "Відкрити чергу", "Warteschlange öffnen", "Otwórz kolejkę") else beta190Text("Получить верификацию", "Get verified", "Отримати верифікацію", "Verifizieren lassen", "Poproś o weryfikację"), fontWeight = FontWeight.SemiBold)
             }
         }
         Text(words(wrong).orEmpty(), Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        if (me != null && Verification.server.isNotEmpty()) SignInCard(busy, ::go)
         if (me?.decides == true) Requests(me)
         if (me?.badge == Badge.AUTHOR) People()
         if (Verification.server.isNotEmpty()) { var more by remember { mutableStateOf(false) }
@@ -147,6 +156,19 @@ internal fun VerificationContent() {
 
 @Composable
 private fun Card(content: @Composable ColumnScope.() -> Unit) = Surface(Modifier.fillMaxWidth(), RoundedCornerShape(24.dp), MaterialTheme.colorScheme.surfaceContainerLow) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp), content = content) }
+
+/** The song put here from the menu of a song. */
+@Composable
+private fun FavouriteSong(track: com.lormusic.app.data.ProfileTrack, busy: Boolean, off: () -> Unit) = Surface(Modifier.fillMaxWidth(), RoundedCornerShape(24.dp), MaterialTheme.colorScheme.surfaceContainerLow) {
+    Row(Modifier.padding(12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        SongArtwork(kotlin.math.abs(track.id.hashCode()), Modifier.size(60.dp), track.art, null, cornerRadius = 14.dp)
+        Column(Modifier.weight(1f)) {
+            Text(beta190Text("Любимый трек", "Favourite song", "Улюблений трек", "Lieblingslied", "Ulubiony utwór"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            Text(track.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(track.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(off, enabled = !busy) { Icon(Icons.Filled.Close, beta190Text("Убрать из профиля", "Take off the profile", "Прибрати з профілю", "Aus dem Profil entfernen", "Usuń z profilu")) }
+    }
+}
 
 @Composable
 private fun NewName(busy: Boolean, done: (String) -> Unit) = Card {

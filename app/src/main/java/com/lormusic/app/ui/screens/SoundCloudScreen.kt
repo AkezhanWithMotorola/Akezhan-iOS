@@ -1,24 +1,20 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.swiftui.Items
+import com.lormusic.app.swiftui.SwiftAlert
 import com.lormusic.app.ui.components.SmoothTextField
-import com.lormusic.app.ui.components.SmoothOutlinedTextField
 import com.lormusic.app.ui.components.topBackdropBlur
 import com.lormusic.app.ui.components.ServiceScreenShell
 import com.lormusic.app.ui.components.LocalPureMaterialYou
 import com.lormusic.app.ui.components.LocalManagedServiceHeader
 import com.lormusic.app.ui.components.serviceStatusBarsPadding
 
-import com.lormusic.app.ui.components.LocalDialogBottomInset
 
-import com.lormusic.app.ui.components.FullWindowDialog
 
 import com.lormusic.app.ui.components.LocalBottomControlsHeight
 
-import android.content.Intent
-import android.graphics.Bitmap
 import com.lormusic.app.Haptic
 import com.lormusic.app.haptic
-import android.view.ViewGroup
 import android.webkit.*
 import com.lormusic.app.ui.components.PreviewBackHandler as BackHandler
 import androidx.compose.animation.*
@@ -51,9 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.lormusic.app.R
 import com.lormusic.app.data.SoundCloudRepository
 import com.lormusic.app.model.LocalStrings
@@ -424,155 +417,50 @@ fun SoundCloudScreen(
                 }
             )
         } else {
-            AlertDialog(
-                onDismissRequest = { showAccountMenuDialog = false },
-                icon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_soundcloud),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(36.dp)
-                    )
-                },
-                title = {
-                    Text(
-                        text = "SoundCloud",
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                },
-                text = {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                showAccountMenuDialog = false
-                                showWebLoginDialog = true
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(strings.scWebBrowserLogin)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                showAccountMenuDialog = false
-                                forceTokenInput = ""
-                                tokenError = null
-                                showForceTokenDialog = true
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(strings.scForceTokenLogin)
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { showAccountMenuDialog = false }) {
-                        Text(strings.close)
-                    }
-                }
+            SwiftAlert(
+                title = "SoundCloud", confirmLabel = strings.close,
+                onConfirm = { showAccountMenuDialog = false }, onDismiss = { showAccountMenuDialog = false },
+                items = listOf(
+                    Items.button(strings.scWebBrowserLogin, strong = true) { showAccountMenuDialog = false; showWebLoginDialog = true },
+                    Items.button(strings.scForceTokenLogin) { showAccountMenuDialog = false; forceTokenInput = ""; tokenError = null; showForceTokenDialog = true },
+                ),
             )
         }
     }
 
     if (showForceTokenDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!isValidatingToken) showForceTokenDialog = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Filled.Key,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(32.dp)
-                )
-            },
-            title = {
-                Text(
-                    text = strings.scForceTokenLogin,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = strings.scSignInSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    SmoothOutlinedTextField(
-                        value = forceTokenInput,
-                        onValueChange = {
-                            forceTokenInput = it
-                            tokenError = null
-                        },
-                        label = { Text("OAuth Token") },
-                        placeholder = { Text("2-293482-...") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        isError = tokenError != null
-                    )
-                    if (tokenError != null) {
-                        Text(
-                            text = tokenError!!,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall
-                        )
+        SwiftAlert(
+            title = strings.scForceTokenLogin,
+            message = strings.scSignInSubtitle,
+            confirmLabel = strings.done,
+            cancelLabel = strings.cancel,
+            confirmEnabled = forceTokenInput.isNotBlank(),
+            busy = isValidatingToken,
+            onDismiss = { showForceTokenDialog = false },
+            onConfirm = {
+                val token = SoundCloudRepository.cleanToken(forceTokenInput)
+                if (token.isBlank()) tokenError = strings.scNoTracksAvailable else {
+                    isValidatingToken = true
+                    tokenError = null
+                    coroutineScope.launch {
+                        val prof = withContext(Dispatchers.IO) {
+                            SoundCloudRepository.fetchUserProfile(token)
+                        }
+                        isValidatingToken = false
+                        if (prof != null) {
+                            showForceTokenDialog = false
+                            onSignInSuccess(token)
+                        } else {
+                            tokenError = "OAuth error / 401 Unauthorized"
+                        }
                     }
                 }
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val token = SoundCloudRepository.cleanToken(forceTokenInput)
-                        if (token.isBlank()) {
-                            tokenError = strings.scNoTracksAvailable
-                            return@Button
-                        }
-                        isValidatingToken = true
-                        tokenError = null
-                        coroutineScope.launch {
-                            val prof = withContext(Dispatchers.IO) {
-                                SoundCloudRepository.fetchUserProfile(token)
-                            }
-                            isValidatingToken = false
-                            if (prof != null) {
-                                showForceTokenDialog = false
-                                onSignInSuccess(token)
-                            } else {
-                                tokenError = "OAuth error / 401 Unauthorized"
-                            }
-                        }
-                    },
-                    enabled = !isValidatingToken && forceTokenInput.isNotBlank(),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    if (isValidatingToken) {
-                        com.lormusic.app.ui.components.IosSpinner(size = 18.dp)
-                    } else {
-                        Text(strings.done)
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showForceTokenDialog = false },
-                    enabled = !isValidatingToken
-                ) {
-                    Text(strings.cancel)
-                }
-            }
+            items = listOfNotNull(
+                Items.field("OAuth Token", forceTokenInput, hint = "2-293482-...", wrong = tokenError != null) { forceTokenInput = it; tokenError = null },
+                tokenError?.let { Items.wrong(it) },
+                if (isValidatingToken) Items.busy() else null,
+            ),
         )
     }
 
@@ -1316,7 +1204,7 @@ private fun ScLibrariesTab(
     }
 
     if (showCreateDialog) {
-        com.lormusic.app.ui.components.IosPromptDialog(
+        SwiftAlert(
             title = strings.newPlaylistDialogTitle,
             confirmLabel = strings.create,
             cancelLabel = strings.cancel,
@@ -1328,28 +1216,11 @@ private fun ScLibrariesTab(
                 }
             },
             onDismiss = { showCreateDialog = false },
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SmoothOutlinedTextField(
-                    value = newPlaylistName,
-                    onValueChange = { newPlaylistName = it },
-                    label = { Text(strings.playlistNameLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Checkbox(
-                        checked = isUnifiedToggle,
-                        onCheckedChange = { isUnifiedToggle = it }
-                    )
-                    Text(strings.unifiedPlaylist)
-                }
-            }
-        }
+            items = listOf(
+                Items.field(strings.playlistNameLabel, newPlaylistName) { newPlaylistName = it },
+                Items.turn(strings.unifiedPlaylist, isUnifiedToggle) { isUnifiedToggle = !isUnifiedToggle },
+            ),
+        )
     }
 }
 
@@ -1514,11 +1385,7 @@ private fun ScRealWebLoginDialog(
                 cookieManager.flush()
                 onAuthSuccess(cleaned)
             } else if (isManual) {
-                android.widget.Toast.makeText(
-                    context,
-                    strings.scSignInSubtitle,
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                com.lormusic.app.Toasts.show(context, strings.scSignInSubtitle, sign = com.lormusic.app.Toasts.Sign.NONE)
             }
         }
     }
@@ -1826,7 +1693,7 @@ private fun ScUserProfileSheet(
     }
 
     if (showLogoutConfirm) {
-        com.lormusic.app.ui.components.IosAlertDialog(
+        SwiftAlert(
             title = strings.scSignOutConfirmTitle,
             message = strings.scSignOutConfirmDesc,
             confirmLabel = strings.signOut,

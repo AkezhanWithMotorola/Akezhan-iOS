@@ -27,34 +27,54 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Feels the beat in the bass of what is playing right now: [beat] jumps to 1 with a kick and sinks until the next one. A steady hum is no beat, so only what rises above the last
- * second counts; and what is loud for a quiet song counts as much as a kick in a loud one.
+ * Feels the beat of what is playing right now: [beat] jumps to 1 with every kick or snare and is nearly gone before the next one, however fast they come. A steady hum is no beat, so only
+ * what rises counts; and what is loud for a quiet song counts as much as a kick in a loud one.
  */
 internal class Pulse {
+    /** One part of the sound, which hits when it rises from where it has sunk to. */
+    private class Drum(private val least: Float) {
+        private var low = 0f; private var top = 0f; private var slow = 0f; private var strongest = least; private var ready = true
+
+        /** @return how hard it hits just now, or 0. */
+        fun hit(level: Float, seconds: Float): Float {
+            val sudden = level - slow; slow += (level - slow) * (1f - exp(-14f * seconds))
+            strongest = max(least, strongest * exp(-.22f * seconds))
+            if (!ready) {
+                top = max(top, level); strongest = max(strongest, top - low)
+                // It sinks only a little between two fast hits.
+                if (top - level > .22f * strongest) { ready = true; low = level }
+                return 0f
+            }
+            low = min(level, low + (level - low) * (1f - exp(-1.2f * seconds)))
+            val rise = level - low
+            if (rise < .42f * strongest || sudden < .2f * strongest) return 0f
+            ready = false; top = level; strongest = max(strongest, rise)
+            return (rise / strongest).coerceIn(.6f, 1f)
+        }
+    }
+
     var beat = 0f; private set
     /** How loud it is at all, slowly. */
     var energy = 0f; private set
-    private var usual = 0f
-    private var before = 0f
-    private var strongest = .12f
-    private var waiting = 0f
+    private val kick = Drum(.12f); private val snare = Drum(.18f)
+    private var goal = 0f; private var since = 9f; private var apart = .5f
 
     fun feel(bands: FloatArray, seconds: Float) {
         if (seconds <= 0f) return
         var bass = 0f; for (i in 0 until LOW) bass += bands[i]; bass /= LOW
+        var middle = 0f; for (i in MIDDLE) middle += bands[i]; middle /= MIDDLE.count()
         var all = 0f; for (b in bands) all += b; all /= bands.size
-        fun toward(speed: Float) = 1f - exp(-speed * seconds)
-        // Louder than usual, and still rising.
-        val hit = max(0f, bass - usual) * if (bass > before) 1f else .4f
-        usual += (bass - usual) * toward(2.2f); before = bass
-        strongest = max(max(hit, strongest * exp(-.25f * seconds)), .12f)
-        waiting -= seconds
-        val wanted = (hit / strongest).let { if (it > .45f && waiting <= 0f) it else 0f }
-        if (wanted > beat) { beat += (wanted - beat) * toward(45f); if (beat > .8f * wanted) waiting = .16f } else beat *= exp(-4.2f * seconds)
-        energy += (all - energy) * toward(1.6f)
+        since += seconds
+        val hit = max(kick.hit(bass, seconds), .75f * snare.hit(middle, seconds))
+        // Nine in a second is the most: more is a trill, not a beat.
+        if (hit > 0f && since > .1f) { apart += (since.coerceIn(.1f, .7f) - apart) * .5f; since = 0f; goal = hit }
+        if (goal > 0f) { beat += (goal - beat) * (1f - exp(-60f * seconds)); if (beat > .85f * goal) goal = 0f }
+        // It has to be dark again when the next one comes.
+        else beat *= exp(-(1.9f / apart).coerceIn(4.2f, 13f) * seconds)
+        energy += (all - energy) * (1f - exp(-1.6f * seconds))
     }
 
-    companion object { /** The bands up to about 170 Hz. */ private const val LOW = 6 }
+    private companion object { /** The bands up to about 170 Hz. */ const val LOW = 6; /** About 400 Hz to 3 kHz. */ val MIDDLE = 9..17 }
 }
 
 /** A cover as a background: small, soft and strong in colour, and once more with edges that fade away. @property dim how much black it needs so that white letters can be read on it. */
@@ -128,12 +148,12 @@ internal fun LivingArtwork(song: Song, playing: Boolean, modifier: Modifier = Mo
         var last = withFrameNanos { it }
         // After a pause the last beat still fades away.
         var rest = if (playing) Float.MAX_VALUE else 1.2f
-        while (rest > 0f) withFrameNanos { now ->
+        while (rest > 0f) { withFrameNanos { now ->
             val seconds = ((now - last) / 1e9f).coerceIn(0f, .1f); last = now
             pulse.feel(AudioLevels.now(), seconds)
             time += seconds * (.55f + 1.1f * pulse.energy + .9f * pulse.beat) * min(1f, rest / 1.2f)
             if (!playing) rest -= seconds
-        }
+        }; com.lormusic.app.Strength.breathe() }
     }
     Canvas(modifier) {
         drawRect(Color.Black)

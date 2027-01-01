@@ -94,3 +94,46 @@ Changed: cut to the most frequent words, numbers and rude words left out. The li
 
 ## Web search of Lorraine
 - After LorraineWebSearch.kt of LorMusic 1.10.0 (GPL-3.0), rewritten. Results come from DuckDuckGo and Wikipedia
+
+## Checkers
+- `app/src/main/assets/checkers/net.bin`: the network of AlphaCheckers-Zero by MadrasLe (Apache License 2.0), https://github.com/MadrasLe/AlphaCheckers-Zero. Changed: the normalisation is folded into the weights, which are 16-bit (tools/checkers/export.py). The search and the rules in Kotlin follow it
+- The licence: app/src/main/assets/licenses/AlphaCheckers-Zero-APACHE-2.0.txt
+
+## Notices
+- After AlertKit by Ivan Vorobei, sparrowcode (MIT), https://github.com/sparrowcode/AlertKit, drawn anew for Android. The licence: app/src/main/assets/licenses/AlertKit-MIT.txt
+
+## Recommendations, artists and lyrics
+- Similar songs come from ListenBrainz Labs (https://labs.api.listenbrainz.org) and are asked for only when they are needed
+- Pages of artists are read from Apple Music; nothing of them is in the app
+- Lyrics word by word can come from the AMLL TTML DB (https://github.com/amll-dev/amll-ttml-db). The look of Apple Music-like Lyrics was made anew, none of its code is used
+
+## Sound formats
+- FFmpeg as a decoder for ALAC, E-AC-3 and TrueHD: media3-ffmpeg-decoder 1.3.1+2 by the Jellyfin project (GPL-3.0), https://github.com/jellyfin/jellyfin-androidx-media, with FFmpeg (LGPL-2.1 or later), https://ffmpeg.org
+- In which formats an album exists is read from its open page on Apple Music; nothing that is protected there is loaded or decrypted
+
+## The interface in Swift
+- `app/src/main/swiftui`: the rules of layout, springs and curves, system colours, the switch, the slider and the bordered button follow OpenSwiftUI by Kyle-Ye (MIT), https://github.com/OpenSwiftUIProject/OpenSwiftUI, written anew for swift2java. The licence: app/src/main/assets/licenses/OpenSwiftUI-MIT.txt
+- Many of the symbols there (`Symbols.swift`) are Material Icons by Google (Apache License 2.0), https://github.com/google/material-design-icons; the others are our own
+- The tests of the Swift project (Apache License 2.0 with Runtime Library Exception), https://github.com/swiftlang/swift, and modules of swift-driver (Apache License 2.0 with Runtime Library Exception), https://github.com/swiftlang/swift-driver, were only used to try the translator; nothing of either is in this repository
+
+## The desktop player (pc)
+- miniaudio 0.11.22 by David Reid (public domain or MIT No Attribution), https://github.com/mackron/miniaudio, unchanged in pc/engine/third_party
+- egui and eframe by Emil Ernerfeldt and contributors (MIT or Apache License 2.0), https://github.com/emilk/egui; Phosphor Icons (MIT), https://github.com/phosphor-icons/core, through egui-phosphor; Inter, see above, as three fixed weights
+- Symphonia (Mozilla Public License 2.0), https://github.com/pdeljanov/Symphonia; tract by Sonos (MIT or Apache License 2.0), https://github.com/sonos/tract; lofty, souvlaki, ureq, rustls, rfd, image and what they need
+- The whole list with all texts is written by pc/tools/licenses.py and lies beside the program as LICENSES.txt
+
+## Void Linux in the app (void, app/src/main/assets/void, app/src/main/jniLibs)
+
+- The image is the official one of the Void Linux project, `ghcr.io/void-linux/void-musl`, without manuals and translations, and with the small server of AkeHook from `void/server`. Every package in it has a licence of its own; `xbps-query -l` lists them, and how each is built from which source is at https://github.com/void-linux/void-packages. Void Linux is a trademark of its project, which has nothing to do with this app.
+- `libproot.so` and `libprootloader.so` are proot, GPL-2.0-or-later, from https://github.com/termux/proot at commit 38186ea, unchanged. Its text: `licenses/proot-GPL-2.0.txt`.
+- proot contains talloc 2.4.2 of the Samba project, LGPL-3.0-or-later, https://talloc.samba.org.
+
+How both are built is written in `void/README.md`.
+
+## WebKit in the browser
+
+WPE WebKit for Android, `org.wpewebkit.wpeview:wpeview:0.3.3` from Maven Central, by Igalia and the WebKit project: LGPL-2.1 and BSD. Sources: https://github.com/Igalia/wpe-android and https://github.com/webkit/webkit. Its libraries lie in the app as separate files, and can be replaced in a build of one's own. With it come GLib, GStreamer, FFmpeg, ICU, libsoup, HarfBuzz, Cairo, x264, OpenSSL and others under their own licences, see the folder `tools` of wpe-android and https://gitlab.freedesktop.org/gstreamer/cerbero.
+
+## XNU and PureDarwin
+
+The names and the behaviour of errno, kqueue, Mach time, `os_unfair_lock` and sysctl in the Swift translator were written after the headers of XNU (Apple Public Source License 2.0) as they are in https://github.com/PureDarwin/PureDarwin. No code of XNU is in the app.

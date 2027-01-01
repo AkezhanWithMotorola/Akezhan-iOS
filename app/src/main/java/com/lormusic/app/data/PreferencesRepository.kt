@@ -53,6 +53,7 @@ class PreferencesRepository(context: Context) {
         KEY_GLASS_TRANSPARENCY to "Int",
         KEY_GLASS_TINT to "Int",
         KEY_DOCK_SNOW to "Boolean",
+        KEY_IOS_SWIFTER to "Boolean",
         KEY_BETA_UPDATES to "Boolean",
         KEY_BETA_SEPARATE_HEADER_BUBBLES to "Boolean",
         KEY_BETA_DYNAMIC_PLAYBACK_CONTEXT to "Boolean",
@@ -681,6 +682,10 @@ class PreferencesRepository(context: Context) {
     fun getGlassTint(): GlassTint = GlassTint.of(prefs.getInt(KEY_GLASS_TINT, GlassTint.DEFAULT_LEVEL))
     fun saveGlassTint(tint: GlassTint) = prefs.edit().putInt(KEY_GLASS_TINT, tint.level).apply()
 
+    fun getIosSwifter(): Boolean = prefs.getBoolean(KEY_IOS_SWIFTER, false)
+    fun saveIosSwifter(enabled: Boolean) = prefs.edit().putBoolean(KEY_IOS_SWIFTER, enabled).apply()
+    /** At once, the app is about to go. */
+    @android.annotation.SuppressLint("ApplySharedPref") fun leaveIosSwifter() { prefs.edit().putBoolean(KEY_IOS_SWIFTER, false).commit() }
     fun getDockSnow(): Boolean = prefs.getBoolean(KEY_DOCK_SNOW, true)
     fun saveDockSnow(enabled: Boolean) = prefs.edit().putBoolean(KEY_DOCK_SNOW, enabled).apply()
 
@@ -940,6 +945,12 @@ class PreferencesRepository(context: Context) {
         buildMap { for (id in counts.keys()) put(id, counts.optInt(id, 0)) }
     } catch (_: Exception) { emptyMap() }
 
+    /** Every song that was ever played, as title and artist, with how often. Off the main thread. */
+    fun getPlayedSongs(): Map<String, Triple<String, String, Int>> = try {
+        val names = JSONObject(prefs.getString(KEY_SONG_META_MAP, "{}") ?: "{}")
+        getSongPlayCounts().mapNotNull { (id, count) -> names.optString(id).split("///").takeIf { it.size > 1 }?.let { id to Triple(it[0], it[1], count) } }.toMap()
+    } catch (_: Exception) { emptyMap() }
+
     fun getTopPlayedSong(): Triple<String, String, Int>? {
         return try {
             val countsJson = prefs.getString(KEY_SONG_PLAY_COUNTS, "{}") ?: "{}"
@@ -1149,6 +1160,7 @@ class PreferencesRepository(context: Context) {
         private const val KEY_GLASS_STRENGTH = "liquid_glass_strength"
         private const val KEY_GLASS_TINT = "liquid_glass_tint_level"
         private const val KEY_DOCK_SNOW = "dock_snow"
+        private const val KEY_IOS_SWIFTER = "ios_swifter"
         private const val KEY_GLASS_TRANSPARENCY = "liquid_glass_transparency"
         private const val KEY_BETA_UPDATES = "enable_beta_updates"
         private const val KEY_ALBUM_ART_GRADIENT = "use_album_art_gradient_v2"

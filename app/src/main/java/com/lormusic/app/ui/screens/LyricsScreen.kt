@@ -1,15 +1,11 @@
 package com.lormusic.app.ui.screens
 
-import com.lormusic.app.ui.components.SmoothOutlinedTextField
-import androidx.compose.material3.Slider
 
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import com.lormusic.app.Haptic
 import com.lormusic.app.haptic
-import android.widget.Toast
-import androidx.collection.LruCache
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.basicMarquee
@@ -19,50 +15,28 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.unit.toSize
-import com.lormusic.app.ui.components.beneath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import com.lormusic.app.ui.components.LiveSpectrum
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import com.lormusic.app.ui.components.parallax
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.lormusic.app.data.SoundCloudRepository
-import com.lormusic.app.data.YouTubeMusicRepository
-import com.lormusic.app.model.AppStrings
 import com.lormusic.app.model.LyricLine
-import com.lormusic.app.model.PlaybackContext
-import com.lormusic.app.model.PlaybackContextType
-import com.lormusic.app.model.Playlist
-import com.lormusic.app.model.RepeatMode
 import com.lormusic.app.model.Song
 import com.lormusic.app.model.LocalStrings
 import com.lormusic.app.ui.components.*
@@ -72,7 +46,6 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.kyant.backdrop.backdrops.layerBackdrop as playerLayerBackdrop
 
-import io.github.ntvien.liquidglass.liquidGlass as modernLiquidGlass
 
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -86,27 +59,6 @@ private enum class LyricsDisplayMode {
     PLAIN
 }
 
-/** The place in the song between two reports of the player, which come ten times a second: it runs on evenly and is only pulled towards what is reported. */
-@Stable
-internal class SongClock(first: Long) {
-    var now by mutableLongStateOf(first); private set
-    private var exact = first.toDouble()
-    private var told = first
-    private var since = 0.0
-
-    fun tell(position: Long) { if (position != told) { told = position; since = 0.0 } }
-    fun move(milliseconds: Double, speed: Float) {
-        since += milliseconds
-        // The player has stopped to load: nobody sings meanwhile.
-        if (since > 600) return
-        val real = told + since * speed; exact += milliseconds * speed
-        val off = real - exact
-        exact = if (off > 350 || off < -350) real else exact + off * (milliseconds / 260).coerceAtMost(1.0)
-        now = exact.toLong()
-    }
-    fun rest() { exact = told.toDouble(); since = 0.0; now = told }
-}
-
 /**
  * The lyrics on the whole screen, over the living colours of the cover. In the hand the song stands above them; on a wide screen the cover and the controls stand beside them.
  */
@@ -114,7 +66,7 @@ internal class SongClock(first: Long) {
 internal fun LyricsScreen(
     song: Song,
     isPlaying: Boolean,
-    positionMs: Long,
+    position: () -> Long,
     durationMs: Long,
     speed: Float,
     sourceLyrics: List<LyricLine>,
@@ -177,17 +129,6 @@ internal fun LyricsScreen(
     val timed = remember(lyrics) { lyrics.any { it.timeStampMs > 0L } }
     val synced = timed && displayMode == LyricsDisplayMode.SYNCED
 
-    val clock = remember(song.id) { SongClock(positionMs) }
-    clock.tell(positionMs)
-    LaunchedEffect(clock, isPlaying, synced, speed) {
-        if (!isPlaying || !synced) { clock.rest(); return@LaunchedEffect }
-        var last = withFrameNanos { it }
-        while (true) withFrameNanos { clock.move((it - last) / 1e6, speed); last = it }
-    }
-    LaunchedEffect(clock, positionMs) { if (!isPlaying) clock.rest() }
-    // A line comes to its place a moment before it is sung.
-    val active by remember(lyrics, timed, clock) { derivedStateOf { if (!timed) -1 else lyrics.indexOfLast { !it.isTranslation && it.timeStampMs <= clock.now + 220L } } }
-
     // The buttons leave when nobody needs them, and come back with a touch.
     var touches by remember { mutableIntStateOf(0) }
     var chrome by remember { mutableStateOf(true) }
@@ -228,7 +169,7 @@ internal fun LyricsScreen(
                                 Spacer(Modifier.height(14.dp))
                                 FilledTonalButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, contentDescription = null); Spacer(Modifier.width(6.dp)); Text(strings.retrySearch) }
                             }
-                            synced -> com.lormusic.app.ui.components.RunningLyrics(lyrics, active, { clock.now }, isPlaying, look, onSeekToLine, { touches++ }, modifier, mist = enableBlur, length = durationMs)
+                            synced -> com.lormusic.app.ui.components.RunningLyrics(lyrics, position, isPlaying, speed, look, onSeekToLine, { touches++ }, modifier, mist = enableBlur, length = durationMs)
                             else -> {
                                 val plain = remember(lyrics) { lyrics.filter { !it.isInstrumental } }
                                 LazyColumn(modifier.pointerInput(Unit) { detectTapGestures { touches++ } }, contentPadding = PaddingValues(start = 26.dp, end = 26.dp, top = 28.dp, bottom = 150.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -242,10 +183,10 @@ internal fun LyricsScreen(
                     }
 
                     if (shape.sideBySide) Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().displayCutoutPadding()) {
-                        Beside(song, isPlaying, positionMs, durationMs, shape.low, onTogglePlay, onPrevious, onNext, onSeekToLine, onBackToCover, cover, Modifier.weight(if (shape.low) .38f else .42f).fillMaxHeight())
+                        Beside(song, isPlaying, position, durationMs, shape.low, onTogglePlay, onPrevious, onNext, onSeekToLine, onBackToCover, cover, Modifier.weight(if (shape.low) .38f else .42f).fillMaxHeight())
                         Words(Modifier.weight(if (shape.low) .62f else .58f).fillMaxHeight())
                     } else Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                        Above(song, isPlaying, positionMs, durationMs, onTogglePlay, onPrevious, onNext, onSeekToLine, onBackToCover, cover)
+                        Above(song, isPlaying, position, durationMs, onTogglePlay, onPrevious, onNext, onSeekToLine, onBackToCover, cover)
                         Words(Modifier.weight(1f).fillMaxWidth())
                     }
                 }
@@ -283,7 +224,7 @@ internal fun LyricsScreen(
                                             if (plainText.isNotBlank()) {
                                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                                 clipboard?.setPrimaryClip(ClipData.newPlainText("${song.artist} - ${song.title}", plainText))
-                                                Toast.makeText(context, strings.lyricsCopied, Toast.LENGTH_SHORT).show()
+                                                com.lormusic.app.Toasts.done(context, strings.lyricsCopied)
                                             }
                                         } else {
                                             onRefresh()
@@ -517,7 +458,7 @@ private fun LyricsSource(song: Song, showSourceMenu: Boolean, show: (Boolean) ->
 
 /** The song over its lyrics, small. */
 @Composable
-private fun Above(song: Song, isPlaying: Boolean, positionMs: Long, durationMs: Long, onTogglePlay: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onSeek: (Long) -> Unit, onBack: () -> Unit, cover: @Composable (Modifier) -> Unit) {
+private fun Above(song: Song, isPlaying: Boolean, position: () -> Long, durationMs: Long, onTogglePlay: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onSeek: (Long) -> Unit, onBack: () -> Unit, cover: @Composable (Modifier) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 26.dp)) {
         Handle(onBack, Modifier.align(Alignment.CenterHorizontally))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -528,13 +469,13 @@ private fun Above(song: Song, isPlaying: Boolean, positionMs: Long, durationMs: 
             }
             Controls(isPlaying, 27.dp, 34.dp, onTogglePlay, onPrevious, onNext)
         }
-        SeekLine(positionMs, durationMs, onSeek, Modifier.fillMaxWidth().padding(top = 4.dp))
+        SeekLine(position, durationMs, onSeek, Modifier.fillMaxWidth().padding(top = 4.dp))
     }
 }
 
 /** The cover and the controls beside the lyrics. */
 @Composable
-private fun Beside(song: Song, isPlaying: Boolean, positionMs: Long, durationMs: Long, low: Boolean, onTogglePlay: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onSeek: (Long) -> Unit, onBack: () -> Unit, cover: @Composable (Modifier) -> Unit, modifier: Modifier) {
+private fun Beside(song: Song, isPlaying: Boolean, position: () -> Long, durationMs: Long, low: Boolean, onTogglePlay: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onSeek: (Long) -> Unit, onBack: () -> Unit, cover: @Composable (Modifier) -> Unit, modifier: Modifier) {
     val swell by animateFloatAsState(if (isPlaying) 1f else .9f, spring(.62f, 180f), label = "lyricsCover")
     Column(modifier.padding(start = if (low) 26.dp else 44.dp, end = if (low) 10.dp else 24.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Handle(onBack)
@@ -544,7 +485,7 @@ private fun Beside(song: Song, isPlaying: Boolean, positionMs: Long, durationMs:
         }
         Spacer(Modifier.height(if (low) 8.dp else 20.dp))
         Titles(song, !low, Modifier.fillMaxWidth())
-        SeekLine(positionMs, durationMs, onSeek, Modifier.fillMaxWidth().padding(top = 6.dp), times = !low)
+        SeekLine(position, durationMs, onSeek, Modifier.fillMaxWidth().padding(top = 6.dp), times = !low)
         Controls(isPlaying, if (low) 30.dp else 40.dp, if (low) 38.dp else 54.dp, onTogglePlay, onPrevious, onNext, if (low) 14.dp else 34.dp)
     }
 }
@@ -578,7 +519,7 @@ private fun Controls(isPlaying: Boolean, small: androidx.compose.ui.unit.Dp, lar
 
 /** A thin line which grows under the finger. */
 @Composable
-private fun SeekLine(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit, modifier: Modifier, times: Boolean = false) {
+private fun SeekLine(position: () -> Long, durationMs: Long, onSeek: (Long) -> Unit, modifier: Modifier, times: Boolean = false) {
     var held by remember { mutableStateOf<Float?>(null) }
     val thick by animateFloatAsState(if (held != null) 1f else 0f, spring(.8f, 500f), label = "seekLine")
     val length = durationMs.coerceAtLeast(1)
@@ -589,13 +530,15 @@ private fun SeekLine(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit,
         }.pointerInput(Unit) {
             detectHorizontalDragGestures({ held = (it.x / size.width).coerceIn(0f, 1f) }, { held?.let { p -> seek((p * whole).toLong()) }; held = null }, { held = null }) { change, by -> change.consume(); held = ((held ?: 0f) + by / size.width).coerceIn(0f, 1f) }
         }) {
-            val high = (4 + 5 * thick).dp.toPx(); val at = held ?: (positionMs / length.toFloat()).coerceIn(0f, 1f); val top = (size.height - high) / 2; val round = androidx.compose.ui.geometry.CornerRadius(high / 2)
+            val high = (4 + 5 * thick).dp.toPx(); val at = held ?: (position() / length.toFloat()).coerceIn(0f, 1f); val top = (size.height - high) / 2; val round = androidx.compose.ui.geometry.CornerRadius(high / 2)
             clipPath(androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, top, size.width, top + high, round)) }) {
                 drawRect(Color.White.copy(alpha = .22f)); drawRect(Color.White.copy(alpha = .7f + .3f * thick), size = androidx.compose.ui.geometry.Size(size.width * at, size.height))
             }
         }
         if (times) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val at = held?.let { (it * length).toLong() } ?: positionMs
+            // Whole seconds: the numbers do not have to be written anew ten times in each of them.
+            val second by remember(length, position) { derivedStateOf { (held?.let { (it * length).toLong() } ?: position()) / 1000 } }
+            val at = second * 1000
             fun written(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
             Text(written(at), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .55f)); Text("-" + written((length - at).coerceAtLeast(0)), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .55f))
         }

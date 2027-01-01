@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import com.lormusic.app.ui.components.underPlayer
 import com.lormusic.app.ui.components.backPreviewTransform
 import com.lormusic.app.ui.components.PreviewBackHandler as BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,7 +26,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ElectricBolt
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,7 +37,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Alignment
 import com.lormusic.app.ui.components.parallax
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
@@ -60,11 +59,9 @@ import com.lormusic.app.ui.screens.*
 import com.lormusic.app.ui.theme.LorMusicTheme
 import com.lormusic.app.viewmodel.PlayerViewModel
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 
 class MainActivity : ComponentActivity() {
 
@@ -72,7 +69,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        AppNotices.readIntent(intent)
+        AppNotices.readIntent(intent); com.lormusic.app.data.Verification.arrive(this, intent)
         enableEdgeToEdge()
         // The picture of the start would be drawn under everything for as long as the app is open.
         window.setBackgroundDrawableResource(R.color.splash_back)
@@ -92,6 +89,11 @@ class MainActivity : ComponentActivity() {
             val library by playerViewModel.allSongs
             LaunchedEffect(library) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lormusic.app.keyboard.Suggest.learn(library.asSequence().flatMap { sequenceOf(it.artist, it.title) }) } }
             LaunchedEffect(playing?.id, playing?.albumArtUri) { com.lormusic.app.ui.theme.CoverColors.follow(this@MainActivity, playing) }
+            if (playerViewModel.iosSwifter.value && playerViewModel.isOnboardingCompleted.value) {
+                // Drawn by Swift alone: no theme of Material around it.
+                com.lormusic.app.swiftui.SwiftApp(playerViewModel, darkTheme)
+                return@setContent
+            }
             LorMusicTheme(
                 darkTheme = darkTheme,
                 dynamicColor = useDynamicColor,
@@ -99,7 +101,7 @@ class MainActivity : ComponentActivity() {
                 blueControls = playerViewModel.useLiquidGlass.value && !playerViewModel.pureMaterialYou.value && isLiquidGlassSupported()
             ) {
                 com.lormusic.app.keyboard.KeyboardHost(playerViewModel.effectiveAppLanguage.code) {
-                    com.lormusic.app.ui.components.SplashHost { com.lormusic.app.ui.components.ParallaxHost { LorMusicMainContent(playerViewModel) } }
+                    com.lormusic.app.ui.components.SplashHost { com.lormusic.app.ui.components.ParallaxHost { LorMusicMainContent(playerViewModel); com.lormusic.app.ui.screens.SignInWatch() } }
                 }
             }
         }
@@ -107,7 +109,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        AppNotices.readIntent(intent)
+        AppNotices.readIntent(intent); com.lormusic.app.data.Verification.arrive(this, intent)
     }
 }
 
@@ -304,11 +306,10 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
             activity?.finish()
         } else {
             lastBackPressTime = now
-            android.widget.Toast.makeText(context, currentStrings.pressBackAgainToExit, android.widget.Toast.LENGTH_SHORT).show()
+            Toasts.show(context, currentStrings.pressBackAgainToExit, sign = Toasts.Sign.NONE)
         }
     }
 
-    val snackbarHostState = remember { SnackbarHostState() }
     val banners = remember { com.lormusic.app.ui.components.GlassBannerState() }
     val noticeSwitches = remember { NoticeSwitches.of(context) }
     fun onScreen() = (context as? androidx.activity.ComponentActivity)?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) == true
@@ -344,7 +345,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
     }
     LaunchedEffect(statusMessage) {
         statusMessage?.let { msg ->
-            snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+            Toasts.show(context, msg)
             playerViewModel.clearStatusMessage()
         }
     }
@@ -409,6 +410,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .underPlayer(playerWindow)
                         .background(MaterialTheme.colorScheme.background)
                 ) {
                     val topLevelMode = when {
@@ -519,14 +521,10 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                 val currentArtist = selectedArtist
                                 if (currentArtist != null) {
                                     val artistData = playerViewModel.currentArtistProfileData.value
-                                    // This block runs ten times a second for the progress of the mini player.
                                     val artistSongs by remember(currentArtist) { derivedStateOf { playerViewModel.getArtistSongs(currentArtist) } }
                                     val topTracks by remember(currentArtist) { derivedStateOf { playerViewModel.getArtistTopTracks(currentArtist) } }
                                     val albums by remember(currentArtist) { derivedStateOf { playerViewModel.getArtistAlbums(currentArtist) } }
                                     val singles by remember(currentArtist) { derivedStateOf { playerViewModel.getArtistSingles(currentArtist) } }
-
-                                    val effectiveDur = (if (durationMs > 0) durationMs else currentSong?.durationMs ?: 1L).coerceAtLeast(1L)
-                                    val playerProgress = (positionMs.toFloat() / effectiveDur.toFloat()).coerceIn(0f, 1f)
 
                                     ArtistProfileDialog(
                                         miniPlayerHazeState = hazeState,
@@ -539,7 +537,6 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                         isPlaying = isPlaying,
                                         shuffleOn = shuffleOn,
                                         isFavorite = playerViewModel::isFavorite,
-                                        progress = playerProgress,
                                         initialAvatarUrl = artistData?.avatarUrl,
                                         enableBlur = effectiveEnableBlur,
                                         useLiquidGlass = effectiveUseLiquidGlass,
@@ -553,7 +550,9 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                         onNext = playerViewModel::skipNext,
                                         onOpenPlayer = {
                                             showNowPlaying = true
-                                        }
+                                        },
+                                        onOpenArtist = playerViewModel::openArtistProfile,
+                                        onTakeAlbum = playerViewModel::takeAlbum
                                     )
                                 }
                             }
@@ -615,7 +614,8 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                             onOpenLorraine = { button -> lorraineButton = button; showLorraine = true },
                                             onOpenTagFix = { showTagFixSheet = true },
                                             onOpenYtMusic = { playerViewModel.enterYtMusicMode() },
-                                            onOpenSoundCloud = { playerViewModel.enterSoundCloudMode() }
+                                            onOpenSoundCloud = { playerViewModel.enterSoundCloudMode() },
+                                            onSuggestions = playerViewModel::refreshSuggestions
                                         )
 
                                         LorTab.PLAYLISTS -> PlaylistsScreen(
@@ -714,6 +714,8 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                                 onGlassTintChange = playerViewModel::setGlassTint,
                                                 dockSnow = playerViewModel.dockSnow.value,
                                                 onDockSnowChange = playerViewModel::setDockSnow,
+                                                iosSwifter = playerViewModel.iosSwifter.value,
+                                                onIosSwifterChange = playerViewModel::setIosSwifter,
                                                 hazeState = hazeState,
                                                 useDynamicPlayerColors = playerViewModel.useDynamicPlayerColors.value,
                                                 enableBetaUpdates = playerViewModel.enableBetaUpdates.value,
@@ -781,61 +783,8 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(bottom = bottomControlsHeight + 8.dp)
-                ) {
-                    SnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        snackbar = { data ->
-                            Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                tonalElevation = 6.dp,
-                                shadowElevation = 8.dp,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (data.visuals.message.startsWith("Достижение открыто · ")) Icons.Filled.EmojiEvents else Icons.Filled.Info,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Text(
-                                        text = data.visuals.message,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    data.visuals.actionLabel?.let { actionLabel ->
-                                        TextButton(
-                                            onClick = { data.performAction() },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                        ) {
-                                            Text(
-                                                text = actionLabel,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    )
-                }
+                val low = if (showNowPlaying) 0 else bottomControlsHeight.value.toInt(); val dark = MaterialTheme.colorScheme.background.luminance() < .5f
+                SideEffect { Toasts.above = low; Toasts.dark = dark }
 
                 Box(
                     modifier = Modifier
@@ -865,6 +814,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                             .align(Alignment.BottomCenter)
                             .widthIn(max = if (screen.sideBySide) 1100.dp else 640.dp)
                             .fillMaxWidth()
+                            .underPlayer(playerWindow)
                             .onSizeChanged { size -> bottomControlsHeight = with(bottomDensity) { size.height.toDp() } }
                             .imePadding() // The dock and the player ride on top of the keyboard.
                             .navigationBarsPadding()
@@ -1026,7 +976,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                                     song = song,
                                                     isPlaying = isPlaying,
                                                     isFavorite = playerViewModel.isFavorite(song.id),
-                                                    progress = (positionMs.toFloat() / effectiveDur.toFloat()).coerceIn(0f, 1f),
+                                                    progress = { (positionMs.toFloat() / effectiveDur.toFloat()).coerceIn(0f, 1f) },
                                                     hazeState = hazeState,
                                                     enableBlur = effectiveEnableBlur,
                                                     useLiquidGlass = effectiveUseLiquidGlass,
@@ -1119,9 +1069,9 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                     }
                 }
 
-                com.lormusic.app.ui.components.NewYearGarland(Modifier.align(Alignment.TopCenter))
-                com.lormusic.app.ui.components.LightSnowfall(Modifier.matchParentSize().parallax(14.dp, spare = 1.08f))
-                snowfall?.let { SnowfallOverlay(it, Modifier.matchParentSize(), running = !showNowPlaying && !showTour && !lorraineWindow.settled && !updateWindow.settled) }
+                com.lormusic.app.ui.components.NewYearGarland(Modifier.align(Alignment.TopCenter).underPlayer(playerWindow))
+                com.lormusic.app.ui.components.LightSnowfall(Modifier.matchParentSize().underPlayer(playerWindow).parallax(14.dp, spare = 1.08f))
+                snowfall?.let { SnowfallOverlay(it, Modifier.matchParentSize().underPlayer(playerWindow), running = !showNowPlaying && !showTour && !lorraineWindow.settled && !updateWindow.settled) }
 
                 com.lormusic.app.ui.components.PlayerWindow(playerWindow, showNowPlaying && currentSong != null, currentSong,
                     onBack = { showNowPlaying = false }) {
@@ -1131,7 +1081,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                 song = song,
                                 isPlaying = isPlaying,
                                 isFavorite = playerViewModel.isFavorite(song.id),
-                                positionMs = positionMs,
+                                position = { positionMs },
                                 durationMs = durationMs,
                                 shuffleOn = shuffleOn,
                                 repeatMode = repeatMode,
@@ -1179,8 +1129,11 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                                     playerViewModel.setQueueAndPlay(queue, idx, false)
                                 },
                                 onRemoveFromQueue = playerViewModel::removeQueueItemAt,
+                                onGoesOn = playerViewModel::setGoesOn,
+                                onPlayNext = playerViewModel::playAfter,
                                 onRefreshLyrics = { playerViewModel.loadLyricsFor(song) },
                                 onLyricsShown = { playerViewModel.timeWordsOf(song) },
+                                playedFormat = playerViewModel::playedFormat,
                                 onTranslateLyrics = {
                                     val target = when (appLanguage) {
                                         AppLanguage.KK -> "kk"
@@ -1219,6 +1172,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
                 onPlayNext = { playerViewModel.playNextInQueue(targetSong) },
                 onToggleFavorite = { playerViewModel.toggleFavorite(targetSong) },
                 onOpenTagEditor = { songForTagEditor = targetSong },
+                onPutInProfile = if (com.lormusic.app.data.Verification.me != null) ({ playerViewModel.putInProfile(targetSong) }) else null,
                 onOpenArtistProfile = { artist ->
                     songForActionsSheet = null
                     playerViewModel.openArtistProfile(artist)
@@ -1262,13 +1216,12 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
             } else {
                 currentStrings
             }
-            com.lormusic.app.ui.components.IosAlertDialog(
+            com.lormusic.app.swiftui.SwiftAlert(
                 title = strings.betaText(if (hide) "hideTrackTitle" else "restoreTrackTitle"),
                 message = song.title + "\n" + if (hide) strings.hideSubtitle else strings.unhideSubtitle,
                 confirmLabel = strings.betaText(if (hide) "hide" else "restoreTrackAction"),
                 cancelLabel = strings.cancel,
                 destructive = hide,
-                inScene = !showNowPlaying,
                 onConfirm = {
                     pendingTrackVisibility = null
                     playerViewModel.setSongHidden(song, hide)
@@ -1316,7 +1269,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
 
         if (playerViewModel.showAutoTagFixPrompt.value && playerViewModel.autoTagFixDetectedSongs.value.isNotEmpty()) {
             val brokenCount = playerViewModel.autoTagFixDetectedSongs.value.size
-            com.lormusic.app.ui.components.IosAlertDialog(
+            com.lormusic.app.swiftui.SwiftAlert(
                 title = currentStrings.autoTagFixPromptTitle,
                 message = currentStrings.autoTagFixPromptMessage.format(brokenCount),
                 confirmLabel = currentStrings.fixNow,
@@ -1331,7 +1284,7 @@ fun LorMusicMainContent(playerViewModel: PlayerViewModel) {
 
         val showClassicRemovedNotice by playerViewModel.showClassicRemovedNotice
         if (showClassicRemovedNotice) {
-            com.lormusic.app.ui.components.IosAlertDialog(
+            com.lormusic.app.swiftui.SwiftAlert(
                 title = currentStrings.classicRemovedTitle,
                 message = currentStrings.classicRemovedMessage,
                 confirmLabel = currentStrings.classicRemovedConfirm,

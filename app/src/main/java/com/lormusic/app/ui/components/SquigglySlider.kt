@@ -36,7 +36,7 @@ import kotlin.math.cos
 
 @Composable
 fun SquigglySlider(
-    value: Float,
+    value: () -> Float,
     valueRange: ClosedFloatingPointRange<Float>,
     isPlaying: Boolean,
     onValueChange: (Float) -> Unit,
@@ -89,13 +89,12 @@ fun SquigglySlider(
                     lastTimeNanos = nowNanos
                     phaseOffset = (phaseOffset + dtSec * phaseSpeedPxPerSec) % waveLengthPx
                 }
+                com.lormusic.app.Strength.breathe()
             }
         }
     }
 
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1f)
-    val progress = ((value - valueRange.start) / span).coerceIn(0f, 1f)
-
     val wavePath = remember { Path() }
 
     Canvas(
@@ -148,6 +147,8 @@ fun SquigglySlider(
                 )
             }
     ) {
+        // Read here, a new place in the song only draws the line anew.
+        val progress = ((value() - valueRange.start) / span).coerceIn(0f, 1f)
         // The wave swells with the music.
         val waveHeight = heightFraction * lineAmplitudePx * (.7f + .9f * music.loudness)
         val horizontalPad = thumbWidthPx
@@ -298,6 +299,7 @@ fun WavyLinearProgressIndicator(
                 lastTimeNanos = nowNanos
                 phaseOffset = (phaseOffset + dtSec * phaseSpeedPxPerSec) % waveLengthPx
             }
+            com.lormusic.app.Strength.breathe()
         }
     }
 

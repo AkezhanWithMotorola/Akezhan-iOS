@@ -90,6 +90,19 @@ internal fun EffectsPanel() {
                 }
             }
         }
+        Spacer(Modifier.height(10.dp))
+        var own by remember { mutableStateOf(SoundTuning.wantsOwn()) }
+        Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(beta190Text("Свой проигрыватель", "Own player", "Власний програвач", "Eigener Player", "Własny odtwarzacz"), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text(if (own != SoundTuning.own) beta190Text("Изменится, когда приложение запустится заново", "Changes when the app starts again", "Зміниться, коли застосунок запуститься знову", "Ändert sich beim nächsten Start der App", "Zmieni się po ponownym uruchomieniu aplikacji")
+                        else beta190Text("Звуковая шина на Swift. Если выключить, играет Media3", "A sound bus in Swift. Switched off, Media3 plays", "Звукова шина на Swift. Якщо вимкнути, грає Media3", "Ein Klangbus in Swift. Ausgeschaltet spielt Media3", "Szyna dźwięku w Swift. Po wyłączeniu gra Media3"),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(own, { own = it; SoundTuning.giveOwn(it); view.haptic(Haptic.TAP) })
+            }
+        }
         Spacer(Modifier.height(16.dp))
     }
 }

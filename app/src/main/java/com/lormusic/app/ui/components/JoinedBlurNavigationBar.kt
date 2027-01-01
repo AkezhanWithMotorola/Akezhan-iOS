@@ -80,6 +80,7 @@ fun <T> JoinedBlurNavigationBar(
                 blurEnabled = true
                 backgroundColor = colors.surface
                 blurRadius = 46.dp
+                if (com.lormusic.app.Strength.weak) inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(.4f)
                 tints = listOf(HazeTint(colors.surface.copy(alpha = .54f)))
             }
         else Modifier.background(colors.surface.copy(alpha = .96f))

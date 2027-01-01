@@ -8,6 +8,8 @@ import org.json.JSONObject
 internal object SoundTuning {
     @Volatile var effect = EffectChoice(); private set
     @Volatile var highs = false; private set
+    /** Whether the player of the app plays, or the one of Media3. Read once, when the app starts. */
+    @Volatile var own = true; private set
     @Volatile private var model: HighsModel? = null
     @Volatile private var prefs: SharedPreferences? = null
     private var app: Context? = null
@@ -19,6 +21,7 @@ internal object SoundTuning {
         effect = EffectChoice(Effect.entries.firstOrNull { it.name == saved.getString("effect", null) } ?: Effect.NONE,
             saved.getFloat("amount", .5f).coerceIn(0f, 1f), saved.getFloat("size", .5f).coerceIn(0f, 1f))
         highs = saved.getBoolean("highs", false)
+        own = saved.getBoolean("own", true)
         prefs = saved
         if (highs) load()
     }
@@ -33,6 +36,10 @@ internal object SoundTuning {
         prefs?.edit()?.putBoolean("highs", on)?.apply()
         if (on) load()
     }
+
+    /** What the listener wants from the next start on. */
+    fun wantsOwn(): Boolean = prefs?.getBoolean("own", true) ?: own
+    fun giveOwn(on: Boolean) { prefs?.edit()?.putBoolean("own", on)?.apply() }
 
     /** Null until it is read: the sound never waits for it. */
     fun model(): HighsModel? = model

@@ -71,7 +71,7 @@ internal class TrackAnalyzer(private val context: Context) : AutoCloseable {
     fun remote(item: MediaItem) = item.localConfiguration?.uri?.scheme in STREAMS
     /** Whether [tone] has the answer already. */
     fun knows(item: MediaItem) = item.localConfiguration?.uri?.let(::name)?.let(tones::contains) == true
-    private fun name(uri: Uri): String? = (stamp(uri) ?: "$uri".takeIf { uri.scheme in STREAMS })?.let { "4:$it" }
+    private fun name(uri: Uri): String? = (stamp(uri) ?: "$uri".takeIf { uri.scheme in STREAMS })?.let { "5:$it" }
 
     /** Files on the phone. */
     private fun stamp(uri: Uri): String? = when (uri.scheme) {

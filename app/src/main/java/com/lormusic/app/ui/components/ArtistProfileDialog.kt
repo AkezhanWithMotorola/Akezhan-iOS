@@ -158,7 +158,9 @@ fun ArtistProfileDialog(
     onTogglePlay: () -> Unit = {},
     onPrevious: () -> Unit = {},
     onNext: () -> Unit = {},
-    onOpenPlayer: () -> Unit = {}
+    onOpenPlayer: () -> Unit = {},
+    onOpenArtist: (String) -> Unit = {},
+    onTakeAlbum: (List<Song>) -> Unit = {}
 ) {
     val strings = LocalStrings.current
     var avatarUrl by remember(artistName, initialAvatarUrl) { mutableStateOf(initialAvatarUrl) }
@@ -174,6 +176,10 @@ fun ArtistProfileDialog(
             }
         }
     }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var page by remember(artistName) { mutableStateOf<com.lormusic.app.data.ArtistPage?>(null) }
+    val words = com.lormusic.app.beta190Text("ru", "en", "uk", "de", "pl")
+    LaunchedEffect(artistName, words) { page = com.lormusic.app.data.ArtistPages.find(context, artistName, language = words) }
     var artistBackProgress by remember { mutableFloatStateOf(0f) }
     if (selectedAlbum == null) {
         BackHandler(previewOverride = { artistBackProgress = it }) { onDismiss() }
@@ -181,8 +187,7 @@ fun ArtistProfileDialog(
     Surface(
         modifier = Modifier
             .fillMaxSize()
-            .backPreviewTransform { artistBackProgress }
-            .statusBarsPadding(),
+            .backPreviewTransform { artistBackProgress },
         color = MaterialTheme.colorScheme.background
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -225,7 +230,7 @@ fun ArtistProfileDialog(
                         }
                     }
                     val isTrackFromThisAlbumPlaying = isPlaying && albumTrackList.any { it.id == currentSong?.id }
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -486,6 +491,7 @@ fun ArtistProfileDialog(
                                             blurEnabled = true
                                             backgroundColor = topScrimColor
                                             blurRadius = 36.dp
+                                            if (com.lormusic.app.Strength.weak) inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(.4f)
                                             tints = listOf(HazeTint(topScrimColor.copy(alpha = 0.65f)))
                                         }
                                         .background(
@@ -581,343 +587,12 @@ fun ArtistProfileDialog(
                         }
                     }
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize()
-                            .then(if (miniPlayerHazeState != null) Modifier.hazeSource(miniPlayerHazeState) else Modifier)
-                            .appBackdropSource(),
-                        contentPadding = PaddingValues(
-                            bottom = if (currentSong != null) LocalBottomControlsHeight.current + 16.dp else 40.dp
-                        )
-                    ) {
-                        item(key = "header") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(290.dp)
-                            ) {
-                                SongArtwork(
-                                    seed = kotlin.math.abs(artistName.hashCode()),
-                                    albumArtUri = avatarUrl,
-                                    cornerRadius = 0.dp,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(
-                                                    Color.Black.copy(alpha = 0.35f),
-                                                    Color.Black.copy(alpha = 0.55f),
-                                                    MaterialTheme.colorScheme.background
-                                                )
-                                            )
-                                        )
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .padding(16.dp)
-                                        .align(Alignment.TopStart)
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.45f))
-                                        .clickable(onClick = onDismiss),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    IosBackChevron(
-                                        modifier = Modifier.padding(end = 2.dp),
-                                        color = Color.White
-                                    )
-                                }
-                                Column(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
-                                ) {
-                                    Text(
-                                        text = strings.artistProfile.uppercase(),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = artistName,
-                                        style = MaterialTheme.typography.headlineLarge,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = "${allArtistSongs.size} ${strings.statsTracks.lowercase()} • ${albums.size} ${strings.artistAlbums.lowercase()}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = Color.White.copy(alpha = 0.85f)
-                                    )
-                                }
-                            }
-                        }
-                        item(key = "action_buttons") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Button(
-                                    onClick = {
-                                        onPlayAll(allArtistSongs, false)
-                                        onOpenPlayer()
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(50.dp),
-                                    shape = RoundedCornerShape(25.dp),
-                                    enabled = allArtistSongs.isNotEmpty()
-                                ) {
-                                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(strings.artistPlayAll, fontWeight = FontWeight.Bold)
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        onPlayAll(allArtistSongs, true)
-                                        onOpenPlayer()
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(50.dp),
-                                    shape = RoundedCornerShape(25.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = if (shuffleOn) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                        contentColor = if (shuffleOn) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
-                                    ),
-                                    border = BorderStroke(
-                                        width = if (shuffleOn) 1.5.dp else 1.dp,
-                                        color = if (shuffleOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                                    ),
-                                    enabled = allArtistSongs.isNotEmpty()
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Shuffle,
-                                        contentDescription = null,
-                                        tint = if (shuffleOn) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(strings.artistShuffle, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                        if (topTracks.isNotEmpty()) {
-                            item(key = "section_top_tracks_title") {
-                                Text(
-                                    text = strings.artistTopTracks,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp)
-                                )
-                            }
-                            item(key = "top_tracks_carousel") {
-                                val chunkedTracks = topTracks.take(20).chunked(5)
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 20.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                ) {
-                                    itemsIndexed(chunkedTracks, key = { colIdx, _ -> "top_col_$colIdx" }) { _, columnSongs ->
-                                        Column(
-                                            modifier = Modifier.width(310.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            columnSongs.forEach { song ->
-                                                val isCurrent = currentSong?.id == song.id
-                                                val isFav = isFavorite(song.id)
-                                                Surface(
-                                                    shape = RoundedCornerShape(16.dp),
-                                                    color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clickable {
-                                                            val idx = allArtistSongs.indexOfFirst { it.id == song.id }
-                                                            if (idx >= 0) {
-                                                                onPlaySongAt(allArtistSongs, idx)
-                                                            } else {
-                                                                onPlaySongAt(topTracks, topTracks.indexOfFirst { it.id == song.id }.coerceAtLeast(0))
-                                                            }
-                                                            onOpenPlayer()
-                                                        }
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        SongArtwork(
-                                                            seed = song.coverColorSeed,
-                                                            albumArtUri = song.albumArtUri,
-                                                            songUri = song.uri,
-                                                            cornerRadius = 10.dp,
-                                                            modifier = Modifier.size(46.dp)
-                                                        )
-                                                        Spacer(Modifier.width(10.dp))
-                                                        Column(modifier = Modifier.weight(1f)) {
-                                                            Text(
-                                                                text = song.title,
-                                                                style = MaterialTheme.typography.bodyMedium,
-                                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                                                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis
-                                                            )
-                                                            Text(
-                                                                text = song.album.ifBlank { song.artist },
-                                                                style = MaterialTheme.typography.bodySmall,
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis
-                                                            )
-                                                        }
-                                                        IconButton(
-                                                            onClick = { onToggleFavorite(song) },
-                                                            modifier = Modifier.size(34.dp)
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = if (isFav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                                                contentDescription = null,
-                                                                tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                        }
-                                                        IconButton(
-                                                            onClick = { onSongMoreClick(song) },
-                                                            modifier = Modifier.size(34.dp)
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.Filled.MoreVert,
-                                                                contentDescription = null,
-                                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (albums.isNotEmpty()) {
-                            item(key = "section_albums_title") {
-                                Text(
-                                    text = strings.artistAlbums,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 12.dp)
-                                )
-                            }
-                            item(key = "albums_carousel") {
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 20.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    items(albums.entries.toList(), key = { "album_" + it.key }) { (albumName, albumSongs) ->
-                                        val firstSong = albumSongs.firstOrNull()
-                                        val isPlaceholderAlbum = albumSongs.size == 1 && firstSong?.uri.isNullOrBlank()
-                                        Column(
-                                            modifier = Modifier
-                                                .width(140.dp)
-                                                .clickable { selectedAlbum = albumName to albumSongs }
-                                        ) {
-                                            if (firstSong != null) {
-                                                SongArtwork(
-                                                    seed = firstSong.coverColorSeed,
-                                                    albumArtUri = firstSong.albumArtUri,
-                                                    songUri = firstSong.uri,
-                                                    cornerRadius = 18.dp,
-                                                    modifier = Modifier.size(140.dp)
-                                                )
-                                            }
-                                            Spacer(Modifier.height(8.dp))
-                                            Text(
-                                                text = albumName,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = if (isPlaceholderAlbum) {
-                                                    firstSong?.year?.takeIf { it.isNotBlank() } ?: strings.artistAlbums
-                                                } else {
-                                                    "${albumSongs.size} ${strings.statsTracks.lowercase()}"
-                                                },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (singlesAndEPs.isNotEmpty()) {
-                            item(key = "section_singles_title") {
-                                Text(
-                                    text = strings.artistSinglesAndEPs,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 12.dp)
-                                )
-                            }
-                            item(key = "singles_carousel") {
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 20.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    items(singlesAndEPs, key = { "single_card_" + it.id }) { song ->
-                                        Column(
-                                            modifier = Modifier
-                                                .width(140.dp)
-                                                .clickable {
-                                                    val idx = allArtistSongs.indexOfFirst { it.id == song.id }
-                                                    if (idx >= 0) {
-                                                        onPlaySongAt(allArtistSongs, idx)
-                                                    } else {
-                                                        onPlaySongAt(listOf(song), 0)
-                                                    }
-                                                    onOpenPlayer()
-                                                }
-                                        ) {
-                                            SongArtwork(
-                                                seed = song.coverColorSeed,
-                                                albumArtUri = song.albumArtUri,
-                                                songUri = song.uri,
-                                                cornerRadius = 18.dp,
-                                                modifier = Modifier.size(140.dp)
-                                            )
-                                            Spacer(Modifier.height(8.dp))
-                                            Text(
-                                                text = song.title,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = song.year.ifBlank { strings.artistSinglesAndEPs },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    ArtistPageView(artistName, page, avatarUrl, allArtistSongs, topTracks, albums, singlesAndEPs, currentSong, isPlaying, miniPlayerHazeState, enableBlur, useLiquidGlass, onDismiss,
+                        { list, index -> onPlaySongAt(list, index); onOpenPlayer() }, { list, mixed -> onPlayAll(list, mixed); onOpenPlayer() }, onSongMoreClick, { name, inside -> selectedAlbum = name to inside },
+                        { release ->
+                            val songs = YouTubeMusicRepository.fetchAlbumTracks(artistName, release.title.removeSuffix(" - Single").removeSuffix(" - EP"))
+                            onTakeAlbum(songs); songs.size
+                        }, onOpenArtist)
                 }
             }
         }

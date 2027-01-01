@@ -1,49 +1,40 @@
 package com.lormusic.app.ui.screens
 
-import com.lormusic.app.ui.components.SmoothOutlinedTextField
+import com.lormusic.app.swiftui.Items
+import com.lormusic.app.swiftui.SwiftAlert
 import androidx.compose.material3.Slider
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import com.lormusic.app.Haptic
 import com.lormusic.app.haptic
-import android.widget.Toast
 import androidx.collection.LruCache
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.toSize
 import com.lormusic.app.ui.components.beneath
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.lormusic.app.ui.components.LiveSpectrum
@@ -66,7 +57,6 @@ import com.lormusic.app.model.RepeatMode
 import com.lormusic.app.model.Song
 import com.lormusic.app.model.LocalStrings
 import com.lormusic.app.ui.components.*
-import com.lormusic.app.ui.components.backdrop.backdrops.layerBackdrop
 import com.lormusic.app.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -80,7 +70,8 @@ fun NowPlayingScreen(
     song: Song,
     isPlaying: Boolean,
     isFavorite: Boolean,
-    positionMs: Long,
+    /** The place in the song. It is asked for only where it is shown, so that the page itself rests while the song goes on. */
+    position: () -> Long,
     durationMs: Long,
     shuffleOn: Boolean,
     repeatMode: RepeatMode,
@@ -116,8 +107,12 @@ fun NowPlayingScreen(
     onSelectSleepTimer: (Int?) -> Unit,
     onPlayFromQueue: (Int) -> Unit,
     onRemoveFromQueue: (Int) -> Unit,
+    onGoesOn: (Boolean) -> Unit = {},
+    onPlayNext: (Song) -> Unit = {},
     onRefreshLyrics: () -> Unit,
     onLyricsShown: () -> Unit = {},
+    /** The format of the sound which is played, and where to read more about the album. */
+    playedFormat: () -> String? = { null },
     onOpenSongActions: () -> Unit,
     onOpenTagEditor: () -> Unit,
     onOpenArtistProfile: ((String) -> Unit)? = null,
@@ -164,11 +159,9 @@ fun NowPlayingScreen(
     val accentColor = MaterialTheme.colorScheme.primary
 
     val effectiveDuration = (if (durationMs > 0) durationMs else song.durationMs).coerceAtLeast(1000L)
-    val currentSliderValue = if (isDraggingSlider) {
-        sliderDragValue
-    } else {
-        positionMs.toFloat().coerceIn(0f, effectiveDuration.toFloat())
-    }
+    val placeNow by rememberUpdatedState(position)
+    val lengthNow by rememberUpdatedState(effectiveDuration)
+    val sliderValue = remember { { if (isDraggingSlider) sliderDragValue else placeNow().toFloat().coerceIn(0f, lengthNow.toFloat()) } }
 
     val coverScale by animateFloatAsState(
         targetValue = if (isPlaying) 1.0f else 0.93f,
@@ -176,18 +169,9 @@ fun NowPlayingScreen(
         label = "coverScale"
     )
 
-    val activeLyricLine = remember(lyrics, positionMs) {
-        if (lyrics.isEmpty()) null
-        else {
-            val hasSynced = lyrics.any { it.timeStampMs > 0L }
-            if (!hasSynced) {
-                lyrics.firstOrNull { !it.isTranslation }
-            } else {
-                lyrics.lastOrNull { !it.isTranslation && it.timeStampMs <= positionMs + 180L }
-                    ?: LyricLine(timeStampMs = 0L, content = "...", isInstrumental = true)
-            }
-        }
-    }
+    // Lyrics without times cannot follow the song. When the network which finds the times is there, it does so now, and not only on the page of the lyrics.
+    val timeLyrics by rememberUpdatedState(onLyricsShown)
+    LaunchedEffect(lyrics) { if (lyrics.isNotEmpty() && lyrics.none { it.timeStampMs > 0L }) { kotlinx.coroutines.delay(2500); timeLyrics() } }
 
     val artworkColors = rememberAlbumArtGradient(song, useAlbumArtGradient || useDynamicPlayerColors)
     val cachedDominant = remember(song.id, song.albumArtUri, artworkColors) {
@@ -438,7 +422,7 @@ fun NowPlayingScreen(
                     Box(contentAlignment = Alignment.Center) {
                         if (useSquigglySlider || classicSlider) {
                             SquigglySlider(
-                                value = currentSliderValue,
+                                value = sliderValue,
                                 valueRange = 0f..effectiveDuration.toFloat(),
                                 isPlaying = isPlaying,
                                 activeColor = effectiveAccentColor,
@@ -455,8 +439,8 @@ fun NowPlayingScreen(
                                 }
                             )
                         } else {
-                            Slider(
-                                value = currentSliderValue,
+                            PlainSlider(
+                                value = sliderValue,
                                 onValueChange = {
                                     isDraggingSlider = true
                                     sliderDragValue = it
@@ -483,11 +467,7 @@ fun NowPlayingScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = formatDurationShort(currentSliderValue.toLong()),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-                        )
+                        TimeNow(sliderValue)
                         Text(
                             text = formatDurationShort(effectiveDuration),
                             style = MaterialTheme.typography.labelMedium,
@@ -521,9 +501,9 @@ fun NowPlayingScreen(
                             },
                             modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.SkipPrevious,
-                                contentDescription = strings.previousTrack,
+                            com.lormusic.app.ui.components.SkipIcon(
+                                next = false,
+                                label = strings.previousTrack,
                                 modifier = Modifier.size(34.dp)
                             )
                         }
@@ -543,9 +523,9 @@ fun NowPlayingScreen(
                             },
                             modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.SkipNext,
-                                contentDescription = strings.nextTrack,
+                            com.lormusic.app.ui.components.SkipIcon(
+                                next = true,
+                                label = strings.nextTrack,
                                 modifier = Modifier.size(34.dp)
                             )
                         }
@@ -682,14 +662,19 @@ fun NowPlayingScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = effectiveAccentColor,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        com.lormusic.app.ui.components.FormatMark(song, playedFormat, MaterialTheme.colorScheme.onSurface.copy(alpha = .72f))
                     }
 
                     Spacer(Modifier.height(4.dp))
 
                     LiveBottomLyricBanner(
-                        activeLine = activeLyricLine,
+                        lyrics = lyrics,
+                        position = position,
+                        speed = playbackSpeed,
+                        shown = !lyricsWindow.settled,
                         isLoadingLyrics = isLoadingLyrics,
                         isPlaying = isPlaying,
                         accentColor = effectiveAccentColor,
@@ -727,7 +712,7 @@ fun NowPlayingScreen(
                             if (shape.queueBeside) com.lormusic.app.ui.components.QueuePanel(queue, song, isPlaying, {
                                 view.haptic(Haptic.SNAP)
                                 onPlayFromQueue(it)
-                            }, onRemoveFromQueue, Modifier.weight(.95f).fillMaxHeight().padding(vertical = 12.dp))
+                            }, onRemoveFromQueue, Modifier.weight(.95f).fillMaxHeight().padding(vertical = 12.dp)) { com.lormusic.app.ui.components.AfterThisSong(song, queue, onGoesOn, onPlayNext) }
                         }
                     }
                 }
@@ -744,7 +729,7 @@ fun NowPlayingScreen(
             cover = {
                 if (lyricsFromCover) SongArtwork(song.coverColorSeed, Modifier.fillMaxSize(), song.albumArtUri, song.uri, cornerRadius = 0.dp, large = true)
                 else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .48f)), contentAlignment = Alignment.Center) {
-                    LiveBottomLyricBanner(activeLyricLine, isLoadingLyrics, isPlaying, effectiveAccentColor, onClick = {}, color = Color.Transparent)
+                    LiveBottomLyricBanner(lyrics, position, playbackSpeed, true, isLoadingLyrics, isPlaying, effectiveAccentColor, onClick = {}, color = Color.Transparent)
                 }
             },
         ) {
@@ -754,7 +739,7 @@ fun NowPlayingScreen(
                     cover = { Box(it) { SongArtwork(song.coverColorSeed, Modifier.fillMaxSize(), song.albumArtUri, song.uri, cornerRadius = 0.dp, large = true); com.lormusic.app.ui.components.AnimatedCover(song, isPlaying, Modifier.fillMaxSize()) } },
                     song = song,
                     isPlaying = isPlaying,
-                    positionMs = positionMs,
+                    position = position,
                     durationMs = effectiveDuration,
                     sourceLyrics = lyrics,
                     isLoading = isLoadingLyrics,
@@ -816,7 +801,7 @@ fun NowPlayingScreen(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                 )
                 LazyColumn(
-                    modifier = Modifier.heightIn(max = 420.dp),
+                    modifier = Modifier.heightIn(max = 560.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                 ) {
                     itemsIndexed(queue, key = { idx, s -> "${s.id}_$idx" }) { index, qSong ->
@@ -841,18 +826,14 @@ fun NowPlayingScreen(
                             }
                         }
                     }
+                    item(key = "after") { com.lormusic.app.ui.components.AfterThisSong(song, queue, onGoesOn, onPlayNext) }
                 }
             }
         }
     }
 
     if (showSleepDialog) {
-        com.lormusic.app.ui.components.SleepTimerAutoUpdaterDialog(
-            currentRemainingSec = sleepTimerRemainingSec,
-            enableBlur = enableBlur,
-            onSelectMinutes = onSelectSleepTimer,
-            onDismiss = { showSleepDialog = false }
-        )
+        com.lormusic.app.swiftui.SwiftSleepTimer(sleepTimerRemainingSec, onSelectSleepTimer) { showSleepDialog = false }
     }
 
     if (showAddToPlaylistSheet) {
@@ -1074,11 +1055,10 @@ private fun AddToPlaylistOrFavoritesSheet(
     }
 
     if (showCreateDialog) {
-        com.lormusic.app.ui.components.IosPromptDialog(
+        SwiftAlert(
             title = strings.newPlaylistDialogTitle,
             confirmLabel = strings.save,
             cancelLabel = strings.cancel,
-            inScene = false, // The glass samples the page, which this player covers.
             onConfirm = {
                 val name = newPlaylistName.trim()
                 if (name.isNotBlank()) {
@@ -1091,15 +1071,8 @@ private fun AddToPlaylistOrFavoritesSheet(
                 showCreateDialog = false
                 newPlaylistName = ""
             },
-        ) {
-            SmoothOutlinedTextField(
-                value = newPlaylistName,
-                onValueChange = { newPlaylistName = it },
-                label = { Text(strings.playlistNameLabel) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
+            items = listOf(Items.field(strings.playlistNameLabel, newPlaylistName) { newPlaylistName = it }),
+        )
     }
 }
 
@@ -1112,8 +1085,22 @@ private fun PlayerBackground(song: Song, isPlaying: Boolean, blurredCover: Boole
 }
 
 @Composable
+private fun PlainSlider(value: () -> Float, onValueChange: (Float) -> Unit, onValueChangeFinished: () -> Unit, valueRange: ClosedFloatingPointRange<Float>) =
+    Slider(value(), onValueChange, valueRange = valueRange, onValueChangeFinished = onValueChangeFinished)
+
+/** The time which has gone by. It changes once a second. */
+@Composable
+private fun TimeNow(value: () -> Float) {
+    val text by remember(value) { derivedStateOf { formatDurationShort(value().toLong()) } }
+    Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f))
+}
+
+@Composable
 private fun LiveBottomLyricBanner(
-    activeLine: LyricLine?,
+    lyrics: List<LyricLine>,
+    position: () -> Long,
+    speed: Float,
+    shown: Boolean,
     isLoadingLyrics: Boolean,
     isPlaying: Boolean,
     accentColor: Color,
@@ -1122,6 +1109,8 @@ private fun LiveBottomLyricBanner(
     color: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
 ) {
     val strings = LocalStrings.current
+    val line = com.lormusic.app.ui.components.rememberLineNow(lyrics, position, speed, isPlaying && shown)
+    val activeLine = line.line
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = color,
@@ -1134,7 +1123,7 @@ private fun LiveBottomLyricBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -1154,7 +1143,7 @@ private fun LiveBottomLyricBanner(
                 },
                 modifier = Modifier.weight(1f),
                 label = "bottomLiveLyricAnim"
-            ) { (loading, _, content) ->
+            ) { (loading, stamp, content) ->
                 when {
                     loading -> {
                         Text(
@@ -1193,16 +1182,7 @@ private fun LiveBottomLyricBanner(
                     }
 
                     else -> {
-                        Text(
-                            text = content,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = accentColor,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        com.lormusic.app.ui.components.SungInBar(line.of(stamp, content), line, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), MaterialTheme.colorScheme.onSurface, Modifier.fillMaxWidth())
                     }
                 }
             }

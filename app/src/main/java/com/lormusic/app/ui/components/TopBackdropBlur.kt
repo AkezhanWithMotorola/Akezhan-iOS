@@ -31,5 +31,6 @@ private fun Modifier.edgeBackdropBlur(state: HazeState, background: Color, botto
             blurEnabled = true
             backgroundColor = background
             blurRadius = 52.dp
+            if (com.lormusic.app.Strength.weak) inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(.4f)
             tints = listOf(HazeTint(background.copy(alpha = .24f)))
         }

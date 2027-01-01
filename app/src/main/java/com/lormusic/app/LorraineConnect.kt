@@ -1,19 +1,9 @@
 package com.lormusic.app
 
-import android.content.Intent
-import android.net.Uri
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
-import com.lormusic.app.ui.components.IosPromptDialog
-import com.lormusic.app.ui.components.IosSpinner
-import com.lormusic.app.ui.components.SmoothOutlinedTextField
+import com.lormusic.app.swiftui.Items
+import com.lormusic.app.swiftui.SwiftAlert
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -30,7 +20,6 @@ internal fun failureText(failure: Throwable?): String = when ((failure as? Lorra
 internal fun connectionLabel() = beta190Text("Подключение ИИ", "AI connection", "Підключення ШІ", "KI-Verbindung", "Połączenie AI")
 
 /** Asks for a key of a free service, tries it and only then remembers it. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LorraineConnectDialog(links: LorraineLinks, close: () -> Unit) {
     val context = LocalContext.current
@@ -41,13 +30,15 @@ internal fun LorraineConnectDialog(links: LorraineLinks, close: () -> Unit) {
     var model by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<Throwable?>(null) }
-    IosPromptDialog(
+    var page by remember { mutableStateOf<String?>(null) }
+    SwiftAlert(
         title = connectionLabel(),
         confirmLabel = beta190Text("Подключить", "Connect", "Підключити", "Verbinden", "Połącz"),
         cancelLabel = beta190Text("Закрыть", "Close", "Закрити", "Schließen", "Zamknij"),
-        confirmEnabled = key.isNotBlank() && !busy,
+        confirmEnabled = key.isNotBlank(),
         onDismiss = close,
-        inScene = false,
+        busy = busy,
+        stays = false,
         onConfirm = {
             busy = true
             failure = null
@@ -64,33 +55,19 @@ internal fun LorraineConnectDialog(links: LorraineLinks, close: () -> Unit) {
                 }
             }
         },
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                if (own != null) beta190Text("Сейчас: %s", "Now: %s", "Зараз: %s", "Jetzt: %s", "Teraz: %s").replace("%s", (LorraineService.entries.firstOrNull { it.base == own.base }?.label ?: "") + " · " + own.model)
+        message = if (own != null) beta190Text("Сейчас: %s", "Now: %s", "Зараз: %s", "Jetzt: %s", "Teraz: %s").replace("%s", (LorraineService.entries.firstOrNull { it.base == own.base }?.label ?: "") + " · " + own.model)
                 else if (BuildConfig.LORRAINE_ENDPOINT.isNotBlank()) beta190Text("Сейчас: сервер LorMusic. Со своим ключом ответы не зависят от него.", "Now: the LorMusic server. With your own key the answers do not depend on it.", "Зараз: сервер LorMusic. Зі своїм ключем відповіді від нього не залежать.", "Jetzt: LorMusic-Server. Mit eigenem Schlüssel bist du unabhängig davon.", "Teraz: serwer LorMusic. Z własnym kluczem odpowiedzi od niego nie zależą.")
                 else beta190Text("Lorraine нужен ключ ИИ-сервиса.", "Lorraine needs a key of an AI service.", "Lorraine потрібен ключ ШІ-сервісу.", "Lorraine braucht den Schlüssel eines KI-Dienstes.", "Lorraine potrzebuje klucza usługi AI."),
-                style = MaterialTheme.typography.bodyMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LorraineService.entries.forEach { FilterChip(service == it, { service = it; failure = null }, { Text(it.label) }, enabled = !busy) }
-            }
-            SmoothOutlinedTextField(key, { key = it.take(400); failure = null }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
-                label = { Text(beta190Text("Ключ API", "API key", "Ключ API", "API-Schlüssel", "Klucz API")) }, isError = failure != null,
-                visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-            var page by remember { mutableStateOf<String?>(null) }
-            page?.let { com.lormusic.app.browser.PageDialog(it) { page = null } }
-            TextButton({ page = service.keys }, contentPadding = PaddingValues(0.dp)) {
-                Text(beta190Text("Получить ключ %s", "Get a %s key", "Отримати ключ %s", "%s-Schlüssel holen", "Zdobądź klucz %s").replace("%s", service.label))
-            }
-            SmoothOutlinedTextField(model, { model = it.take(120); failure = null }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
-                label = { Text(beta190Text("Модель (необязательно)", "Model (optional)", "Модель (необов'язково)", "Modell (optional)", "Model (opcjonalnie)")) })
-            Text(beta190Text("Вопросы и фото уходят выбранному сервису. Ключ хранится зашифрованным только на этом телефоне.", "Questions and photos go to the chosen service. The key stays encrypted on this phone only.", "Запитання й фото надходять обраному сервісу. Ключ зберігається зашифрованим лише на цьому телефоні.", "Fragen und Fotos gehen an den gewählten Dienst. Der Schlüssel bleibt verschlüsselt nur auf diesem Telefon.", "Pytania i zdjęcia trafiają do wybranej usługi. Klucz pozostaje zaszyfrowany tylko na tym telefonie."),
-                style = MaterialTheme.typography.bodySmall)
-            if (failure != null) Text(failureText(failure), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-            if (busy) IosSpinner()
-            if (own != null) TextButton({ links.save(null) }, enabled = !busy, contentPadding = PaddingValues(0.dp)) {
-                Text(beta190Text("Отключить свой ключ", "Remove my key", "Відключити свій ключ", "Meinen Schlüssel entfernen", "Usuń mój klucz"), color = MaterialTheme.colorScheme.error)
-            }
-        }
-    }
+        items = listOfNotNull(
+            Items.choice("", LorraineService.entries.map { it.label }, service.label) { name -> service = LorraineService.entries.first { it.label == name }; failure = null },
+            Items.field(beta190Text("Ключ API", "API key", "Ключ API", "API-Schlüssel", "Klucz API"), key, secret = true, wrong = failure != null) { key = it.take(400); failure = null },
+            Items.button(beta190Text("Получить ключ %s", "Get a %s key", "Отримати ключ %s", "%s-Schlüssel holen", "Zdobądź klucz %s").replace("%s", service.label)) { page = service.keys },
+            Items.field(beta190Text("Модель (необязательно)", "Model (optional)", "Модель (необов'язково)", "Modell (optional)", "Model (opcjonalnie)"), model) { model = it.take(120); failure = null },
+            Items.note(beta190Text("Вопросы и фото уходят выбранному сервису. Ключ хранится зашифрованным только на этом телефоне.", "Questions and photos go to the chosen service. The key stays encrypted on this phone only.", "Запитання й фото надходять обраному сервісу. Ключ зберігається зашифрованим лише на цьому телефоні.", "Fragen und Fotos gehen an den gewählten Dienst. Der Schlüssel bleibt verschlüsselt nur auf diesem Telefon.", "Pytania i zdjęcia trafiają do wybranej usługi. Klucz pozostaje zaszyfrowany tylko na tym telefonie.")),
+            if (failure != null) Items.wrong(failureText(failure)) else null,
+            if (busy) Items.busy() else null,
+            if (own != null) Items.button(beta190Text("Отключить свой ключ", "Remove my key", "Відключити свій ключ", "Meinen Schlüssel entfernen", "Usuń mój klucz"), red = true) { links.save(null) } else null,
+        ),
+    )
+    page?.let { com.lormusic.app.browser.PageDialog(it) { page = null } }
 }

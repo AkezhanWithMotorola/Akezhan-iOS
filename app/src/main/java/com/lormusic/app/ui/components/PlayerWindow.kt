@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,6 +58,9 @@ class PlayerWindowState(open: Boolean) {
 fun rememberPlayerWindowState(open: Boolean): PlayerWindowState = remember { PlayerWindowState(open) }
 
 val LocalPlayerWindow = staticCompositionLocalOf<PlayerWindowState?> { null }
+
+/** What lies under the full player keeps its place and its state, but is not painted while nobody can see it: its glass and its lists cost as much as the player itself. */
+fun Modifier.underPlayer(state: PlayerWindowState): Modifier = drawWithContent { if (!state.settled) drawContent() }
 
 /** Marks the mini player: the full player shrinks into it. */
 @Composable

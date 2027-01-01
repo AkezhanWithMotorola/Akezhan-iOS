@@ -106,7 +106,7 @@ private const val STEP = 500.0
 
 /** Runs the air over [primary], whose songs [mixer] mixes, while [RadioStation] is on: Lorraine decides, the desk builds, the hosts speak. Lives as long as the player. */
 @OptIn(UnstableApi::class)
-internal class RadioHost(private val context: Context, private val primary: ExoPlayer, private val mixer: AutoMixEngine) {
+internal class RadioHost(private val context: Context, private val primary: Deck, private val mixer: AutoMixEngine) {
     /** What is said over the change of two songs. @property until when it has faded away. @property thin whether it brings music of its own, because there is hardly any. */
     private class Talk(val from: String, val to: String, val file: File, val length: Long, val anchor: Double?, val lines: List<Pair<Double, Line>>, val until: Double, val thin: Boolean) { var moment: Moment? = null }
 

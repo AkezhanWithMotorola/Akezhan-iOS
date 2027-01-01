@@ -69,7 +69,10 @@ import com.lormusic.app.ui.components.FullWindowDialog
 import com.lormusic.app.ui.components.IosSpinner
 import com.lormusic.app.ui.components.LocalDialogBottomInset
 import com.lormusic.app.ui.components.LocalDialogTopInset
+import com.lormusic.app.voids.VoidLinux
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -100,18 +103,19 @@ internal object BrowserMemory {
 
 /** One page. */
 internal class Tab(val start: String) {
-    var view by mutableStateOf<WebView?>(null); var url by mutableStateOf(start); var title by mutableStateOf(""); var progress by mutableIntStateOf(0); var loading by mutableStateOf(start.isNotEmpty())
+    var view by mutableStateOf<Web?>(null); var url by mutableStateOf(start); var title by mutableStateOf(""); var progress by mutableIntStateOf(0); var loading by mutableStateOf(start.isNotEmpty())
     var back by mutableStateOf(false); var forward by mutableStateOf(false); var field by mutableStateOf<Field?>(null); var moment by mutableStateOf<Moment?>(null); var small by mutableStateOf(false); var picture by mutableStateOf<Bitmap?>(null); var tint by mutableStateOf(Color.White); var desktop by mutableStateOf(false)
     /** The process of the page was killed; the page has to be made anew. */
     var dead by mutableStateOf(false)
+    /** WebKit has something to show. Before that its surface is black. */
+    var drawn by mutableStateOf(false)
     /** Counts the web views which this tab has had. */
     var life by mutableIntStateOf(0)
     fun again() { if (dead) { dead = false; loading = true; life++ } else view?.reload() }
     /** A small picture of the page for the list of tabs. */
-    fun shoot() { val v = view ?: return; if (url.isEmpty() || v.width < 1 || v.height < 1) return; val k = 360f / v.width; picture = runCatching { Bitmap.createBitmap(360, (v.height * k).toInt().coerceIn(1, 900), Bitmap.Config.RGB_565).also { b -> android.graphics.Canvas(b).apply { scale(k, k); translate(-v.scrollX.toFloat(), -v.scrollY.toFloat()); v.draw(this) } } }.getOrNull() }
-    fun turnDesktop() { val v = view ?: return; desktop = !desktop; v.settings.userAgentString = if (desktop) v.settings.userAgentString.also { phone = it }.replace(Regex("\\(Linux; Android[^)]*\\)"), "(X11; Linux x86_64)").replace(" Mobile", "") else phone; v.reload() }
-    private var phone: String? = null
-    fun look() { view?.let { back = it.canGoBack(); forward = it.canGoForward() } }
+    fun shoot() { if (url.isNotEmpty()) view?.picture { picture = it } }
+    fun turnDesktop() { val v = view ?: return; desktop = !desktop; v.desktop(desktop) }
+    fun look() { view?.let { back = it.canBack(); forward = it.canForward() } }
 }
 
 /** Types into the page. Letters which a key of Android can write come as real keys, and those reach frames inside the page as well; the others go through the script. */
@@ -119,70 +123,71 @@ private class PageTypist(val tab: Tab) : Typist {
     private val map = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
     override fun type(text: String) {
         val view = tab.view ?: return; val keys = if (text.length == 1 && text[0].code < 128) map.getEvents(text.toCharArray()) else null
-        if (keys != null) keys.forEach(view::dispatchKeyEvent) else view.evaluateJavascript("window.__ake&&__ake.type(${quoted(text)})", null)
+        val phone = view.system; if (keys != null && phone != null) keys.forEach(phone::dispatchKeyEvent) else view.js("window.__ake&&__ake.type(${quoted(text)})")
     }
-    private fun key(code: Int) { val t = SystemClock.uptimeMillis(); tab.view?.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0)); tab.view?.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0)) }
-    override fun delete() = key(KeyEvent.KEYCODE_DEL)
-    override fun enter() = key(KeyEvent.KEYCODE_ENTER)
-    override fun move(by: Int) = repeat(kotlin.math.abs(by)) { key(if (by < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
+    /** WebKit does not take the keys of Android, so there the script does what they do. */
+    private fun key(code: Int, script: String) { val t = SystemClock.uptimeMillis(); val phone = tab.view?.system; if (phone != null) { phone.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0)); phone.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0)) } else tab.view?.js("window.__ake&&__ake.$script") }
+    override fun delete() = key(KeyEvent.KEYCODE_DEL, "erase()")
+    override fun enter() = key(KeyEvent.KEYCODE_ENTER, "enter()")
+    override fun move(by: Int) = repeat(kotlin.math.abs(by)) { if (by < 0) key(KeyEvent.KEYCODE_DPAD_LEFT, "move(-1)") else key(KeyEvent.KEYCODE_DPAD_RIGHT, "move(1)") }
     override fun before() = tab.field?.before.orEmpty()
 }
 
 private class Bridge(private val tab: Tab) {
-    @JavascriptInterface fun field(json: String) { val f = Field.read(json.take(2000)); tab.view?.post { tab.field = f } }
-    @JavascriptInterface fun moment(json: String) { val m = Moment.read(json.take(500)); tab.view?.post { tab.moment = m } }
+    @JavascriptInterface fun field(json: String) { val f = Field.read(json.take(2000)); tab.view?.view?.post { tab.field = f } }
+    @JavascriptInterface fun moment(json: String) { val m = Moment.read(json.take(500)); tab.view?.view?.post { tab.moment = m } }
 }
 
 /**
  * A browser which looks like Safari of iOS 27, over the whole screen.
- * @param title says what it is open for. @param done the button for somebody who has signed in and sees that nothing happens, or null.
+ * @param title says what it is open for. @param kit the pages may be drawn by WebKit; a sign-in needs the web view of the phone, whose cookies and requests can be read. @param done the button for somebody who has signed in and sees that nothing happens, or null.
  */
 @Composable
-internal fun SafariBrowser(start: String, watch: PageWatch, close: () -> Unit, title: String = "", done: ((WebView) -> Unit)? = null) {
+internal fun SafariBrowser(start: String, watch: PageWatch, close: () -> Unit, title: String = "", kit: Boolean = false, done: ((WebView) -> Unit)? = null) {
     val context = LocalContext.current; val tabs = remember { mutableStateListOf(Tab(start)) }; var at by remember { mutableIntStateOf(0) }; val tab = tabs[at.coerceIn(tabs.indices)]
     var bars by remember { mutableStateOf(BrowserMemory.bars(context)) }; var over by remember { mutableStateOf<Over?>(null) }; var writing by remember { mutableStateOf(false) }; var find by remember { mutableStateOf<String?>(null) }; var system by remember { mutableStateOf(false) }
-    DisposableEffect(Unit) { onDispose { tabs.forEach { t -> t.view?.let { runCatching { it.stopLoading(); (it.parent as? ViewGroup)?.removeView(it); it.destroy() } }; t.view = null } } }
-    fun closeTab(t: Tab) { t.view?.let { runCatching { it.stopLoading(); (it.parent as? ViewGroup)?.removeView(it); it.destroy() } }; t.view = null; if (tabs.size == 1) close() else { val i = tabs.indexOf(t); tabs.remove(t); if (at >= i && at > 0) at-- } }
+    DisposableEffect(Unit) { onDispose { tabs.forEach { t -> t.view?.let { runCatching { it.stop(); it.close() } }; t.view = null } } }
+    fun closeTab(t: Tab) { t.view?.let { runCatching { it.stop(); it.close() } }; t.view = null; if (tabs.size == 1) close() else { val i = tabs.indexOf(t); tabs.remove(t); if (at >= i && at > 0) at-- } }
     val open: (Tab) -> Unit = { tabs += it; at = tabs.lastIndex; over = null }
-    fun go(text: String) { writing = false; if (text.isNotBlank()) { val to = addressOf(text); tab.url = to; tab.loading = true; tab.view?.loadUrl(to) } }
+    fun go(text: String) { writing = false; if (text.isNotBlank()) { val to = addressOf(text); tab.url = to; tab.loading = true; tab.view?.load(to) } }
     FullWindowDialog(onDismissRequest = close, whole = true) {
         val c = card(); val window = (LocalView.current.parent as? DialogWindowProvider)?.window; val ours = Keyboard.fits(context) && !system
         // The page may not call the keyboard of the phone while there is one here.
         LaunchedEffect(window, ours) { if (ours) window?.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM) else window?.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM) }
         LaunchedEffect(tab.field == null) { if (tab.field == null) system = false }
-        BackHandler { when { over != null -> over = null; writing -> writing = false; find != null -> { find = null; tab.view?.clearMatches() }; tab.moment != null -> tab.moment = null; tab.field != null && ours -> tab.view?.evaluateJavascript("window.__ake&&__ake.done()", null); tab.view?.canGoBack() == true -> tab.view?.goBack(); tabs.size > 1 -> closeTab(tab); else -> close() } }
+        BackHandler { when { over != null -> over = null; writing -> writing = false; find != null -> { find = null; tab.view?.clear() }; tab.moment != null -> tab.moment = null; tab.field != null && ours -> tab.view?.js("window.__ake&&__ake.done()"); tab.view?.canBack() == true -> tab.view?.back(); tabs.size > 1 -> closeTab(tab); else -> close() } }
         val top = LocalDialogTopInset.current; val bottom = LocalDialogBottomInset.current; val field = tab.field; val keys = field != null && ours && !writing && over == null && tab.moment == null
-        LaunchedEffect(keys) { if (keys) { delay(260); tab.view?.evaluateJavascript("window.__ake&&__ake.show()", null) } }
+        LaunchedEffect(keys) { if (keys) { delay(260); tab.view?.js("window.__ake&&__ake.show()") } }
         Box(Modifier.fillMaxSize().background(if (tab.start.isEmpty() && tab.url.isEmpty()) c.back else tab.tint)) {
             Column(Modifier.fillMaxSize()) {
                 Spacer(Modifier.height(top)); if (bars == Bars.TOP) AnimatedVisibility(!tab.small && !keys) { Spacer(Modifier.height(56.dp)) }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    for (t in tabs) key(t, t.life) { Page(t, t === tab, watch) }
+                    for (t in tabs) key(t, t.life) { Page(t, t === tab, watch, kit) }
                     if (tab.url.isEmpty()) StartPage(c, bars) { go(it) }
                 }
                 AnimatedVisibility(keys, enter = expandVertically(spring(.95f, 520f), Alignment.Top), exit = shrinkVertically(spring(.95f, 700f), Alignment.Top)) {
                     var last by remember { mutableStateOf(field) }; if (field != null) last = field; val f = last ?: return@AnimatedVisibility; val typist = remember(tab) { PageTypist(tab) }; val kind = kindOf(f)
                     Column(Modifier.background(tab.tint)) {
-                        Accessory(f, c, { tab.view?.evaluateJavascript("window.__ake&&__ake.step($it)", null) }, { tab.view?.evaluateJavascript("window.__ake&&__ake.done()", null) }) { system = true; tab.view?.let { v -> v.postDelayed({ v.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.showSoftInput(v, 0) }, 120) } }
+                        Accessory(f, c, { tab.view?.js("window.__ake&&__ake.step($it)") }, { tab.view?.js("window.__ake&&__ake.done()") }) { system = true; tab.view?.view?.let { v -> v.postDelayed({ v.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.showSoftInput(v, 0) }, 120) } }
                         IosKeyboard(kind, when (f.hint) { "search" -> Enter.SEARCH; "next" -> Enter.NEXT; "done" -> Enter.DONE; "go", "send" -> Enter.GO; else -> if (f.many) Enter.RETURN else if (kind == Kind.SEARCH) Enter.SEARCH else Enter.GO }, typist, c.night, loud = true, passwords = kind == Kind.PASSWORD, mic = rememberDictation { typist.type(it) }, bottom = bottom,
-                            system = { system = true; tab.view?.let { v -> v.postDelayed({ v.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.showSoftInput(v, 0) }, 120) } })
+                            system = { system = true; tab.view?.view?.let { v -> v.postDelayed({ v.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.showSoftInput(v, 0) }, 120) } })
                     }
                 }
             }
             // A little of the page is always seen under the bars, so its end is reached with a drag.
-            if (!keys) Chrome(tab, bars, c, tabs.size, top, bottom, title, { if (tab.view?.canGoBack() == true) tab.view?.goBack() else if (tabs.size > 1) closeTab(tab) else close() }, { over = it }, { writing = true })
-            else SitePill(siteOf(tab.url), c, Modifier.align(Alignment.TopCenter).padding(top = top + 4.dp)) { tab.view?.evaluateJavascript("window.__ake&&__ake.done()", null) }
+            if (!keys) Chrome(tab, bars, c, tabs.size, top, bottom, title, { if (tab.view?.canBack() == true) tab.view?.back() else if (tabs.size > 1) closeTab(tab) else close() }, { over = it }, { writing = true })
+            else SitePill(siteOf(tab.url), c, Modifier.align(Alignment.TopCenter).padding(top = top + 4.dp)) { tab.view?.js("window.__ake&&__ake.done()") }
             if (writing) AddressLine(tab.url, c, { writing = false }, ::go)
-            find?.let { text -> FindLine(text, tab, c, { find = it }) { find = null; tab.view?.clearMatches() } }
+            find?.let { text -> FindLine(text, tab, c, { find = it }) { find = null; tab.view?.clear() } }
             Veil(over != null) { over = null }
             AnimatedContent(over, Modifier.fillMaxSize(), transitionSpec = { (slideInVertically(spring(.9f, 420f)) { it / 3 } + fadeIn(tween(160))).togetherWith(slideOutVertically(tween(220)) { it / 3 } + fadeOut(tween(160))) }, contentAlignment = Alignment.BottomCenter, label = "over") { o -> Box(Modifier.fillMaxSize(), Alignment.BottomCenter) { when (o) {
                 Over.SHARE -> ShareSheet(tab, c, bottom, { over = null }, { find = "" })
-                Over.MENU -> PageMenu(tab, c, bars, bottom, { bars = it; BrowserMemory.bars(context, it) }, { over = null }, close, done?.let { d -> { over = null; tab.view?.let(d) } })
+                Over.MENU -> PageMenu(tab, c, bars, bottom, { bars = it; BrowserMemory.bars(context, it) }, { over = null }, close, done?.let { d -> { over = null; tab.view?.system?.let(d) } })
                 Over.BOOKS -> Books(tab, c, bottom, { over = null }) { over = null; go(it) }
                 Over.TABS -> Tabs(tabs, tab, c, top, bottom, { at = tabs.indexOf(it); over = null }, ::closeTab, { open(Tab("")) }) { over = null }
                 null -> {}
             } } }
-            tab.moment?.let { m -> Box(Modifier.fillMaxSize().background(Color(0x40000000)).pointerInput(Unit) { detectTapGestures { tab.moment = null } }.padding(24.dp), Alignment.Center) { Box(Modifier.pointerInput(Unit) { detectTapGestures { } }) { MomentCard(m) { v -> tab.moment = null; tab.view?.evaluateJavascript("window.__ake&&__ake.set(${quoted(v)})", null) } } } }
+            tab.moment?.let { m -> Box(Modifier.fillMaxSize().background(Color(0x40000000)).pointerInput(Unit) { detectTapGestures { tab.moment = null } }.padding(24.dp), Alignment.Center) { Box(Modifier.pointerInput(Unit) { detectTapGestures { } }) { MomentCard(m) { v -> tab.moment = null; tab.view?.js("window.__ake&&__ake.set(${quoted(v)})") } } } }
         }
     }
 }
@@ -201,9 +206,9 @@ private fun MomentCard(m: Moment, set: (String) -> Unit) {
 
 @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
 @Composable
-private fun Page(tab: Tab, front: Boolean, watch: PageWatch) {
-    AndroidView({ ctx -> WebView(ctx).apply {
-        tab.view = this; layoutParams = ViewGroup.LayoutParams(-1, -1); isFocusableInTouchMode = true
+private fun Page(tab: Tab, front: Boolean, watch: PageWatch, kit: Boolean) {
+    AndroidView({ ctx -> (if (kit) kitPage(ctx, tab) else null) ?: WebView(ctx).apply {
+        Proxied.watch(this); tab.view = PhoneWeb(this); layoutParams = ViewGroup.LayoutParams(-1, -1); isFocusableInTouchMode = true
         CookieManager.getInstance().also { it.setAcceptCookie(true); it.setAcceptThirdPartyCookies(this, true) }
         settings.apply {
             javaScriptEnabled = true; domStorageEnabled = true; javaScriptCanOpenWindowsAutomatically = true; setSupportMultipleWindows(false); loadWithOverviewMode = true; useWideViewPort = true; builtInZoomControls = true; displayZoomControls = false; mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; allowFileAccess = false; allowContentAccess = false
@@ -216,9 +221,10 @@ private fun Page(tab: Tab, front: Boolean, watch: PageWatch) {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { tab.url = url.orEmpty(); tab.loading = true; tab.field = null; tab.moment = null; tab.small = false; tab.look(); watch.started(view, url.orEmpty()) }
             override fun onPageFinished(view: WebView, url: String?) {
                 tab.url = url.orEmpty(); tab.loading = false; tab.title = view.title.orEmpty(); tab.look(); view.evaluateJavascript(PAGE_SCRIPT, null)
-                view.evaluateJavascript("(function(){function c(e){var b=e&&getComputedStyle(e).backgroundColor;return b&&!/, 0\\)$/.test(b)&&b!=='transparent'?b:''}return c(document.body)||c(document.documentElement)||'rgb(255, 255, 255)'})()") { colorOf(it)?.let { c -> tab.tint = c } }
+                view.evaluateJavascript(GROUND) { colorOf(it)?.let { c -> tab.tint = c } }
                 watch.finished(view, url.orEmpty())
             }
+            override fun onReceivedHttpAuthRequest(view: WebView, handler: android.webkit.HttpAuthHandler, host: String?, realm: String?) { if (!Proxied.answers(handler, host)) super.onReceivedHttpAuthRequest(view, handler, host, realm) }
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) { tab.url = url.orEmpty(); tab.look() }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? { watch.request(view, request); return null }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -228,14 +234,39 @@ private fun Page(tab: Tab, front: Boolean, watch: PageWatch) {
                 else if (s in setOf("mailto", "tel") && request.hasGesture()) runCatching { view.context.startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
                 return true
             }
-            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { (view.parent as? ViewGroup)?.removeView(view); view.destroy(); if (tab.view === view) { tab.view = null; tab.loading = false; tab.title = ""; tab.dead = true }; return true }
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { (view.parent as? ViewGroup)?.removeView(view); view.destroy(); if (tab.view?.system === view) { tab.view = null; tab.loading = false; tab.title = ""; tab.dead = true }; return true }
         }
         webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, p: Int) { tab.progress = p; if (p > 40) view.evaluateJavascript(PAGE_SCRIPT, null) }
             override fun onReceivedTitle(view: WebView, title: String?) { tab.title = title.orEmpty() }
         }
-        watch.prepare(this) { if (tab.url.isNotEmpty() && tab.view === this) loadUrl(tab.url) }
-    } }, Modifier.fillMaxSize().graphicsLayer { alpha = if (front && tab.url.isNotEmpty()) 1f else 0f; translationX = if (front) 0f else 1e5f })
+        watch.prepare(this) { if (tab.url.isNotEmpty() && tab.view?.system === this) loadUrl(tab.url) }
+    } }, update = { if (tab.view is KitWeb) it.visibility = if (front && tab.url.isNotEmpty()) android.view.View.VISIBLE else android.view.View.INVISIBLE }, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (front && tab.url.isNotEmpty()) 1f else 0f; translationX = if (front) 0f else 1e5f })
+    (tab.view as? KitWeb)?.let { web ->
+        // The container starts together with the app; the first page waits a moment for it, so as not to go past it. Whenever it is there or gone, WebKit is told.
+        LaunchedEffect(web) {
+            withTimeoutOrNull(5000) { snapshotFlow { VoidLinux.state }.first { it !is VoidLinux.State.Starting } }; web.route(); if (tab.url.isNotEmpty()) web.load(tab.url)
+            snapshotFlow { VoidLinux.state }.collect { web.route() }
+        }
+    }
+    if (front && !tab.drawn && tab.view is KitWeb) Box(Modifier.fillMaxSize().background(tab.tint))
+}
+
+/** Asks the page for the colour of its ground. */
+private const val GROUND = "(function(){function c(e){var b=e&&getComputedStyle(e).backgroundColor;return b&&!/, 0\\)$/.test(b)&&b!=='transparent'?b:''}return c(document.body)||c(document.documentElement)||'rgb(255, 255, 255)'})()"
+
+/** The same page in WebKit, or null when this phone has to do without it. */
+private fun kitPage(context: Context, tab: Tab): android.view.View? {
+    val web = WebKit.page(context) ?: return null
+    tab.view = web; var from = 0
+    web.started = { tab.url = it; tab.loading = true; tab.field = null; tab.moment = null; tab.small = false }
+    web.finished = { tab.url = it; tab.loading = false; tab.drawn = true; web.js(KIT_SCRIPT + PAGE_SCRIPT); web.js(GROUND) { c -> colorOf(c)?.let { tab.tint = it } } }
+    web.moved = tab::look; web.titled = { tab.title = it }; web.progress = { p -> tab.progress = p; if (p > 60) tab.drawn = true; if (p > 40) web.js(KIT_SCRIPT + PAGE_SCRIPT) }
+    web.says = { what, text -> when (what) {
+        "field" -> tab.field = Field.read(text.take(2000)); "moment" -> tab.moment = Moment.read(text.take(500)); "url" -> { if (text.startsWith("http")) { tab.url = text.take(4000); tab.look() } }
+        "scroll" -> { val y = text.toIntOrNull() ?: 0; if (y < 24 || from - y > 60) { tab.small = false; from = y } else if (y - from > 90) { tab.small = true; from = y } else if (tab.small && y > from || !tab.small && y < from) from = y }
+    } }
+    return web.view
 }
 
 /** "rgb(1, 2, 3)" as the page says it, in quotes. */
@@ -256,7 +287,7 @@ private fun SearchBar(tab: Tab, c: Card, modifier: Modifier, over: (Over) -> Uni
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         Press(Sign.MENU, beta190Text("Меню страницы", "Page menu", "Меню сторінки", "Seitenmenü", "Menu strony"), c, icon = 21.dp) { over(Over.MENU) }
         Text(siteOf(tab.url).ifEmpty { beta190Text("Поиск или адрес", "Search or address", "Пошук або адреса", "Suche oder Adresse", "Szukaj lub adres") }, Modifier.weight(1f).fillMaxHeight().clickable(onClick = write).wrapContentHeight(), color = if (tab.url.isEmpty()) c.soft else c.ink, fontSize = 17.sp, letterSpacing = (-.4).sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.StartEllipsis)
-        if (tab.loading) Press(Sign.CROSS, beta190Text("Остановить", "Stop", "Зупинити", "Anhalten", "Zatrzymaj"), c, icon = 17.dp) { tab.view?.stopLoading(); tab.loading = false } else Press(Sign.RELOAD, beta190Text("Обновить", "Reload", "Оновити", "Neu laden", "Odśwież"), c, icon = 21.dp) { tab.again() }
+        if (tab.loading) Press(Sign.CROSS, beta190Text("Остановить", "Stop", "Зупинити", "Anhalten", "Zatrzymaj"), c, icon = 17.dp) { tab.view?.stop(); tab.loading = false } else Press(Sign.RELOAD, beta190Text("Обновить", "Reload", "Оновити", "Neu laden", "Odśwież"), c, icon = 21.dp) { tab.again() }
     }
     val p by animateFloatAsState(if (tab.loading) tab.progress / 100f else 1f, tween(300), label = "progress"); val seen by animateFloatAsState(if (tab.loading) 1f else 0f, tween(300), label = "seen")
     Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(p.coerceIn(0f, 1f)).height(2.dp).graphicsLayer { alpha = seen }.background(IOS_BLUE))
@@ -264,7 +295,7 @@ private fun SearchBar(tab: Tab, c: Card, modifier: Modifier, over: (Over) -> Uni
 
 @Composable
 private fun Tools(tab: Tab, c: Card, many: Int, last: Boolean, modifier: Modifier, back: () -> Unit, over: (Over) -> Unit) = Row(modifier.height(48.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-    BackPress(tab, c, last, back); Press(Sign.FORWARD, beta190Text("Вперёд", "Forward", "Уперед", "Vor", "Dalej"), c, on = tab.forward) { tab.view?.goForward() }
+    BackPress(tab, c, last, back); Press(Sign.FORWARD, beta190Text("Вперёд", "Forward", "Уперед", "Vor", "Dalej"), c, on = tab.forward) { tab.view?.forward() }
     Press(Sign.SHARE, beta190Text("Действия", "Share", "Дії", "Teilen", "Udostępnij"), c, on = tab.url.isNotEmpty()) { over(Over.SHARE) }; Press(Sign.BOOK, beta190Text("Закладки", "Bookmarks", "Закладки", "Lesezeichen", "Zakładki"), c) { over(Over.BOOKS) }; TabsPress(tab, c, many, over)
 }
 /** At the first page there is no way back but out. */
@@ -310,10 +341,10 @@ private fun BoxScope.AddressLine(url: String, c: Card, close: () -> Unit, go: (S
 @Composable
 private fun BoxScope.FindLine(text: String, tab: Tab, c: Card, change: (String) -> Unit, close: () -> Unit) {
     var count by remember { mutableStateOf(0 to 0) }; val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { tab.view?.setFindListener { n, all, _ -> count = (if (all == 0) 0 else n + 1) to all }; focus.requestFocus() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     Row(Modifier.align(Alignment.BottomCenter).imePadding().padding(12.dp).widthIn(max = 640.dp).glass(c, 24.dp).height(48.dp).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        BasicTextField(text, { change(it); tab.view?.findAllAsync(it) }, Modifier.weight(1f).focusRequester(focus), textStyle = TextStyle(c.ink, 17.sp), singleLine = true, cursorBrush = SolidColor(IOS_BLUE), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { tab.view?.findNext(true) }))
-        Text("${count.first}/${count.second}", color = c.soft, fontSize = 14.sp); Press(Sign.UP, beta190Text("Выше", "Previous", "Вище", "Zurück", "Poprzednie"), c, icon = 20.dp) { tab.view?.findNext(false) }; Press(Sign.DOWN, beta190Text("Ниже", "Next", "Нижче", "Weiter", "Następne"), c, icon = 20.dp) { tab.view?.findNext(true) }; Press(Sign.CROSS, beta190Text("Закрыть", "Close", "Закрити", "Schließen", "Zamknij"), c, icon = 17.dp, go = close)
+        BasicTextField(text, { change(it); tab.view?.find(it) { n, all -> count = n to all } }, Modifier.weight(1f).focusRequester(focus), textStyle = TextStyle(c.ink, 17.sp), singleLine = true, cursorBrush = SolidColor(IOS_BLUE), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { tab.view?.next(true) }))
+        Text("${count.first}/${count.second}", color = c.soft, fontSize = 14.sp); Press(Sign.UP, beta190Text("Выше", "Previous", "Вище", "Zurück", "Poprzednie"), c, icon = 20.dp) { tab.view?.next(false) }; Press(Sign.DOWN, beta190Text("Ниже", "Next", "Нижче", "Weiter", "Następne"), c, icon = 20.dp) { tab.view?.next(true) }; Press(Sign.CROSS, beta190Text("Закрыть", "Close", "Закрити", "Schließen", "Zamknij"), c, icon = 17.dp, go = close)
     }
 }
 
@@ -344,7 +375,7 @@ private fun ShareSheet(tab: Tab, c: Card, bottom: Dp, close: () -> Unit, find: (
             Box(Modifier.size(34.dp).clip(CircleShape).background(c.fill).clickable(onClick = close), Alignment.Center) { SignView(Sign.CROSS, beta190Text("Закрыть", "Close", "Закрити", "Schließen", "Zamknij"), size = 14.dp, color = c.soft) } }
         Group(c) {
             Line(beta190Text("Отправить…", "Share…", "Надіслати…", "Teilen …", "Udostępnij…"), Sign.SHARE, c) { close(); runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, tab.url), null)) } }; Split(c)
-            Line(beta190Text("Скопировать ссылку", "Copy link", "Скопіювати посилання", "Link kopieren", "Kopiuj link"), Sign.COPY, c) { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("link", tab.url)); if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, copied, android.widget.Toast.LENGTH_SHORT).show(); close() }
+            Line(beta190Text("Скопировать ссылку", "Copy link", "Скопіювати посилання", "Link kopieren", "Kopiuj link"), Sign.COPY, c) { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("link", tab.url)); com.lormusic.app.Toasts.done(context, copied); close() }
         }
         Group(c) {
             val all = remember { BrowserMemory.marks(context) }; val had = all.any { it.first == tab.url }
@@ -357,7 +388,7 @@ private fun ShareSheet(tab: Tab, c: Card, bottom: Dp, close: () -> Unit, find: (
 
 @Composable
 private fun PageMenu(tab: Tab, c: Card, bars: Bars, bottom: Dp, set: (Bars) -> Unit, close: () -> Unit, leave: () -> Unit, done: (() -> Unit)?) = Sheet(c, bottom, close) {
-    var zoom by remember { mutableIntStateOf(tab.view?.settings?.textZoom ?: 100) }; fun to(z: Int) { zoom = z.coerceIn(50, 200); tab.view?.settings?.textZoom = zoom }
+    var zoom by remember { mutableIntStateOf(tab.view?.zoom() ?: 100) }; fun to(z: Int) { zoom = z.coerceIn(50, 200); tab.view?.zoom(zoom) }
     if (done != null) Group(c) { Line(beta190Text("Я вошёл, продолжить", "I have signed in, go on", "Я увійшов, продовжити", "Angemeldet, weiter", "Zalogowano, dalej"), Sign.CHECK, c, color = IOS_BLUE, go = done) }
     Group(c) {
         Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f).fillMaxHeight().clickable { to(zoom - 10) }, Alignment.Center) { Text("A", color = c.ink, fontSize = 15.sp) }; Text("$zoom %", Modifier.weight(1f).clickable { to(100) }, color = c.ink, fontSize = 17.sp, textAlign = TextAlign.Center); Box(Modifier.weight(1f).fillMaxHeight().clickable { to(zoom + 10) }, Alignment.Center) { Text("A", color = c.ink, fontSize = 23.sp) } }
@@ -400,4 +431,4 @@ private fun StartPage(c: Card, bars: Bars, go: (String) -> Unit) { val context =
 
 /** Any address in the browser of the app. */
 @Composable
-internal fun PageDialog(url: String, close: () -> Unit) = SafariBrowser(url, remember { PageWatch() }, close)
+internal fun PageDialog(url: String, close: () -> Unit) = SafariBrowser(url, remember { PageWatch() }, close, kit = true)

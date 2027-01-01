@@ -18,16 +18,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.common.*
-import androidx.media3.exoplayer.ExoPlayer
 import com.lormusic.app.data.PreferencesRepository
 import com.lormusic.app.model.ThemeMode
+import com.lormusic.app.service.Show
+import com.lormusic.app.service.SoundTuning
 import com.lormusic.app.ui.components.WavyPlayPauseButton
 import com.lormusic.app.ui.theme.LorMusicTheme
 import kotlinx.coroutines.delay
 
 class ExternalVideoActivity : ComponentActivity() {
-    private var player: ExoPlayer? = null
+    private var player: Show? = null
     private var resumePlayback = true
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -42,18 +42,12 @@ class ExternalVideoActivity : ComponentActivity() {
         var playing by mutableStateOf(false)
         var aspect by mutableFloatStateOf(16f / 9)
         var error by mutableStateOf(false)
-        val video = ExoPlayer.Builder(this).build()
+        SoundTuning.start(this)
+        var show: Show? = null
+        // The first call may come while it is still being made.
+        val video = Show(this, uri, state?.getLong("position") ?: 0L, SoundTuning.wantsOwn()) { show?.let { playing = it.playing; aspect = it.aspect; error = it.failed } }
+        show = video
         player = video
-        video.setAudioAttributes(AudioAttributes.DEFAULT, true)
-        video.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
-            override fun onVideoSizeChanged(size: VideoSize) {
-                if (size.width > 0 && size.height > 0) aspect = size.width * size.pixelWidthHeightRatio / size.height
-            }
-            override fun onPlayerError(e: PlaybackException) { error = true }
-        })
-        video.setMediaItem(MediaItem.fromUri(uri),state?.getLong("position") ?: 0L)
-        video.prepare()
         setContent {
             val prefs = remember { PreferencesRepository(this) }
             val dark = when (prefs.getThemeMode()) {
@@ -71,17 +65,16 @@ class ExternalVideoActivity : ComponentActivity() {
                                 IconButton({ finish() }) { Icon(Icons.Filled.Close,"Закрыть") }
                             }
                             if (error) Text("Не удалось воспроизвести видео") else {
-                                AndroidView(factory={ ctx -> TextureView(ctx).also(video::setVideoTextureView) },
+                                AndroidView(factory={ ctx -> TextureView(ctx).also(video::attach) },
                                     modifier=Modifier.heightIn(max=heightLimit).aspectRatio(aspect).background(Color.Black))
                                 var position by remember { mutableLongStateOf(0L) }
                                 var duration by remember { mutableLongStateOf(0L) }
                                 var drag by remember { mutableStateOf<Float?>(null) }
-                                LaunchedEffect(video) { while (true) { position=video.currentPosition; duration=video.duration.coerceAtLeast(0); delay(250) } }
+                                LaunchedEffect(video) { while (true) { position=video.position; duration=video.duration; delay(250) } }
                                 Slider(value=drag ?: (position.toFloat()/duration.coerceAtLeast(1)).coerceIn(0f,1f),
                                     onValueChange={ drag=it }, onValueChangeFinished={ drag?.let { video.seekTo((it*duration).toLong()) }; drag=null }, enabled=duration>0)
                                 WavyPlayPauseButton(isPlaying=playing,onClick={
-                                    if (video.playWhenReady && video.playbackState != Player.STATE_ENDED) video.pause()
-                                    else { if (video.playbackState == Player.STATE_ENDED) video.seekTo(0); video.play() }
+                                    if (video.wanted) video.pause() else video.play()
                                 })
                             }
                         }
@@ -91,10 +84,10 @@ class ExternalVideoActivity : ComponentActivity() {
         }
     }
     override fun onStart() { super.onStart(); if (resumePlayback) player?.play() }
-    override fun onStop() { player?.let { resumePlayback=it.playWhenReady; it.pause() }; super.onStop() }
+    override fun onStop() { player?.let { resumePlayback=it.wanted; it.pause() }; super.onStop() }
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
-        player?.let { out.putLong("position",it.currentPosition); out.putBoolean("playing",if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) it.playWhenReady else resumePlayback) }
+        player?.let { out.putLong("position",it.position); out.putBoolean("playing",if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) it.wanted else resumePlayback) }
     }
     override fun onDestroy() { player?.release(); super.onDestroy() }
 }

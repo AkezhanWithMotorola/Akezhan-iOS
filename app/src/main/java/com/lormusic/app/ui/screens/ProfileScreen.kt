@@ -1,8 +1,9 @@
 package com.lormusic.app.ui.screens
 
+import com.lormusic.app.swiftui.Items
+import com.lormusic.app.swiftui.SwiftAlert
 import kotlinx.coroutines.launch
 import com.lormusic.app.ui.components.meltAnchor
-import com.lormusic.app.ui.components.SmoothOutlinedTextField
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -10,7 +11,6 @@ import com.lormusic.app.ui.components.parallax
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.lormusic.app.ui.components.LocalDialogBottomInset
-import com.lormusic.app.ui.components.LocalDialogTopInset
 
 import com.lormusic.app.ui.components.LocalBottomControlsHeight
 
@@ -44,16 +44,13 @@ import androidx.compose.ui.res.painterResource
 import com.lormusic.app.R
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SpatialAudio
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -70,15 +67,10 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.lormusic.app.data.GlassStrength
@@ -92,13 +84,12 @@ import com.lormusic.app.ui.components.appBackdropSource
 import com.lormusic.app.ui.components.formatDurationShort
 import com.lormusic.app.ui.components.liquidGlassBubble
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 
 enum class SettingsCategory {
     APPEARANCE,
     LIQUID_GLASS,
+    VOID,
     NAVIGATION,
     MATERIAL_YOU,
     ACHIEVEMENTS,
@@ -142,6 +133,8 @@ internal fun ProfileScreen(
     onGlassTintChange: (com.lormusic.app.data.GlassTint) -> Unit = {},
     dockSnow: Boolean = true,
     onDockSnowChange: (Boolean) -> Unit = {},
+    iosSwifter: Boolean = false,
+    onIosSwifterChange: (Boolean) -> Unit = {},
     hazeState: HazeState? = null,
     enableBetaUpdates: Boolean = false,
     betaExpandingSearch: Boolean = true,
@@ -209,8 +202,8 @@ internal fun ProfileScreen(
     var logoTaps by remember { mutableIntStateOf(0) }
     var developerMenu by remember { mutableStateOf(false) }
     var penguin by remember { mutableStateOf(false) }
-    if (developerMenu) AlertDialog(onDismissRequest = { developerMenu = false }, title = { Text("Меню разработчика") }, text = { Text("AkeHook " + com.lormusic.app.BuildConfig.VERSION_NAME) }, confirmButton = { TextButton(onClick = { developerMenu = false; penguin = true; awards.award(37) }) { Text("🐧") } }, dismissButton = { TextButton(onClick = { developerMenu = false }) { Text("Закрыть") } })
-    if (penguin) AlertDialog(onDismissRequest = { penguin = false }, title = { Text("Сочный пингвин 🐧") }, confirmButton = { TextButton(onClick = { penguin = false }) { Text("Закрыть") } })
+    if (developerMenu) SwiftAlert("Меню разработчика", "🐧", onConfirm = { developerMenu = false; penguin = true; awards.award(37) }, onDismiss = { developerMenu = false }, message = "AkeHook " + com.lormusic.app.BuildConfig.VERSION_NAME, cancelLabel = "Закрыть")
+    if (penguin) SwiftAlert("Сочный пингвин 🐧", "Закрыть", onConfirm = { penguin = false }, onDismiss = { penguin = false })
     var easterEggStage by remember { mutableIntStateOf(0) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showAccentColorDialog by remember { mutableStateOf(false) }
@@ -888,6 +881,25 @@ internal fun ProfileScreen(
                             SettingsDivider()
                             LyricLibraryItem()
                             SettingsDivider()
+                            var goesOn by remember { mutableStateOf(com.lormusic.app.service.Suggestions.goesOn(context)) }
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text(beta190Text("Музыка не кончается", "The music goes on", "Музика не закінчується", "Die Musik geht weiter", "Muzyka się nie kończy")) },
+                                supportingContent = { Text(beta190Text("Когда очередь кончится, играют похожие треки. Для подбора названия песен уходят в ListenBrainz и YouTube Music, без имени и аккаунта.", "After the queue similar songs play. To find them, song names go to ListenBrainz and YouTube Music, without your name or account.", "Коли черга закінчиться, грають схожі треки. Для добору назви пісень ідуть у ListenBrainz і YouTube Music, без імені та акаунта.", "Nach der Warteschlange laufen ähnliche Titel. Dafür gehen Titelnamen an ListenBrainz und YouTube Music, ohne Namen und Konto.", "Po kolejce grają podobne utwory. Do ich znalezienia nazwy utworów trafiają do ListenBrainz i YouTube Music, bez nazwy i konta.")) },
+                                leadingContent = { Icon(Icons.Filled.QueueMusic, null) },
+                                trailingContent = { Switch(goesOn, { goesOn = it; com.lormusic.app.service.Suggestions.goOn(context, it) }) }
+                            )
+                            SettingsDivider()
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                headlineContent = { Text(beta190Text("Кнопки плеера", "Player buttons", "Кнопки плеєра", "Player-Tasten", "Przyciski odtwarzacza")) },
+                                supportingContent = { Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    for (ios in listOf(true, false)) FilterChip(com.lormusic.app.ui.components.PlayerButtons.ios(context) == ios, { com.lormusic.app.ui.components.PlayerButtons.ios(context, ios) }, { Text(if (ios) "iOS" else "Material") },
+                                        leadingIcon = { com.lormusic.app.ui.components.SkipIcon(true, null, Modifier.size(20.dp), ios = ios) })
+                                } },
+                                leadingContent = { com.lormusic.app.ui.components.SkipIcon(true, null, Modifier.size(24.dp)) }
+                            )
+                            SettingsDivider()
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                 headlineContent = { Text(strings.betaDynamicPlaybackContextTitle) },
@@ -973,7 +985,7 @@ internal fun ProfileScreen(
                                             Text(label, fontWeight = FontWeight.SemiBold)
                                             if (index == 0) Slider(.47f, {}, enabled = false)
                                             else com.lormusic.app.ui.components.SquigglySlider(
-                                                .47f, 0f..1f, index == 1, {}, {}, enabled = false, classic = index == 2
+                                                { .47f }, 0f..1f, index == 1, {}, {}, enabled = false, classic = index == 2
                                             )
                                         }
                                         RadioButton(selected = index == selectedStyle, onClick = null, modifier = Modifier.padding(start = 12.dp))
@@ -1142,7 +1154,7 @@ internal fun ProfileScreen(
                     val tint = androidx.compose.ui.graphics.lerp(scheme.primary, glow, .55f)
                     val card = androidx.compose.ui.graphics.lerp(scheme.surfaceContainer, glow, .10f).copy(alpha = .85f)
 
-                    if (confirmGithub) com.lormusic.app.ui.components.IosAlertDialog(
+                    if (confirmGithub) SwiftAlert(
                         title = systemLabels.openGithub,
                         message = repository,
                         confirmLabel = systemLabels.open,
@@ -1237,6 +1249,10 @@ internal fun ProfileScreen(
                             Column {
                                 ProfileCard { activeCategory = SettingsCategory.VERIFICATION }
                                 Spacer(Modifier.height(16.dp))
+                                var playing by rememberSaveable { mutableStateOf(false) }
+                                com.lormusic.app.checkers.CheckersCard { playing = true }
+                                if (playing) com.lormusic.app.checkers.CheckersDialog { playing = false }
+                                Spacer(Modifier.height(16.dp))
                                 Surface(
                                     shape = RoundedCornerShape(24.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1297,6 +1313,24 @@ internal fun ProfileScreen(
                                             },
                                             trailingContent = { Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)) },
                                             modifier = Modifier.clickable { activeCategory = SettingsCategory.APPEARANCE }
+                                        )
+                                        SettingsDivider()
+                                        ListItem(
+                                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                            headlineContent = { Text("iOS-свифтер", fontWeight = FontWeight.SemiBold) },
+                                            supportingContent = { Text(beta190Text("Если включишь, будет нативный интерфейс iOS исключительно без Material 3", "Switched on, there is a native iOS interface, entirely without Material 3", "Якщо ввімкнеш, буде нативний інтерфейс iOS винятково без Material 3", "Eingeschaltet gibt es eine native iOS-Oberfläche, ganz ohne Material 3", "Po włączeniu będzie natywny interfejs iOS, całkowicie bez Material 3")) },
+                                            leadingContent = { CategoryIconBadge(Icons.Filled.PhoneIphone, Color(0xFFE8752A), Color(0xFFD9235B)) },
+                                            trailingContent = { Switch(checked = iosSwifter, onCheckedChange = null) },
+                                            modifier = Modifier.toggleable(iosSwifter, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onIosSwifterChange)
+                                        )
+                                        SettingsDivider()
+                                        ListItem(
+                                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                            headlineContent = { Text("Void Linux", fontWeight = FontWeight.SemiBold) },
+                                            supportingContent = { Text(beta190Text("Контейнер внутри приложения: через него приложение ходит в сеть", "A container inside the app: the way of the app into the network", "Контейнер усередині застосунку: через нього застосунок виходить у мережу", "Ein Container in der App: durch ihn geht die App ins Netz", "Kontener w aplikacji: przez niego aplikacja łączy się z siecią")) },
+                                            leadingContent = { CategoryIconBadge(Icons.Filled.Terminal, Color(0xFF478061), Color(0xFF2B6E4F)) },
+                                            trailingContent = { Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = .5f)) },
+                                            modifier = Modifier.clickable { activeCategory = SettingsCategory.VOID }
                                         )
                                         SettingsDivider()
                                         ListItem(
@@ -1445,6 +1479,7 @@ internal fun ProfileScreen(
                                 }
                                 when (category) {
                                     SettingsCategory.LIQUID_GLASS -> LiquidGlassContent()
+                                    SettingsCategory.VOID -> com.lormusic.app.voids.VoidSettings()
                                     SettingsCategory.APPEARANCE -> AppearanceContent(includeIconSelector = true)
                                     SettingsCategory.MATERIAL_YOU -> MaterialYouContent()
                                     SettingsCategory.NAVIGATION -> NavigationContent()
@@ -1478,12 +1513,13 @@ internal fun ProfileScreen(
         ) {
             val title = if (activeCategory != null) when (activeCategory) {
                 SettingsCategory.LIQUID_GLASS -> "Liquid Glass"
+                SettingsCategory.VOID -> "Void Linux"
                 SettingsCategory.APPEARANCE -> strings.settingsCategoryAppearance
                 SettingsCategory.MATERIAL_YOU -> strings.betaText("materialDesign")
                 SettingsCategory.NAVIGATION -> strings.settingsCategoryNavigation
                 SettingsCategory.PLAYBACK -> strings.settingsCategoryPlayback
                 SettingsCategory.ACHIEVEMENTS -> beta190Text("Достижения", "Achievements", "Досягнення", "Erfolge", "Osiągnięcia")
-                SettingsCategory.VERIFICATION -> beta190Text("Верификация", "Verification", "Верифікація", "Verifizierung", "Weryfikacja")
+                SettingsCategory.VERIFICATION -> beta190Text("Аккаунт", "Account", "Акаунт", "Konto", "Konto")
                 SettingsCategory.BETA -> strings.settingsCategoryBeta
                 SettingsCategory.SYSTEM -> strings.settingsCategorySystem
                 null -> strings.navSettings
@@ -1564,15 +1600,10 @@ internal fun ProfileScreen(
         )
     }
     if (showSleepDialog) {
-        com.lormusic.app.ui.components.SleepTimerAutoUpdaterDialog(
-            currentRemainingSec = null,
-            enableBlur = enableBlur,
-            onSelectMinutes = onSetSleepTimer,
-            onDismiss = { showSleepDialog = false }
-        )
+        com.lormusic.app.swiftui.SwiftSleepTimer(sleepTimerRemainingSec, onSetSleepTimer) { showSleepDialog = false }
     }
     if (showLiquidGlassWarning != null) {
-        com.lormusic.app.ui.components.IosAlertDialog(
+        SwiftAlert(
             title = strings.liquidGlassUnavailableTitle,
             message = showLiquidGlassWarning.orEmpty(),
             confirmLabel = strings.understood,
@@ -1901,37 +1932,24 @@ private fun BetaTesterPasswordDialog(onUnlock: (String) -> Boolean, onDismiss: (
         if (onUnlock(password)) onDismiss() else rejected = true
     }
 
-    com.lormusic.app.ui.components.IosAlertDialog(
+    SwiftAlert(
         title = strings.betaText("betaJokesPasswordTitle"),
         confirmLabel = strings.betaText("betaJokesUnlock"),
         cancelLabel = strings.cancel,
         confirmEnabled = password.isNotEmpty(),
         onConfirm = { submit() },
         onDismiss = onDismiss,
-    ) {
-        SmoothOutlinedTextField(
-            value = password,
-            onValueChange = {
-                password = it
-                rejected = false
-            },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(strings.betaText("betaJokesPasswordLabel")) },
-            singleLine = true,
-            isError = rejected,
-            supportingText = {
-                if (rejected) Text(strings.betaText("betaJokesPasswordError"))
-            },
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
-        )
-    }
+        items = listOfNotNull(
+            Items.field(strings.betaText("betaJokesPasswordLabel"), password, secret = true, wrong = rejected) { password = it; rejected = false },
+            if (rejected) Items.wrong(strings.betaText("betaJokesPasswordError")) else null,
+        ),
+    )
 }
 
 private fun settingsCategoryIcon(category: SettingsCategory) = when (category) {
     SettingsCategory.APPEARANCE -> Icons.Filled.Palette
     SettingsCategory.LIQUID_GLASS -> Icons.Filled.Layers
+    SettingsCategory.VOID -> Icons.Filled.Terminal
     SettingsCategory.MATERIAL_YOU -> Icons.Filled.ColorLens
     SettingsCategory.NAVIGATION -> Icons.Filled.Navigation
     SettingsCategory.PLAYBACK -> Icons.Filled.MusicNote

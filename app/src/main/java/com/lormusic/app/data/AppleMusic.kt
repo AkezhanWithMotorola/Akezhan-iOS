@@ -9,7 +9,7 @@ import java.net.URL
 import java.net.URLEncoder
 
 /** What Apple says about a song. @property page the address of its album. @property explicit also when the shop only has a cleaned version: then the song itself is not clean. */
-internal class AppleSong(val page: String?, val album: String, val explicit: Boolean, val collection: Long)
+internal class AppleSong(val page: String?, val album: String, val explicit: Boolean, val collection: Long, val track: Long = 0)
 
 /** The shop of Apple, as far as anybody may look into it without an account. */
 internal object AppleMusic {
@@ -43,7 +43,7 @@ internal object AppleMusic {
             SameSong.same(r.optString("trackName"), r.optString("artistName"), (r.optLong("trackTimeMillis") / 1000).toInt(), song.title, song.artist, (song.durationMs / 1000).toInt())
         }.sortedBy { r -> kotlin.math.abs(r.optLong("trackTimeMillis") - song.durationMs) / 2000 }.distinctBy { it.optLong("collectionId") }
         (if (known) found.filter { SameSong.title(it.optString("collectionName"), song.album) }.ifEmpty { found.take(1) } else found).map { r ->
-            AppleSong(r.optString("collectionViewUrl").ifBlank { null }?.substringBefore('?'), r.optString("collectionName"), r.optString("trackExplicitness").let { e -> e == "explicit" || e == "cleaned" && !Regex("\\bclean", RegexOption.IGNORE_CASE).containsMatchIn(song.title + " " + song.album) }, r.optLong("collectionId"))
+            AppleSong(r.optString("collectionViewUrl").ifBlank { null }?.substringBefore('?'), r.optString("collectionName"), r.optString("trackExplicitness").let { e -> e == "explicit" || e == "cleaned" && !Regex("\\bclean", RegexOption.IGNORE_CASE).containsMatchIn(song.title + " " + song.album) }, r.optLong("collectionId"), r.optLong("trackId"))
         }
     }.getOrDefault(emptyList())
 }

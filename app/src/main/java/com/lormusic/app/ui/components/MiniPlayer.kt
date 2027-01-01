@@ -1,5 +1,7 @@
 package com.lormusic.app.ui.components
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.layout
 import com.lormusic.app.Haptic
 import com.lormusic.app.haptic
 import androidx.compose.animation.Crossfade
@@ -43,7 +45,7 @@ fun MiniPlayer(
     song: Song,
     isPlaying: Boolean,
     isFavorite: Boolean,
-    progress: Float,
+    progress: () -> Float,
     hazeState: HazeState,
     enableBlur: Boolean = true,
     useLiquidGlass: Boolean = false,
@@ -76,6 +78,7 @@ fun MiniPlayer(
             blurEnabled = true
             backgroundColor = baseSurface
             blurRadius = 46.dp
+            if (com.lormusic.app.Strength.weak) inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(.4f)
             tints = listOf(HazeTint(baseSurface.copy(alpha = 0.42f)))
         }
     } else {
@@ -222,9 +225,9 @@ fun MiniPlayer(
                     },
                     modifier = Modifier.size(36.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipPrevious,
-                        contentDescription = strings.previousTrack,
+                    com.lormusic.app.ui.components.SkipIcon(
+                        next = false,
+                        label = strings.previousTrack,
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -244,9 +247,9 @@ fun MiniPlayer(
                     },
                     modifier = Modifier.size(36.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipNext,
-                        contentDescription = strings.nextTrack,
+                    com.lormusic.app.ui.components.SkipIcon(
+                        next = true,
+                        label = strings.nextTrack,
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -261,7 +264,11 @@ fun MiniPlayer(
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(fraction = progress.coerceIn(0f, 1f))
+                        .layout { measurable, room ->
+                            // Read while measuring: ten times a second only this line moves, not the whole bar.
+                            val wide = (room.maxWidth * progress().coerceIn(0f, 1f)).roundToInt()
+                            val line = measurable.measure(room.copy(minWidth = wide, maxWidth = wide)); layout(line.width, line.height) { line.place(0, 0) }
+                        }
                         .fillMaxHeight()
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary)

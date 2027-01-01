@@ -15,11 +15,17 @@ main{width:100%;max-width:440px;background:var(--card);border-radius:32px;paddin
 form{margin:24px 0 0}fieldset{border:0;margin:0;padding:0}legend{padding:0 0 8px;font-weight:600}
 label{display:grid;grid-template-columns:28px 1fr 22px;gap:12px;align-items:center;min-height:64px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}label b{display:block;font-weight:600}label small{display:block;color:var(--soft);font-size:13px;line-height:1.35}
 input{width:22px;height:22px;margin:0;accent-color:var(--blue)}button{width:100%;min-height:52px;border:0;border-radius:26px;font:inherit;font-size:17px;font-weight:600;line-height:1;cursor:pointer}
-.give{margin-top:20px;background:var(--blue);color:#fff}.no{margin-top:8px;background:none;color:var(--red)}button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}.note{font-size:13px;text-align:center}`
+.give{margin-top:20px;background:var(--blue);color:#fff}.no{margin-top:8px;background:none;color:var(--red)}button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}.give:is(a){display:grid;place-items:center;min-height:52px;border-radius:26px;font-size:17px;font-weight:600;text-decoration:none}.note{font-size:13px;text-align:center}`
 const html = (title, inside, status = 200) => ({ status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" },
   body: `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safe(title)}</title><style>${STYLE}</style></head><body><main>${inside}</main></body></html>` })
 
 export const message = (title, about, status) => html(title, `<h1>${safe(title)}</h1>${about ? `<p>${safe(about)}</p>` : ''}`, status)
+
+/** The way back into the app. Some browsers do not go there by themselves, so there is a button. */
+export const goBack = to => {
+  const r = html('Вход в AkeHook', `<h1>Готово</h1><p>Осталось вернуться в приложение.</p><a class="give" href="${safe(to)}">Открыть AkeHook</a>`)
+  return { ...r, body: r.body.replace('</head>', `<meta http-equiv="refresh" content="0;url=${safe(to)}"></head>`) }
+}
 
 export const page = (u, query) => {
   const has = u.badge ? `Сейчас: ${BADGES[u.badge]?.title ?? 'Автор'}` : u.state === 'waiting' ? 'Ждёт в очереди' : u.state === 'refused' ? 'Заявка была отклонена' : 'Заявку отозвали'

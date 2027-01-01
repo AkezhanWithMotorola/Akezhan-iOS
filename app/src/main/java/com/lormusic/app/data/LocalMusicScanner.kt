@@ -46,7 +46,7 @@ object LocalMusicScanner {
         )
 
         val minDurationMs = (minDurationSec * 1000).coerceAtLeast(1000)
-        val selection = "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.MIME_TYPE} IN ('audio/x-wav','audio/ogg','audio/aac','audio/mpeg','audio/mp4','audio/x-m4a')) AND ${MediaStore.Audio.Media.DURATION} >= $minDurationMs"
+        val selection = "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.MIME_TYPE} IN ('audio/x-wav','audio/ogg','audio/aac','audio/mpeg','audio/mp4','audio/x-m4a','audio/alac','audio/eac3','audio/eac3-joc','audio/ac3','audio/ac4','audio/flac','audio/true-hd','audio/vnd.dolby.mlp')) AND ${MediaStore.Audio.Media.DURATION} >= $minDurationMs"
 
         try {
             context.contentResolver.query(

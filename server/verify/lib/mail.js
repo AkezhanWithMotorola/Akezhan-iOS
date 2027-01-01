@@ -4,7 +4,10 @@ import { safe } from './words.js'
 export const resend = (key, from) => async ({ to, subject, html, text }) => {
   if (!key || !from) throw new Error('no mail service')
   const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ from, to, subject, html, text }), signal: AbortSignal.timeout(8000) })
-  if (!r.ok) throw new Error(`mail: ${r.status}`)
+  if (r.ok) return
+  // For the log of the site: what is wrong, but neither the key nor an address.
+  const why = await r.json().catch(() => ({}))
+  throw new Error(`mail: ${r.status} ${/^[a-z_]{1,40}$/.test(why?.name) ? why.name : ''}${/^re_\w{20,}$/.test(key) ? '' : ' (RESEND_API_KEY does not look like a key of Resend: re_…)'}`)
 }
 
 /** The request as a page. Mail programs know only old HTML: tables and styles in the tags. */

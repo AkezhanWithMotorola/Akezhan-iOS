@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lormusic.app.data.SoundCloudRepository
 import com.lormusic.app.data.YouTubeMusicRepository
+import com.lormusic.app.beta190Text
 import com.lormusic.app.model.LocalStrings
 import com.lormusic.app.model.Playlist
 import com.lormusic.app.model.Song
@@ -158,7 +159,8 @@ fun SongActionsBottomSheet(
     onDeleteFromDevice: (() -> Unit)? = null,
     onOpenArtistProfile: ((String) -> Unit)? = null,
     onOpenEqualizer: (() -> Unit)? = null,
-    onOpenSpeedDialog: (() -> Unit)? = null
+    onOpenSpeedDialog: (() -> Unit)? = null,
+    onPutInProfile: (() -> Unit)? = null
 ) {
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var showTrackDetails by remember { mutableStateOf(false) }
@@ -337,6 +339,10 @@ fun SongActionsBottomSheet(
                                     if (onOpenArtistProfile != null && song.artist.isNotBlank()) SongActionDivider(cardOutline)
                                     SongActionRow(strings.editTagsAndCover, strings.editTagsSubtitle, Icons.Outlined.Sell, neutralIcon,
                                         chevron = true, onClick = { onDismiss(); onOpenTagEditor() })
+                                }
+                                if (onPutInProfile != null) {
+                                    SongActionDivider(cardOutline)
+                                    SongActionRow(beta190Text("Добавить в профиль", "Put in the profile", "Додати в профіль", "Ins Profil", "Dodaj do profilu"), null, Icons.Outlined.PersonPin, neutralIcon, onClick = { onDismiss(); onPutInProfile() })
                                 }
                             }
                         }

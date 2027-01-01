@@ -33,6 +33,8 @@ enum class LyricsSource(val label: String) {
     LRC_RED("lrc.red"),
     MEGALOBIZ("Megalobiz"),
     LYRICS_OVH("lyrics.ovh"),
+    /** The words of people who write them down for the lyrics of AMLL, each with its time. */
+    AMLL("AMLL TTML DB"),
     /** The file of the song itself, or one the listener has added. */
     DEVICE("LRC")
 }
@@ -63,7 +65,7 @@ object LyricsRepository {
     internal fun quality(lines: List<LyricLine>) = when { lines.isEmpty() -> 0; lines.any { it.timedSpans.isNotEmpty() } -> 3; lines.any { it.timeStampMs > 0L } -> 2; else -> 1 }
 
     /** Where to look, the best first. The later ones are asked only when the earlier ones know no times. */
-    private val first = listOf(LyricsSource.BETTER_LYRICS, LyricsSource.SIMP_MUSIC, LyricsSource.LYRICS_PLUS, LyricsSource.LRCLIB, LyricsSource.NETEASE, LyricsSource.YOUTUBE_MUSIC)
+    private val first = listOf(LyricsSource.AMLL, LyricsSource.BETTER_LYRICS, LyricsSource.SIMP_MUSIC, LyricsSource.LYRICS_PLUS, LyricsSource.LRCLIB, LyricsSource.NETEASE, LyricsSource.YOUTUBE_MUSIC)
     private val second = listOf(LyricsSource.QQ_MUSIC, LyricsSource.PAXSENIX, LyricsSource.KUGOU, LyricsSource.LRC_RED, LyricsSource.MEGALOBIZ)
     private val text = listOf(LyricsSource.GENIUS, LyricsSource.LYRICS_OVH)
 
@@ -145,6 +147,7 @@ object LyricsRepository {
                 LyricsSource.AUTO -> emptyList()
                 LyricsSource.DEVICE -> LyricLibrary.own(context, song) ?: LyricLibrary.inFile(context, song)
                 LyricsSource.BETTER_LYRICS -> each { t, a -> queryBetterLyrics(t, a, song.album, seconds) }
+                LyricsSource.AMLL -> LyricSites.amll(song, names.toList(), seconds)
                 LyricsSource.LRCLIB -> each { t, a -> queryLrclibGet(t, a, song.album, seconds).takeIf { quality(it) >= 2 } ?: queryLrclibSearch(t, a, seconds) }
                 LyricsSource.LYRICS_PLUS -> each { t, a -> queryLyricsPlus(t, a, song.album, seconds) }
                 LyricsSource.SIMP_MUSIC -> video?.let { querySimpMusicByVideoId(it) }.orEmpty()
@@ -546,7 +549,7 @@ object LyricsRepository {
             val pageHtml = pageConn.inputStream.bufferedReader().use { it.readText() }
             val spanRegex = Regex("""<span id="lrc_\d+_lyrics"[^>]*>(.*?)</span>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
             val spanMatch = spanRegex.find(pageHtml) ?: return emptyList()
-            val rawLrc = decodeHtmlEntities(spanMatch.groupValues[1].replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n").replace(Regex("<[^>]+>"), ""))
+            val rawLrc = Entities.read(spanMatch.groupValues[1].replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n").replace(Regex("<[^>]+>"), ""))
             parseRawToLines(rawLrc)
         }.getOrDefault(emptyList())
     }
@@ -622,7 +625,7 @@ object LyricsRepository {
                     .replace(Regex("""<div[^>]*data-exclude-from-selection="true"[^>]*>.*?</div>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)), "")
                     .replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), "\n")
                     .replace(Regex("""<[^>]+>"""), "")
-                rawBuilder.append(decodeHtmlEntities(block)).append("\n")
+                rawBuilder.append(Entities.read(block)).append("\n")
             }
             val plainText = rawBuilder.toString().lines()
                 .map { it.trim() }
@@ -630,18 +633,6 @@ object LyricsRepository {
                 .joinToString("\n")
             parseRawToLines(plainText)
         }.getOrDefault(emptyList())
-    }
-
-    private fun decodeHtmlEntities(input: String): String {
-        return input
-            .replace("&amp;", "&")
-            .replace("&quot;", "\"")
-            .replace("&#x27;", "'")
-            .replace("&#39;", "'")
-            .replace("&apos;", "'")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&nbsp;", " ")
     }
 
     private fun parseTtmlTimeMs(raw: String): Long? {
@@ -690,7 +681,7 @@ object LyricsRepository {
             val spans = mutableListOf<com.lormusic.app.model.LyricSpan>()
             tags.findAll(written).forEach { part ->
                 val timed = part.groups[1] != null
-                val fragment = decodeHtmlEntities(part.groupValues[if (timed) 2 else 3])
+                val fragment = Entities.read(part.groupValues[if (timed) 2 else 3])
                 val start = text.length
                 text.append(fragment)
                 val cue = beginRegex.find(part.groupValues[1])?.groupValues?.get(1)?.let(::parseTtmlTimeMs)

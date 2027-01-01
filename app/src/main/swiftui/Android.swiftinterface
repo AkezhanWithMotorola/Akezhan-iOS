@@ -1,0 +1,260 @@
+// What Host.swift needs of Android, said in Swift. Only declarations: the classes themselves are in the phone.
+
+@java("android.content.Context", "android.content.Context") final class Context {
+    @code("$self.getResources().getDisplayMetrics().density") var density: Float { get }
+    @code("androidx.core.content.res.ResourcesCompat.getFont($self, com.lormusic.app.R.font.inter)") var letters: Typeface? { get }
+    @code("$self.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse($0)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))") func show(_ url: String)
+    @code("$self.getSystemService(android.content.ClipboardManager.class)") var clips: Clips { get }
+    @code("$self.getSystemService(android.view.inputmethod.InputMethodManager.class)") var keyboard: Keyboard { get }
+    @code("$self.getSystemService(android.view.accessibility.AccessibilityManager.class).isEnabled()") var isListenedTo: Bool { get }
+    @code("$self.getPackageManager().resolveActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse($0)), 0) != null") func opens(_ url: String) -> Bool
+}
+@java("android.content.ClipboardManager", "android.content.ClipboardManager") final class Clips {
+    @code("$self.setPrimaryClip(android.content.ClipData.newPlainText(\"\", $0))") func put(_ text: String)
+    @code("$self.getPrimaryClip()") var clip: Clip? { get }
+}
+@java("android.content.ClipData", "android.content.ClipData") final class Clip {
+    @code("(long) $self.getItemCount()") var count: Int { get }
+    @code("$self.getItemAt((int) (long) ($0)).coerceToText($1).toString()") func text(_ i: Int, _ c: Context) -> String
+}
+
+// ---- a view ----
+
+@base("(android.content.Context) Phones.context") @java("android.view.View", "android.view.View") class AndroidView {
+    @code("((android.content.Context) Phones.context)") static var made: Context { get }
+    @code("$self.getContext()") var context: Context { get }
+    @code("(long) $self.getWidth()") var pixelsWide: Int { get }
+    @code("(long) $self.getHeight()") var pixelsHigh: Int { get }
+    @code("$self.setFocusable(true); $self.setFocusableInTouchMode(true); if (android.os.Build.VERSION.SDK_INT >= 26) $self.setDefaultFocusHighlightEnabled(false)") func takesFocus()
+    func requestFocus() -> Bool
+    func invalidate()
+    @code("if ($self.getParent() != null) $self.getParent().requestDisallowInterceptTouchEvent(true)") func keepFinger()
+    func postInvalidateOnAnimation()
+    @code("$self.postOnAnimationDelayed($0, $1)") func after(_ r: Work, _ milliseconds: Int)
+    @code("$self.removeCallbacks($0)") func cancel(_ r: Work)
+    @code("$self.announceForAccessibility($0)") func announce(_ text: String)
+    func onDraw(_ canvas: Canvas)
+    func onSizeChanged(_ w: Int32, _ h: Int32, _ ow: Int32, _ oh: Int32)
+    func onAttachedToWindow()
+    func onDetachedFromWindow()
+    func onTouchEvent(_ e: MotionEvent) -> Bool
+    func dispatchHoverEvent(_ e: MotionEvent) -> Bool
+    func onKeyDown(_ code: Int32, _ e: KeyEvent) -> Bool
+    func onCheckIsTextEditor() -> Bool
+    func onCreateInputConnection(_ out: EditorInfo) -> InputConnection?
+}
+@java("Runnable", "Runnable") final class Work { @code("((Runnable) ((F0<Void>) ($0))::call)") init(_ f: () -> Void) }
+@code("android.os.Looper.myLooper() == android.os.Looper.getMainLooper()") var isMain: Bool { get }
+@code("new android.os.Handler(android.os.Looper.getMainLooper()).post(((F0<Void>) ($0))::call)") func onMain(_ f: () -> Void)
+@code("android.os.SystemClock.uptimeMillis()") func uptime() -> Int
+@code("System.nanoTime() / 1e9") func nanoClock() -> Double
+
+@java("android.view.MotionEvent", "android.view.MotionEvent") final class MotionEvent {
+    @code("(double) $self.getX()") var x: Double { get }
+    @code("(double) $self.getY()") var y: Double { get }
+    @code("$self.getEventTime()") var time: Int { get }
+    @code("(long) $self.getActionMasked()") var action: Int { get }
+    @code("(long) $self.getHistorySize()") var past: Int { get }
+    @code("(double) $self.getHistoricalX((int) (long) ($0))") func pastX(_ i: Int) -> Double
+    @code("(double) $self.getHistoricalY((int) (long) ($0))") func pastY(_ i: Int) -> Double
+    @code("$self.getHistoricalEventTime((int) (long) ($0))") func pastTime(_ i: Int) -> Int
+}
+@java("android.view.KeyEvent", "android.view.KeyEvent") final class KeyEvent {
+    @code("(long) $self.getUnicodeChar()") var letter: Int { get }
+    @code("$self.isCtrlPressed()") var withControl: Bool { get }
+}
+@code("new String(Character.toChars((int) (long) ($0)))") func letters(_ code: Int) -> String
+
+// ---- the keyboard ----
+
+@java("android.view.inputmethod.InputMethodManager", "android.view.inputmethod.InputMethodManager") final class Keyboard {
+    @code("$self.restartInput($0)") func again(_ v: AndroidView)
+    @code("$self.showSoftInput($0, 0)") func show(_ v: AndroidView)
+    @code("$self.hideSoftInputFromWindow($0.getWindowToken(), 0)") func hide(_ v: AndroidView)
+    @code("$self.updateSelection($0, (int) (long) ($1), (int) (long) ($2), (int) (long) ($3), (int) (long) ($4))") func tell(_ v: AndroidView, _ from: Int, _ to: Int, _ markedFrom: Int, _ markedTo: Int)
+}
+@java("android.text.Editable", "android.text.Editable") final class Editable {
+    @code("android.text.Editable.Factory.getInstance().newEditable(\"\")") init()
+    @code("$self.toString()") var text: String { get }
+    @code("(long) $self.length()") var count: Int { get }
+    @code("$self.replace((int) (long) ($0), (int) (long) ($1), $2)") func put(_ from: Int, _ to: Int, _ text: String)
+    @code("$self.delete((int) (long) ($0), (int) (long) ($1))") func cut(_ from: Int, _ to: Int)
+    @code("(long) android.text.Selection.getSelectionStart($self)") var from: Int { get }
+    @code("(long) android.text.Selection.getSelectionEnd($self)") var to: Int { get }
+    @code("(long) android.view.inputmethod.BaseInputConnection.getComposingSpanStart($self)") var markedFrom: Int { get }
+    @code("(long) android.view.inputmethod.BaseInputConnection.getComposingSpanEnd($self)") var markedTo: Int { get }
+    @code("android.view.inputmethod.BaseInputConnection.removeComposingSpans($self)") func unmark()
+    @code("android.text.Selection.setSelection($self, (int) (long) ($0), (int) (long) ($1))") func select(_ from: Int, _ to: Int)
+    /** Where the letter before this place begins. */
+    @code("(long) Character.offsetByCodePoints($self, (int) (long) ($0), -1)") func before(_ i: Int) -> Int
+}
+@java("CharSequence", "CharSequence") final class Letters { @code("$self.toString()") var text: String { get }; @code("$0") static func of(_ s: String) -> Letters }
+@java("android.view.inputmethod.EditorInfo", "android.view.inputmethod.EditorInfo") final class EditorInfo {
+    @code("$self.inputType", "$self.inputType = (int) (long) ($value)") var kind: Int { get set }
+    @code("$self.imeOptions", "$self.imeOptions = (int) (long) ($value)") var options: Int { get set }
+    @code("$self.initialSelStart", "$self.initialSelStart = (int) (long) ($value)") var from: Int { get set }
+    @code("$self.initialSelEnd", "$self.initialSelEnd = (int) (long) ($value)") var to: Int { get set }
+}
+@java("android.view.inputmethod.InputConnection", "android.view.inputmethod.InputConnection") class InputConnection {}
+@base("(android.view.View) Phones.phone, true") @java("android.view.inputmethod.BaseInputConnection", "android.view.inputmethod.BaseInputConnection") class BaseInputConnection: InputConnection {
+    func getEditable() -> Editable?
+    func beginBatchEdit() -> Bool
+    func endBatchEdit() -> Bool
+    func commitText(_ t: Letters?, _ at: Int32) -> Bool
+    func setComposingText(_ t: Letters?, _ at: Int32) -> Bool
+    func finishComposingText() -> Bool
+    func deleteSurroundingText(_ a: Int32, _ b: Int32) -> Bool
+    func setSelection(_ a: Int32, _ b: Int32) -> Bool
+    func performEditorAction(_ a: Int32) -> Bool
+}
+
+// ---- for those who listen ----
+
+@java("java.util.List<Integer>", "java.util.List<Integer>") final class Numbers32 { @code("$self.add((int) (long) ($0))") func add(_ i: Int) }
+@java("android.os.Bundle", "android.os.Bundle") final class Bundle {}
+@java("androidx.core.view.accessibility.AccessibilityNodeInfoCompat", "androidx.core.view.accessibility.AccessibilityNodeInfoCompat") final class HeardNode {
+    @code("$self.setContentDescription($0)") func says(_ text: String)
+    @code("$self.setClassName($0)") func looksLike(_ name: String)
+    @code("$self.setBoundsInParent(new android.graphics.Rect((int) (long) ($0), (int) (long) ($1), (int) (long) ($2), (int) (long) ($3)))") func lies(_ left: Int, _ top: Int, _ right: Int, _ bottom: Int)
+    @code("$self.setCheckable(true); $self.setChecked($0)") func turns(_ on: Bool)
+    @code("$self.setStateDescription($0)") func stands(_ state: String)
+    @code("$self.setClickable(true); $self.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_CLICK)") func acts()
+}
+@base("(android.view.View) Phones.phone") @java("androidx.customview.widget.ExploreByTouchHelper", "androidx.customview.widget.ExploreByTouchHelper") class Explorer {
+    func getVirtualViewAt(_ x: Float, _ y: Float) -> Int32
+    func getVisibleVirtualViews(_ ids: Numbers32?)
+    func onPopulateNodeForVirtualView(_ id: Int32, _ n: HeardNode)
+    func onPerformActionForVirtualView(_ id: Int32, _ action: Int32, _ more: Bundle?) -> Bool
+    @code("$self.invalidateRoot()") func changed()
+    @code("$self.dispatchHoverEvent($0)") func hovers(_ e: MotionEvent) -> Bool
+    @code("androidx.core.view.ViewCompat.setAccessibilityDelegate($0, $self)") func listen(_ v: AndroidView)
+}
+
+// ---- drawing ----
+
+@java("android.graphics.Typeface", "android.graphics.Typeface") final class Typeface {
+    @code("android.graphics.Typeface.DEFAULT") static var plain: Typeface { get }
+    @code("android.graphics.Typeface.MONOSPACE") static var even: Typeface { get }
+    @code("android.graphics.Typeface.SERIF") static var book: Typeface { get }
+}
+@java("android.graphics.Shader", "android.graphics.Shader") final class Shader {
+    @code("new android.graphics.LinearGradient((float) (double) ($0), (float) (double) ($1), (float) (double) ($2), (float) (double) ($3), $4.at, $5, android.graphics.Shader.TileMode.CLAMP)") static func line(_ ax: Double, _ ay: Double, _ bx: Double, _ by: Double, _ colours: Wholes, _ places: Floats) -> Shader
+    @code("new android.graphics.RadialGradient((float) (double) ($0), (float) (double) ($1), (float) (double) ($2), $3.at, $4, android.graphics.Shader.TileMode.CLAMP)") static func round(_ x: Double, _ y: Double, _ r: Double, _ colours: Wholes, _ places: Floats) -> Shader
+}
+@java("float[]", "float[]") final class Floats {
+    @code("new float[(int) (long) ($0)]") init(_ count: Int)
+    @code("(double) $self[(int) (long) ($0)]", "$self[(int) (long) ($0)] = (float) (double) ($value)") subscript(i: Int) -> Double { get set }
+}
+@java("android.text.TextPaint", "android.text.TextPaint") final class Pen {
+    /** For letters. */
+    @code("new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.SUBPIXEL_TEXT_FLAG | android.graphics.Paint.LINEAR_TEXT_FLAG)") static func letters() -> Pen
+    @code("new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG)") static func filling() -> Pen
+    @code("new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG)") static func pictures() -> Pen
+    @code("$self.setStyle(android.graphics.Paint.Style.STROKE); $self.setStrokeCap(android.graphics.Paint.Cap.ROUND); $self.setStrokeJoin(android.graphics.Paint.Join.ROUND)") func strokes()
+    @code("$self.setColor((int) (long) ($0))") func colour(_ c: Int)
+    @code("$self.setAlpha((int) (long) ($0))") func alpha(_ a: Int)
+    @code("$self.setShader($0)") func shade(_ s: Shader?)
+    @code("$self.setStrokeWidth((float) (double) ($0))") func wide(_ w: Double)
+    @code("$self.setTypeface($0)") func face(_ t: Typeface)
+    @code("$self.setFontVariationSettings($0)") func vary(_ s: String)
+    @code("$self.setFontFeatureSettings($0)") func features(_ s: String)
+    @code("$self.setFakeBoldText(true)") func thicken()
+    @code("$self.setTextSize((float) (double) ($0))") func size(_ s: Double)
+    @code("$self.setLetterSpacing((float) (double) ($0))") func spacing(_ s: Double)
+    @code("$self.setTextSkewX((float) (double) ($0))") func slant(_ s: Double)
+    @code("$self.setUnderlineText($0)") func under(_ on: Bool)
+    @code("$self.setStrikeThruText($0)") func through(_ on: Bool)
+    @code("(double) $self.measureText($0, (int) (long) ($1), (int) (long) ($2))") func measure(_ s: String, _ from: Int, _ to: Int) -> Double
+    @code("$self.getTextWidths($0, $1)") func widths(_ s: String, _ into: Floats)
+    @code("(double) $self.ascent()") var ascent: Double { get }
+    @code("(double) $self.descent()") var descent: Double { get }
+    @code("new android.text.TextPaint($0)") static func like(_ p: Pen) -> Pen
+    @code("$self.setShadowLayer((float) (double) ($0), 0f, 0f, (int) (long) ($1))") func shines(_ radius: Double, _ colour: Int)
+    @code("$self.clearShadowLayer()") func shinesNoMore()
+    /** Leaves of what lies there as much as is painted over it. */
+    @code("$self.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN))") func keeps()
+}
+@java("android.graphics.Path", "android.graphics.Path") final class Outline {
+    @code("new android.graphics.Path()") init()
+    @code("$self.moveTo((float) (double) ($0), (float) (double) ($1))") func move(_ x: Double, _ y: Double)
+    @code("$self.lineTo((float) (double) ($0), (float) (double) ($1))") func line(_ x: Double, _ y: Double)
+    @code("$self.cubicTo((float) (double) ($0), (float) (double) ($1), (float) (double) ($2), (float) (double) ($3), (float) (double) ($4), (float) (double) ($5))") func curve(_ ax: Double, _ ay: Double, _ bx: Double, _ by: Double, _ x: Double, _ y: Double)
+    @code("$self.close()") func close()
+}
+@java("android.graphics.PathMeasure", "android.graphics.PathMeasure") final class OutlineLength {
+    @code("new android.graphics.PathMeasure($0, false)") init(_ p: Outline)
+    @code("(double) $self.getLength()") var length: Double { get }
+    @code("$self.getSegment((float) (double) ($0), (float) (double) ($1), $2, true)") func part(_ from: Double, _ to: Double, _ into: Outline)
+}
+@java("android.graphics.RectF", "android.graphics.RectF") final class Frame {
+    @code("new android.graphics.RectF()") init()
+    @code("$self.set((float) (double) ($0), (float) (double) ($1), (float) (double) ($2), (float) (double) ($3))") func set(_ left: Double, _ top: Double, _ right: Double, _ bottom: Double)
+}
+@java("android.graphics.Bitmap", "android.graphics.Bitmap") final class Bitmap {
+    @code("android.graphics.Bitmap.createBitmap((int) (long) ($0), (int) (long) ($1), android.graphics.Bitmap.Config.ARGB_8888)") init(_ w: Int, _ h: Int)
+    @code("(double) $self.getWidth()") var width: Double { get }
+    @code("(double) $self.getHeight()") var height: Double { get }
+    @code("$self.isRecycled()") var isGone: Bool { get }
+    @code("$self.getConfig() == android.graphics.Bitmap.Config.HARDWARE") var liesInChip: Bool { get }
+    @code("$self.copy(android.graphics.Bitmap.Config.ARGB_8888, false)") func soft() -> Bitmap?
+    @code("$self.eraseColor(0)") func wipe()
+    @code("$self.copyPixelsToBuffer(java.nio.IntBuffer.wrap($0.at))") func give(_ p: Pixels)
+    @code("$self.copyPixelsFromBuffer(java.nio.IntBuffer.wrap($0.at))") func take(_ p: Pixels)
+}
+@java("android.graphics.Canvas", "android.graphics.Canvas") final class Canvas {
+    @code("new android.graphics.Canvas($0)") init(_ b: Bitmap)
+    @code("$self.save()") func save()
+    @code("$self.restore()") func restore()
+    @code("$self.saveLayerAlpha((float) (double) ($0), (float) (double) ($1), (float) (double) ($2), (float) (double) ($3), (int) (long) ($4))") func layer(_ l: Double, _ t: Double, _ r: Double, _ b: Double, _ alpha: Int)
+    @code("$self.translate((float) (double) ($0), (float) (double) ($1))") func move(_ x: Double, _ y: Double)
+    @code("$self.scale((float) (double) ($0), (float) (double) ($1))") func zoom(_ x: Double, _ y: Double)
+    @code("$self.rotate((float) (double) ($0))") func turn(_ d: Double)
+    @code("$self.clipRect((float) (double) ($0), (float) (double) ($1), (float) (double) ($2), (float) (double) ($3))") func clip(_ l: Double, _ t: Double, _ r: Double, _ b: Double)
+    @code("$self.clipPath($0)") func clip(_ p: Outline)
+    @code("$self.quickReject((float) (double) ($0), (float) (double) ($1), (float) (double) ($2), (float) (double) ($3), android.graphics.Canvas.EdgeType.AA)") func misses(_ l: Double, _ t: Double, _ r: Double, _ b: Double) -> Bool
+    @code("$self.drawRect((float) (double) ($0), (float) (double) ($1), (float) (double) ($2), (float) (double) ($3), $4)") func box(_ l: Double, _ t: Double, _ r: Double, _ b: Double, _ p: Pen)
+    @code("$self.drawPath($0, $1)") func draw(_ o: Outline, _ p: Pen)
+    @code("$self.drawText($0, (int) (long) ($1), (int) (long) ($2), (float) (double) ($3), (float) (double) ($4), $5)") func write(_ s: String, _ from: Int, _ to: Int, _ x: Double, _ y: Double, _ p: Pen)
+    @code("$self.drawBitmap($0, null, $1, $2)") func draw(_ b: Bitmap, _ f: Frame, _ p: Pen)
+    @code("$self.isHardwareAccelerated()") var isFast: Bool { get }
+    @code("$self.drawCircle((float) (double) ($0), (float) (double) ($1), (float) (double) ($2), $3)") func dot(_ x: Double, _ y: Double, _ r: Double, _ p: Pen)
+    @code("$self.scale((float) (double) ($0), (float) (double) ($0), (float) (double) ($1), (float) (double) ($2))") func grow(_ by: Double, _ x: Double, _ y: Double)
+    @code("$self.drawRenderNode($0)") func show(_ s: Slide)
+}
+
+// ---- values which are watched ----
+
+@java("kotlin.jvm.functions.Function1<Object, kotlin.Unit>", "kotlin.jvm.functions.Function1<Object, kotlin.Unit>") final class Changed {
+    @code("((kotlin.jvm.functions.Function1<Object, kotlin.Unit>) (w$ -> { ((F1<Object, Void>) ($0)).call(w$); return kotlin.Unit.INSTANCE; }))") init(_ f: (Any) -> Void)
+}
+@java("androidx.compose.runtime.snapshots.SnapshotStateObserver", "androidx.compose.runtime.snapshots.SnapshotStateObserver") final class Watcher {
+    @code("new androidx.compose.runtime.snapshots.SnapshotStateObserver(f$ -> { ((F1<F0<Void>, Void>) ($0)).call(() -> { f$.invoke(); return null; }); return kotlin.Unit.INSTANCE; })") init(_ on: (() -> Void) -> Void)
+    @code("$self.start()") func start()
+    @code("$self.stop()") func stop()
+    @code("$self.clear($0)") func forget(_ who: Any)
+    @code("$self.observeReads($0, $1, () -> { ((F0<Void>) ($2)).call(); return kotlin.Unit.INSTANCE; })") func reads(_ who: Any, _ changed: Changed, _ body: () -> Void)
+}
+@code("androidx.compose.runtime.snapshots.Snapshot.Companion.sendApplyNotifications()") func tellChanges()
+/** Or a change of what has just been made would go unnoticed. */
+@code("androidx.compose.runtime.snapshots.Snapshot.Companion.notifyObjectsInitialized()") func tellNew()
+
+@java("androidx.compose.runtime.MutableState<Object>", "androidx.compose.runtime.MutableState<Object>") final class Watched {
+    @code("(androidx.compose.runtime.MutableState<Object>) (Object) androidx.compose.runtime.SnapshotStateKt.mutableStateOf($0, androidx.compose.runtime.SnapshotStateKt.structuralEqualityPolicy())") init(_ v: Any?)
+    @code("$self.getValue()", "$self.setValue($value)") var value: Any? { get set }
+}
+@face @java("State.Box", "State.Box") protocol Box<T> {}
+@face @java("State.Maker", "State.Maker") protocol BoxMaker {}
+@face @java("Stores.Shelf", "Stores.Shelf") protocol Shelf {}
+@code("State.maker", "State.maker = $value") var boxes: BoxMaker { get set }
+@code("Stores.shelf", "Stores.shelf = $value") var shelf: Shelf? { get set }
+@java("android.content.SharedPreferences", "android.content.SharedPreferences") final class Drawer {
+    @code("$0.getApplicationContext().getSharedPreferences(\"swift\", 0)") init(_ c: Context)
+    @code("$self.getAll().get($0)") func read(_ key: String) -> Any?
+    @code("$self.edit().remove($0).apply()") func empty(_ key: String)
+    @code("$self.edit().putLong($0, $1).apply()") func write(_ key: String, _ v: Int)
+    @code("$self.edit().putBoolean($0, $1).apply()") func write(_ key: String, _ v: Bool)
+    @code("$self.edit().putString($0, $1).apply()") func write(_ key: String, _ v: String)
+}
+@code("Rt.out = t$ -> android.util.Log.i(\"Swift\", t$.trim())") func printToLog()
+/** Runs it; what goes wrong within the phone (no app for a link, a full memory) is no reason to stop. */
+@code("((java.util.function.Supplier<Boolean>) () -> { try { ((F0<Void>) ($0)).call(); return true; } catch (RuntimeException e$) { return false; } }).get()") func tries(_ f: () -> Void) -> Bool

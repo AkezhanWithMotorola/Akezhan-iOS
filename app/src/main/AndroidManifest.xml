@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- WebKit says it needs Android 12. On older phones it is never loaded: browser/Web.kt asks before. -->
+    <uses-sdk tools:overrideLibrary="org.wpewebkit, org.wpewebkit.wpeview" />
 
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
@@ -23,6 +26,7 @@
 
     <application
         android:name=".LorMusicApp"
+        tools:replace="android:name"
         android:enableOnBackInvokedCallback="true"
         android:allowBackup="true"
         android:icon="@mipmap/icon_hook"
@@ -75,7 +79,15 @@
             android:windowSoftInputMode="adjustResize"
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
-            android:theme="@style/Theme.LorMusic" />
+            android:theme="@style/Theme.LorMusic">
+            <!-- The way back from the browser after signing in. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="akehook" android:host="auth" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".CrashActivity"

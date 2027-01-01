@@ -42,7 +42,8 @@
 - Sign-in pages, links and what Lorraine finds on the web open in a browser like Safari: three layouts, tabs, bookmarks, search on the page, share sheet.
 - A keyboard of iOS for the fields of the app and for pages: Russian, English, Kazakh, Ukrainian, German, Polish, suggestions, emoji, dictation. What is typed is kept nowhere.
 
-### ✅ Verified users
+### ✅ Account and verified users
+- Sign in with Telegram, Google or GitHub, or only with a name: badge, achievements and favourite song come back on another phone.
 - Badges, the queue and the page for the author run on a small site of one's own ([how](server/verify/README.md)).
 
 ### 📻 Radio Akezhan
@@ -50,6 +51,13 @@
 - **Request desk**: ask for a song or a mood in your own words; it is found while the current song plays.
 - Voices, effects, jingles and samplers are made on the phone ([how](tools/radio/README.md)). What the hosts say is written by Lorraine for the moment: by the language model connected to her, or without one by her own small one on the phone.
 - Gemma 4 E2B can lead the show on the phone, without internet: the listener turns it on in the settings of the radio and it is loaded once ([how](tools/gemma/README.md)).
+
+### ♟️ Checkers with the cat
+- A cat plays checkers by itself on the phone: it looks at the board, thinks aloud, reaches over and moves the piece with its paw. It thinks with the network of AlphaCheckers-Zero and a tree search, on three levels, without internet ([how](tools/checkers/export.py)).
+
+### ✨ Recommendations
+- Rows made for the listener and songs which fit after the current one, from ListenBrainz and the radio of YouTube Music. The queue can go on by itself.
+- The page of an artist with photo or film, the logo of the artist, latest release, top songs, concerts and similar artists.
 
 ### 🎤 Lyrics & Covers
 - Lyrics move line by line on springs, every word fills while it is sung, a second singer stands on the right and the choir below; the background is made of the cover and swells with the bass.
@@ -81,6 +89,11 @@ AkeHook follows modern Android architectural recommendations and unidirectional 
 
 - **UI Layer**: [Jetpack Compose](https://developer.android.com/jetpack/compose) with [Material 3 Expressive](https://m3.material.io).
 - **Audio Engine**: [AndroidX Media3 ExoPlayer](https://developer.android.com/media/media3) + HLS playback running inside a foreground `MediaSessionService` with lockscreen controls.
+- **Own player**: a sound bus and a player written in Swift and translated to Java during the build ([details](buildSrc/README.md)); Media3 takes over what it cannot read. The switch is in the sound settings.
+- **Void Linux inside** (`void`): a container started with proot, without root rights, through which the app goes into the network. If it does not start, the app goes by itself.
+- **WebKit in the browser**: on Android 12 and later with 64 bits the pages are drawn by WebKit, the engine of Safari. Sign-ins stay with the web view of the phone.
+- **iOS-свифтер**: a switch in the settings which turns the whole interface into an iOS one, written in Swift, without Material 3: library, search, player, lyrics, equalizer, sleep timer. The same switch leads back.
+- **AkeHook for the desktop**: a player for Windows and Linux of its own, written in Rust and C++, with AutoMix and Радио Акежана ([pc/](pc/README.md)). The folder `Desktop` is the older one of LorMusic.
 - **Networking**: OkHttp 4, native JSON parsing, YouTube Music API client, and SoundCloud streaming engine.
 - **Storage & State**: DataStore Preferences and MediaStore content resolvers.
 - **Image Loading**: [Coil 3](https://coil-kt.github.io/coil/) with crossfade transitions and custom decoders.

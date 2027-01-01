@@ -1,0 +1,172 @@
+// What the Swift of this folder needs of the app around it, said in Swift. The classes themselves are Kotlin and Java.
+
+@java("com.lormusic.app.model.Song", "com.lormusic.app.model.Song") final class Song: Identifiable {
+    @code("$self.getId()") var id: String { get }
+    @code("$self.getTitle()") var title: String { get }
+    @code("$self.getArtist()") var artist: String { get }
+    @code("$self.getAlbum()") var album: String { get }
+    @code("$self.getDurationMs()") var milliseconds: Int { get }
+    @code("$self.isLocal()") var isHere: Bool { get }
+    @code("$self.isRemoteSc()") var isFromSoundCloud: Bool { get }
+}
+
+@java("com.lormusic.app.model.LyricLine", "com.lormusic.app.model.LyricLine") final class SungLine {
+    @code("$self.getTimeStampMs()") var at: Int { get }
+    @code("$self.getContent()") var text: String { get }
+    @code("$self.isTranslation()") var translates: Bool { get }
+}
+@java("com.lormusic.app.model.Playlist", "com.lormusic.app.model.Playlist") final class SongList {
+    @code("$self.getId()") var id: String { get }
+    @code("$self.getName()") var name: String { get }
+    @code("SwiftArray.from($self.getSongs())") var songs: [Song] { get }
+}
+@java("kotlin.Pair<String, java.util.List<com.lormusic.app.model.Song>>", "kotlin.Pair<String, java.util.List<com.lormusic.app.model.Song>>") final class MixPair {
+    @code("$self.getFirst()") var title: String { get }
+    @code("SwiftArray.from($self.getSecond())") var songs: [Song] { get }
+}
+@java("java.util.Set<String>", "java.util.Set<String>") final class Names { @code("$self.contains($0)") func contains(_ s: String) -> Bool }
+
+@java("com.lormusic.app.viewmodel.PlayerViewModel", "com.lormusic.app.viewmodel.PlayerViewModel") final class Player {
+    @code("SwiftArray.from($self.getAllSongs().getValue())") var allSongs: [Song] { get }
+    @code("SwiftArray.from($self.getSavedYtSongs().getValue())") var savedYt: [Song] { get }
+    @code("SwiftArray.from($self.getSavedScSongs().getValue())") var savedSc: [Song] { get }
+    @code("SwiftArray.from($self.getYtRecommendations().getValue())") var recommended: [Song] { get }
+    @code("SwiftArray.from($self.getRecentlyPlayedIds().getValue())") var playedIds: [String] { get }
+    @code("SwiftArray.from($self.getYtRadioMixes().getValue())") var mixes: [MixPair] { get }
+    @code("SwiftArray.from($self.getCustomPlaylists().getValue())") var playlists: [SongList] { get }
+    @code("SwiftArray.from($self.getQueue().getValue())") var queue: [Song] { get }
+    @code("SwiftArray.from($self.getCurrentLyrics().getValue())") var lyrics: [SungLine] { get }
+    @code("SwiftArray.from($self.getYtSearchResults().getValue())") var found: [Song] { get }
+    @code("$self.getHiddenSongIds().getValue()") var hidden: Names { get }
+    @code("$self.getUnifiedFavoriteIds().getValue()") var loved: Names { get }
+    @code("$self.getLocalFavoriteIds().getValue()") var lovedHere: Names { get }
+    @code("$self.getYtFavoriteIds().getValue()") var lovedYt: Names { get }
+    @code("$self.getScFavoriteIds().getValue()") var lovedSc: Names { get }
+    @code("$self.getCurrentSong().getValue()") var song: Song? { get }
+    @code("$self.isPlaying().getValue()") var isPlaying: Bool { get }
+    @code("$self.getPositionMs().getValue()") var position: Int { get }
+    @code("$self.getDurationMs().getValue()") var duration: Int { get }
+    @code("(double) (float) $self.getPlaybackSpeed().getValue()") var speed: Double { get }
+    @code("$self.setPlaybackSpeed((float) (double) ($0))") func setSpeed(_ v: Double)
+    @code("$self.getShuffleOn().getValue()") var shuffles: Bool { get }
+    @code("$self.toggleShuffle()") func turnShuffle()
+    @code("$self.setGoesOn($0)") func setGoesOn(_ on: Bool)
+    @code("$self.getDockSnow().getValue()") var snows: Bool { get }
+    @code("$self.setDockSnow($0)") func setSnows(_ on: Bool)
+    @code("($self.getSleepTimerRemainingSec().getValue() == null ? null : Long.valueOf($self.getSleepTimerRemainingSec().getValue().longValue()))") var sleepLeft: Int? { get }
+    @code("(long) $self.getSleepTimerTotalSec()") var sleepTotal: Int { get }
+    @code("$self.setSleepTimer(($0) > 0 ? Integer.valueOf((int) (long) ($0)) : null)") func setSleep(_ minutes: Int)
+    @code("$self.getRepeatMode().getValue().name()") var repeats: String { get }
+    @code("$self.cycleRepeatMode()") func turnRepeat()
+    @code("$self.searchYtMusic($0)") func search(_ q: String)
+    @code("$self.isSearchingYt().getValue()") var searches: Bool { get }
+    @code("SwiftArray.from($self.getSoundCloudSearchResults().getValue())") var foundThere: [Song] { get }
+    @code("$self.searchSoundCloud($0)") func searchThere(_ q: String)
+    @code("$self.isSearchingSoundCloud().getValue()") var searchesThere: Bool { get }
+    @code("$self.setQueueAndPlay($0.toList(), (int) (long) ($1), false, null)") func play(_ all: [Song], _ at: Int)
+    @code("$self.togglePlayPause()") func toggle()
+    @code("$self.skipNext()") func next()
+    @code("$self.skipPrevious(true)") func back()
+    @code("$self.seekTo($0)") func seek(_ milliseconds: Int)
+    @code("$self.isFavorite($0)") func likes(_ id: String) -> Bool
+    @code("$self.toggleFavorite($0)") func like(_ s: Song)
+    @code("$self.playNextInQueue($0)") func playNext(_ s: Song)
+    @code("$self.removeQueueItemAt((int) (long) ($0))") func leaveQueue(_ i: Int)
+    @code("$self.createPlaylist($0, $1.toList(), false)") func makePlaylist(_ name: String, _ songs: [Song])
+    @code("$self.addSongToPlaylist($0, $1)") func add(_ list: String, _ s: Song)
+    @code("$self.removeSongFromPlaylist($0, $1)") func remove(_ list: String, _ song: String)
+    @code("$self.deletePlaylist($0)") func drop(_ list: String)
+    @code("$self.downloadYtSongWithTags($0)") func fetch(_ s: Song)
+    @code("$self.downloadScSongWithTags($0)") func fetchThere(_ s: Song)
+    @code("$self.getDownloadingSongIds().getValue()") var coming: Names { get }
+    @code("$self.setSongHidden($0, true)") func hide(_ s: Song)
+    @code("$self.refreshSuggestions(true)") func suggest()
+    @code("$self.refreshYtHomeFeed()") func refreshFeed()
+    @code("$self.rescanLocalMusic()") func scan()
+    @code("$self.isScanningLocal().getValue()") var scans: Bool { get }
+    @code("$self.isLoadingYtFeed().getValue()") var feeds: Bool { get }
+    @code("(long) $self.getThemeMode().getValue().ordinal()") var theme: Int { get }
+    @code("$self.setThemeMode(com.lormusic.app.model.ThemeMode.values()[(int) (long) ($0)])") func setTheme(_ i: Int)
+    @code("$self.getAppLanguage().getValue()") var tongue: Tongue { get }
+    @code("$self.setAppLanguage($0)") func setTongue(_ t: Tongue)
+    @code("$self.startRadio()") func startRadio()
+    @code("$self.stopRadio()") func stopRadio()
+    @code("$self.isRadioStarting().getValue()") var tunes: Bool { get }
+    /** "Idle", "Checking", "Available", "Downloading", "ReadyToInstall", "Error", "UpToDate" */
+    @code("$self.getUpdateState().getValue().getClass().getSimpleName()") var update: String { get }
+    @code("(double) ($self.getUpdateState().getValue() instanceof com.lormusic.app.data.UpdateState.Downloading d$ ? d$.getProgress() : 0f)") var updated: Double { get }
+    @code("($self.getAvailableUpdateInfo().getValue() == null ? null : $self.getAvailableUpdateInfo().getValue().getVersionName())") var newVersion: String? { get }
+    @code("((Runnable) () -> { $self.checkForUpdates(false); $self.dismissUpdateDialog(); }).run()") func look()
+    @code("$self.startDownloadingUpdate($self.getAvailableUpdateInfo().getValue())") func fetchUpdate()
+    @code("$self.installDownloadedUpdate(((com.lormusic.app.data.UpdateState.ReadyToInstall) $self.getUpdateState().getValue()).getApkFile())") func install()
+}
+@java("com.lormusic.app.model.AppLanguage", "com.lormusic.app.model.AppLanguage") final class Tongue {
+    @code("$self.getCode()") var code: String { get }
+    @code("$self.getDisplayName()") var name: String { get }
+}
+@code("SwiftArray.from(java.util.Arrays.asList(com.lormusic.app.model.AppLanguage.values()))") var allTongues: [Tongue] { get }
+
+/** The rows «Для тебя», as the usual interface has them. */
+@java("com.lormusic.app.service.Shelf", "com.lormusic.app.service.Shelf") final class Row {
+    @code("$self.title($0.getEffectiveAppLanguage())") func title(_ p: Player) -> String
+    @code("SwiftArray.from($self.getSongs())") var songs: [Song] { get }
+}
+@code("SwiftArray.from(com.lormusic.app.service.Suggestions.INSTANCE.getShelves())") var suggested: [Row] { get }
+@code("com.lormusic.app.service.Suggestions.INSTANCE.getFilling()") var suggests: Bool { get }
+@code("com.lormusic.app.service.RadioStation.INSTANCE.getOn()") var stationPlays: Bool { get }
+@code("(com.lormusic.app.service.RadioStation.INSTANCE.getLine() == null ? null : com.lormusic.app.service.RadioStation.INSTANCE.getLine().getShown())") var stationSays: String? { get }
+
+@java("com.lormusic.app.data.PreferencesRepository", "com.lormusic.app.data.PreferencesRepository") final class Settled { @code("new com.lormusic.app.data.PreferencesRepository($0)") init(_ c: Context) }
+@java("com.lormusic.app.data.EqualizerState", "com.lormusic.app.data.EqualizerState") final class Tones {
+    @code("com.lormusic.app.data.EqualizerManager.INSTANCE.loadState($0)") init(_ s: Settled)
+    @code("$self.getEnabled()") var on: Bool { get }
+    @code("(long) $self.getPresetIndex()") var preset: Int { get }
+    @code("(long) $self.getBandLevels().get((int) (long) ($0))") func band(_ i: Int) -> Int
+    @code("(long) $self.getBassBoost()") var bass: Int { get }
+}
+@code("com.lormusic.app.data.EqualizerManager.INSTANCE.setEnabled($0, $1)") func setTones(_ on: Bool, _ s: Settled)
+@code("com.lormusic.app.data.EqualizerManager.INSTANCE.setBandLevel((int) (long) ($0), (int) (long) ($1), $2)") func setTone(_ band: Int, _ level: Int, _ s: Settled)
+@code("com.lormusic.app.data.EqualizerManager.INSTANCE.applyPreset((int) (long) ($0), $1)") func setPreset(_ i: Int, _ s: Settled)
+@code("com.lormusic.app.data.EqualizerManager.INSTANCE.setBassBoost((int) (long) ($0), $1)") func setBass(_ v: Int, _ s: Settled)
+@code("$0.getSharedPreferences(\"auto_mix\", 0).getBoolean(\"enabled\", false)") func blending(_ c: Context) -> Bool
+@code("$0.getSharedPreferences(\"auto_mix\", 0).edit().putBoolean(\"enabled\", $1).apply()") func setBlending(_ c: Context, _ on: Bool)
+@code("com.lormusic.app.BuildConfig.VERSION_NAME") var appVersion: String { get }
+
+/** The running words of src/main/swiftui/Lyrics.swift. */
+@code("Node.of(\"Lyrics\", $0, $1, $2, $3, $4)") func runningWords(_ lines: [SungLine], _ position: Binding<Double>, _ plays: Bool, _ speed: Double, _ length: Double) -> some View
+
+@java("android.content.Context", "android.content.Context") final class Context {}
+@java("android.graphics.Bitmap", "android.graphics.Bitmap") final class Bitmap {}
+@java("android.media.AudioManager", "android.media.AudioManager") final class Loudness {
+    @code("$0.getSystemService(android.media.AudioManager.class)") init(_ c: Context)
+    @code("(long) $self.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)") var step: Int { get }
+    @code("(long) $self.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)") var most: Int { get }
+    /** Some phones forbid it while they are not to be disturbed. */
+    @code("((Runnable) () -> { try { $self.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (int) (long) ($0), 0); } catch (SecurityException e$) { } }).run()") func set(_ step: Int)
+}
+@java("kotlinx.coroutines.CoroutineScope", "kotlinx.coroutines.CoroutineScope") final class Scope {
+    @code("kotlinx.coroutines.CoroutineScopeKt.MainScope()") init()
+    @code("kotlinx.coroutines.CoroutineScopeKt.cancel($self, (java.util.concurrent.CancellationException) null)") func end()
+}
+@code("com.lormusic.app.service.Suggestions.INSTANCE.goesOn($0)") func suggestionsGoOn(_ c: Context) -> Bool
+@code("com.lormusic.app.data.AudioFormats.INSTANCE.of($0) == null ? new SwiftArray<String>() : SwiftArray.from(com.lormusic.app.data.AudioFormats.INSTANCE.of($0))") func listed(_ s: Song) -> [String]
+@code("com.lormusic.app.VideoPickerKt.beta190Say((com.lormusic.app.model.AppStrings) $0, $1, $2, $3, $4, $5)") func said(_ language: Any?, _ ru: String, _ en: String, _ uk: String, _ de: String, _ pl: String) -> String
+@code("com.lormusic.app.ui.components.SongArtworkKt.coverFor($0, $1, $2, (int) (long) ($3), b$ -> { ((F1<android.graphics.Bitmap, Void>) ($4)).call(b$); return kotlin.Unit.INSTANCE; })") func cover(_ c: Context, _ s: Scope, _ song: Song, _ side: Int, _ ready: (Bitmap?) -> Void) -> Bitmap?
+@code("com.lormusic.app.HapticsKt.haptic($0, com.lormusic.app.Haptic.valueOf($1))") func feel(_ v: Host, _ kind: String)
+
+/** What is only worked out again when something changes which it has read. */
+@java("androidx.compose.runtime.State", "androidx.compose.runtime.State") final class Kept<T> {
+    @code("((androidx.compose.runtime.State) (Object) androidx.compose.runtime.SnapshotStateKt.derivedStateOf(((F0) ($0))::call))") init(_ f: () -> T)
+    @code("Rt.cast($self.getValue())") var value: T { get }
+}
+
+/** The view of the interface: src/main/swiftui/Host.swift. */
+@java("com.akezhan.ui.Host", "com.akezhan.ui.Host") final class Host {
+    @code("com.akezhan.ui.Host.makeAppDarkClose($0, $1, $2)") init(app: any View, dark: Bool, close: () -> Void)
+    @code("$self.getBuzzes()", "$self.setBuzzes($value)") var buzzes: (String) -> Void { get set }
+    @code("$self.getWords()", "$self.setWords($value)") var words: (String) -> String { get set }
+    @code("$self.getCovers()", "$self.setCovers($value)") var covers: (String, Int, @escaping (Bitmap?) -> Void) -> Bitmap? { get set }
+}
+@code("Phones.context = $0") func give(_ c: Context)
+@code("com.akezhan.ui.Main.connect($0)") func connect(_ c: Context)
+@code("new android.os.Handler(android.os.Looper.getMainLooper()).post(((F0<Void>) ($0))::call)") func onMain(_ f: @escaping () -> Void)

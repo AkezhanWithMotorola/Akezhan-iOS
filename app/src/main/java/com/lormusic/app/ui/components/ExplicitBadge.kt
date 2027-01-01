@@ -45,6 +45,10 @@ internal fun ExplicitBadge(song: Song, size: Dp = 16.dp, color: Color = Material
     }
 }
 
+/** The mark alone, for what is not a song of ours. */
+@Composable
+internal fun ExplicitMark(size: Dp, color: Color) = Canvas(Modifier.padding(start = 6.dp).size(size).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) { mark(color) }
+
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.mark(color: Color) {
     val s = size.minDimension
     drawRoundRect(color, cornerRadius = CornerRadius(s * .22f))
